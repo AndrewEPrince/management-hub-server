@@ -1,0 +1,124 @@
+using System.Collections.Concurrent;
+using System.Net.Http.Headers;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+
+namespace GMHub.Server;
+
+public sealed record DiscordUser(string Id, string Name);
+
+/// <summary>Discord, as far as the server needs it. An interface so sign-in can be tested
+/// without a browser or a network.</summary>
+public interface IDiscord
+{
+    /// <summary>Trades the code Discord sent back for the identity of whoever logged in.
+    /// Null when Discord refuses it.</summary>
+    Task<DiscordUser?> RedeemAsync(string code, string redirectUri, string verifier, CancellationToken ct);
+}
+
+/// <summary>
+/// "Log in with Discord" for the server's web page.
+///
+/// The server only wants to learn WHO someone is, once. It asks for the <c>identify</c> scope
+/// alone, reads the id and name, and revokes the access token straight away — nothing that
+/// could act as that person is ever stored. Staying logged in is the server's own session.
+///
+/// There is no client secret. PKCE proves the reply belongs to the login this server started:
+/// Discord accepts a code exchange with no secret from any application as long as it carries
+/// the S256 verifier. That also means the verifier never leaves this server, so nothing
+/// passing through a browser (or a relay page in front of it) is enough to finish a login.
+/// </summary>
+public sealed class Discord(HttpClient http) : IDiscord
+{
+    /// <summary>The GM Hub Discord application. A client id is public by design — it is in
+    /// the address bar of every login — and grants nothing without a person approving.</summary>
+    public const string ClientId = "1577624993041350697";
+
+    public static string AuthorizeUrl(string redirectUri, string state, string challenge)
+        => "https://discord.com/oauth2/authorize"
+           + $"?client_id={ClientId}&response_type=code&scope=identify&prompt=consent"
+           + $"&redirect_uri={Uri.EscapeDataString(redirectUri)}"
+           + $"&state={Uri.EscapeDataString(state)}&code_challenge={challenge}&code_challenge_method=S256";
+
+    public async Task<DiscordUser?> RedeemAsync(string code, string redirectUri, string verifier, CancellationToken ct)
+    {
+        using var tokenResponse = await http.PostAsync("https://discord.com/api/oauth2/token",
+            new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["client_id"] = ClientId,
+                ["grant_type"] = "authorization_code",
+                ["code"] = code,
+                ["redirect_uri"] = redirectUri,
+                ["code_verifier"] = verifier,
+            }), ct);
+        if (!tokenResponse.IsSuccessStatusCode) return null;
+
+        using var tokenJson = JsonDocument.Parse(await tokenResponse.Content.ReadAsStringAsync(ct));
+        var token = tokenJson.RootElement.GetProperty("access_token").GetString()!;
+
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, "https://discord.com/api/users/@me");
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            using var userResponse = await http.SendAsync(request, ct);
+            if (!userResponse.IsSuccessStatusCode) return null;
+
+            using var userJson = JsonDocument.Parse(await userResponse.Content.ReadAsStringAsync(ct));
+            var user = userJson.RootElement;
+            // The display name people see in Discord, falling back to the account name.
+            var name = user.TryGetProperty("global_name", out var g) && g.ValueKind == JsonValueKind.String
+                ? g.GetString()! : user.GetProperty("username").GetString()!;
+            return new DiscordUser(user.GetProperty("id").GetString()!, name);
+        }
+        finally
+        {
+            // The token has done its one job. Revoked rather than left valid for a week.
+            try
+            {
+                using var _ = await http.PostAsync("https://discord.com/api/oauth2/token/revoke",
+                    new FormUrlEncodedContent(new Dictionary<string, string>
+                    {
+                        ["client_id"] = ClientId, ["token"] = token,
+                    }), ct);
+            }
+            catch (HttpRequestException) { /* it expires by itself; not worth failing a login over */ }
+        }
+    }
+}
+
+/// <summary>
+/// Logins that have been sent to Discord and not come back yet.
+///
+/// Each one is a random <c>state</c> the browser carries to Discord and back, paired with the
+/// PKCE verifier that stays here. A reply is honoured once, only for a state this server
+/// issued, and only for ten minutes — so a callback somebody else constructed, or an old one
+/// replayed, finds nothing to match.
+/// </summary>
+public sealed class PendingLogins
+{
+    private static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(10);
+    private readonly ConcurrentDictionary<string, (string Verifier, string RedirectUri, DateTime Made)> _pending = new();
+
+    /// <returns>The state to send, and the challenge derived from the verifier kept here.</returns>
+    public (string State, string Challenge) Begin(string redirectUri)
+    {
+        foreach (var old in _pending.Where(p => DateTime.UtcNow - p.Value.Made > Lifetime).ToList())
+            _pending.TryRemove(old.Key, out _);
+
+        var state = Base64Url(RandomNumberGenerator.GetBytes(24));
+        var verifier = Base64Url(RandomNumberGenerator.GetBytes(48));
+        _pending[state] = (verifier, redirectUri, DateTime.UtcNow);
+        return (state, Base64Url(SHA256.HashData(Encoding.ASCII.GetBytes(verifier))));
+    }
+
+    /// <summary>Takes a pending login back out. It cannot be used twice.</summary>
+    public (string Verifier, string RedirectUri)? Complete(string? state)
+    {
+        if (string.IsNullOrEmpty(state) || !_pending.TryRemove(state, out var found)) return null;
+        return DateTime.UtcNow - found.Made > Lifetime ? null : (found.Verifier, found.RedirectUri);
+    }
+
+    private static string Base64Url(byte[] bytes)
+        => Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+}

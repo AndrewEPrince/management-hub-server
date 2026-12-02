@@ -1,0 +1,210 @@
+<title>Team Section Prototype</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* Layout: GM Hub's Team section as four tabs, clickable. Single dark theme on purpose:
+   this is a prototype of a dark app. */
+:root {
+  color-scheme: dark;
+  --bg: #0d1013; --surface: #14181d; --raised: #191e24;
+  --line: #242b32; --line-soft: #1c2228;
+  --text: #e7ebee; --dim: #8a949c; --faint: #5a636b;
+  --accent: #5b8cff; --ok: #4fae7f; --crit: #d95f68;
+  --off: #bcd0f5; --off-bg: #161e2c; --off-ln: #35507f;
+  --pri: #7fc79b; --pri-bg: #16221b; --pri-ln: #2e5741;
+  --amb: #d9b775; --amb-bg: #221d13; --amb-ln: #4a3c22;
+  --sans: Arial, Helvetica, sans-serif;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--bg); color: var(--text); font-family: var(--sans); font-size: 14px;
+  padding-block: 18px 40px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+button, select { font: inherit; cursor: pointer; }
+button { background: none; color: var(--dim); border: 1px solid var(--line); border-radius: 3px; padding: 4px 11px; font-size: 12.5px; white-space: nowrap; }
+button:hover { color: var(--text); border-color: var(--dim); }
+button:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+button.go { color: var(--off); border-color: var(--off-ln); background: var(--off-bg); }
+button.yes { color: var(--pri); border-color: var(--pri-ln); background: var(--pri-bg); }
+button.no { color: #c98a8f; border-color: #5a2f33; }
+button:disabled { opacity: .45; cursor: default; }
+select { background: var(--surface); color: var(--text); border: 1px solid var(--line); border-radius: 3px; padding: 3px 6px; font-size: 12.5px; }
+.wrap { max-width: 860px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+.eg { color: var(--faint); font-size: 12px; margin: 0; }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.sp { flex: 1; }
+h1 { margin: 0; font-size: 18px; font-weight: 600; }
+.meta { color: var(--faint); font-size: 12px; }
+.dim { color: var(--dim); }
+.tabs { display: flex; flex-wrap: wrap; gap: 2px; border-bottom: 1px solid var(--line); }
+.tabs button { border: none; border-bottom: 2px solid transparent; border-radius: 0; padding: 8px 14px; font-size: 13.5px; }
+.tabs button.on { color: var(--text); border-bottom-color: var(--accent); }
+.count { font-size: 11px; color: var(--amb); margin-left: 6px; }
+.block { border: 1px solid var(--line-soft); border-radius: 5px; background: var(--surface); padding: 4px 14px; }
+.line { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; padding: 10px 0; border-top: 1px solid var(--line-soft); }
+.line:first-child { border-top: none; }
+.av { width: 28px; height: 28px; border-radius: 50%; background: #5865f2; display: grid; place-items: center; font-size: 12px; font-weight: 700; color: #fff; flex: none; }
+.nm { font-weight: 600; }
+.dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); flex: none; }
+.dot.off { background: var(--faint); }
+.tag { font-size: 11px; padding: 1px 8px; border-radius: 3px; border: 1px solid var(--line); color: var(--dim); }
+.tag.gm { color: var(--amb); border-color: var(--amb-ln); background: var(--amb-bg); }
+.tag.agm { color: var(--off); border-color: var(--off-ln); background: var(--off-bg); }
+.tag.scout { color: var(--pri); border-color: var(--pri-ln); background: var(--pri-bg); }
+.empty { color: var(--dim); padding: 22px 0; margin: 0; }
+.code { font-family: Consolas, "Courier New", monospace; font-size: 12.5px; padding: 5px 9px; background: var(--bg); border: 1px solid var(--line); border-radius: 3px; overflow-wrap: anywhere; min-width: 0; }
+.kv { display: grid; grid-template-columns: 130px 1fr; gap: 8px 14px; padding: 12px 0; align-items: center; }
+.kv span:nth-child(odd) { color: var(--faint); font-size: 12px; }
+.tiers { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 5px; padding-left: 44px; }
+.tl { margin-right: 3px; }
+button.tier { padding: 2px 9px; font-size: 11.5px; border-radius: 99px; color: var(--faint); }
+button.tier.on { color: var(--pri); border-color: var(--pri-ln); background: var(--pri-bg); }
+button.quiet { border: none; padding: 2px 4px; font-size: 11.5px; color: var(--off); text-decoration: underline; text-underline-offset: 2px; }
+.warn { flex-basis: 100%; color: var(--amb); font-size: 11.5px; }
+.flash { min-height: 1.2em; color: var(--dim); font-size: 12.5px; margin: 0; }
+</style>
+
+<div class="wrap">
+  <p class="eg">Prototype with made-up people and codes. Nothing is saved; reloading resets it.</p>
+  <div class="row"><h1>Team</h1><span class="meta" id="sub"></span><span class="sp"></span><span class="dot"></span><span class="meta">Server connected</span></div>
+  <div class="tabs" id="tabs"></div>
+  <div id="body"></div>
+  <p class="flash" id="flash"></p>
+</div>
+
+<script>
+const ROLE = { gm: "GM", agm: "AGM", scout: "Scout" };
+let members = [
+  { name: "Andrew", role: "gm", on: true, note: "you", tiers: [] },
+  { name: "Marlow", role: "agm", on: true, note: "active now", tiers: [] },
+  { name: "Dace", role: "scout", on: false, note: "last seen 2 days ago · 31 ratings", tiers: ["Elite", "Veteran"] },
+  { name: "Rook", role: "scout", on: true, note: "active now · 12 ratings", tiers: ["Prospect"] },
+];
+// The tiers this franchise has teams in, highest first. A scout is assigned any number of them.
+const TIERS = ["Premier", "Master", "Elite", "Veteran", "Rival", "Challenger", "Prospect", "Contender", "Amateur"];
+let pending = [
+  { name: "Wren", role: "scout", note: "asked 4 minutes ago" },
+  { name: "Hollis", role: "scout", note: "asked yesterday" },
+];
+let codes = [{ code: "7K2P-QX4M", made: "yesterday, 6:40 pm" }];   // made but not used yet
+const EXPIRES = "48 hours";   // a placeholder for "x amount of time"
+let server = { lastSync: "2:14 pm", version: "0.4.0", latest: "0.4.1", busy: null };
+let tab = "members";
+let armed = null;   // the member whose Remove is waiting for a second click
+
+const el = (id) => document.getElementById(id);
+const av = (n) => `<span class="av">${n[0]}</span>`;
+const flash = (m) => { el("flash").textContent = m; };
+const LINK = "https://shrine.gmhub.example/join/";
+const newCode = () => `${[0, 1].map(() => Math.random().toString(36).slice(2, 6).toUpperCase()).join("-")}`;
+const now = () => new Date().toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }).toLowerCase();
+
+const VIEWS = {
+  members: () => `<div class="block">${members.map((m, i) => `
+    <div class="line"><span class="dot ${m.on ? "" : "off"}"></span>${av(m.name)}<span class="nm">${m.name}</span>
+      <span class="tag ${m.role}">${ROLE[m.role]}</span><span class="meta">${m.note}</span><span class="sp"></span>
+      ${m.role === "gm" ? "" : `
+        <select data-role="${i}" aria-label="Role for ${m.name}">
+          <option value="agm" ${m.role === "agm" ? "selected" : ""}>AGM</option>
+          <option value="scout" ${m.role === "scout" ? "selected" : ""}>Scout</option>
+        </select>
+        <button class="no" data-remove="${i}">${armed === i ? "Really remove?" : "Remove"}</button>`}
+      ${m.role !== "scout" ? "" : `
+        <div class="tiers">
+          <span class="meta tl">Scouts</span>
+          ${TIERS.map((t) => `<button class="tier ${m.tiers.includes(t) ? "on" : ""}" data-tier="${t}" data-who="${i}"
+                   aria-pressed="${m.tiers.includes(t)}" title="${m.tiers.includes(t) ? "Stop" : "Let"} ${m.name} scout${m.tiers.includes(t) ? "ing" : ""} ${t}">${t}</button>`).join("")}
+          ${m.tiers.length ? "" : `<span class="warn">No tiers assigned — ${m.name} sees a blank page.</span>`}
+        </div>`}
+    </div>`).join("")}</div>
+    <p class="meta">A scout only sees, and can only add, players in the tiers lit up beside their name. AGMs and the GM see every tier.</p>`,
+
+  confirm: () => pending.length ? `<div class="block">${pending.map((p, i) => `
+    <div class="line">${av(p.name)}<span class="nm">${p.name}</span><span class="dim">wants to join</span>
+      <span class="meta">${p.note}</span><span class="sp"></span>
+      <button class="yes" data-accept="${i}">Accept</button><button class="no" data-decline="${i}">Decline</button>
+    </div>`).join("")}</div>
+    <p class="meta">Everyone you accept joins as a scout. Make someone an AGM from the Members tab. Until accepted they can see nothing.</p>`
+    : `<p class="empty">Nobody is waiting. When someone opens a scout link you sent them and logs in, they appear here.</p>`,
+
+  invites: () => `<div class="row"><button class="go" data-copy>Copy scout link</button>
+      <span class="meta">Each click makes a new link for one person and copies it, ready to paste to them.</span></div>
+    ${codes.length ? `<div class="block">${codes.map((c, i) => `
+      <div class="line"><span class="code">${LINK}${c.code}</span><span class="meta">made ${c.made} · not used yet · deletes itself in ${EXPIRES}</span>
+        <span class="sp"></span><button data-forget="${i}" title="Delete this link now">Delete</button></div>`).join("")}</div>`
+      : `<p class="empty">No unused links. Links disappear from here once someone uses them or they run out.</p>`}
+    <p class="meta">A link works once. Whoever opens it logs in with Discord in their browser and joins as a scout once you accept them. A link nobody uses within ${EXPIRES} is deleted by the server. AGMs get the code for their desktop hub themselves, from Client setup on the web page.</p>`,
+
+  server: () => `<div class="block"><div class="kv">
+      <span>Address</span><span class="code">shrine.gmhub.example</span>
+      <span>Status</span><span class="row"><span class="dot"></span>Connected</span>
+      <span>Last sync</span><span class="row">${server.busy === "sync" ? "syncing…" : server.lastSync}<span class="sp"></span>
+        <button data-sync ${server.busy ? "disabled" : ""}>Sync now</button></span>
+      <span>Server version</span><span class="row">v${server.version}${server.version === server.latest ? ` <span class="meta">up to date</span>` : ` <span class="meta">v${server.latest} available</span>`}<span class="sp"></span>
+        ${server.version === server.latest ? "" : `<button class="go" data-update ${server.busy ? "disabled" : ""}>${server.busy === "update" ? "updating…" : "Update server"}</button>`}</span>
+      <span>Draft watching</span><span class="row">Off<span class="sp"></span><button disabled>Start on draft day</button></span>
+    </div></div>`,
+};
+
+// The member list is always GM first, then AGMs, then scouts. Within a role people keep the
+// order they were in, so changing one person's role moves only that person.
+const RANK = { gm: 0, agm: 1, scout: 2 };
+function sortMembers() {
+  members = members.map((m, i) => [m, i]).sort((a, b) => RANK[a[0].role] - RANK[b[0].role] || a[1] - b[1]).map(([m]) => m);
+}
+
+function render() {
+  sortMembers();
+  el("sub").textContent = `The Shrine · ${members.length} member${members.length === 1 ? "" : "s"}`;
+  el("tabs").innerHTML = [["members", "Members"], ["confirm", "Invite confirmations"], ["invites", "Invites"], ["server", "Server"]]
+    .map(([k, label]) => `<button class="${k === tab ? "on" : ""}" data-tab="${k}">${label}${
+      k === "confirm" && pending.length ? `<span class="count">${pending.length}</span>` : ""}</button>`).join("");
+  el("body").innerHTML = VIEWS[tab]();
+}
+
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  const d = b.dataset;
+  if (d.remove == null) armed = null;
+  if (d.tab) { tab = d.tab; flash(""); }
+  else if (d.accept != null) { const p = pending.splice(Number(d.accept), 1)[0]; members.push({ name: p.name, role: "scout", on: true, note: "joined just now", tiers: [] }); flash(`${p.name} joined as a scout with no tiers yet. Assign their tiers under Members.`); }
+  else if (d.decline != null) { const p = pending.splice(Number(d.decline), 1)[0]; flash(`Declined ${p.name}.`); }
+  else if (d.tier) {
+    // Kept in league order, whatever order they were clicked in.
+    const m = members[Number(d.who)];
+    m.tiers = m.tiers.includes(d.tier) ? m.tiers.filter((t) => t !== d.tier) : TIERS.filter((t) => m.tiers.includes(t) || t === d.tier);
+    flash(m.tiers.length ? `${m.name} scouts ${m.tiers.join(", ")}.` : `${m.name} has no tiers and will see a blank page.`);
+  }
+  else if (d.remove != null) {
+    const i = Number(d.remove);
+    if (armed !== i) { armed = i; } else { const m = members.splice(i, 1)[0]; armed = null; flash(`${m.name} was removed. Their ratings and notes are kept.`); }
+  }
+  else if (d.forget != null) { const c = codes.splice(Number(d.forget), 1)[0]; flash("Link deleted. It no longer works."); }
+  else if ("copy" in d) {
+    // One click does both halves: the server remembers a brand-new code, and it lands on
+    // the clipboard. There is no code to look at first, so an old one is never re-sent.
+    const c = { code: newCode(), made: `today, ${now()}` };
+    codes.unshift(c);
+    const text = `${LINK}${c.code}`;
+    const failed = () => flash("New scout link made, but copying is blocked here. Select it below and copy it by hand.");
+    if (navigator.clipboard) navigator.clipboard.writeText(text).then(() => flash("New scout link copied."), failed);
+    else failed();
+  }
+  else if ("sync" in d) { server.busy = "sync"; setTimeout(() => { server.busy = null; server.lastSync = now(); flash("Synced."); render(); }, 1400); }
+  else if ("update" in d) { server.busy = "update"; setTimeout(() => { server.busy = null; server.version = server.latest; flash("Server updated."); render(); }, 1800); }
+  render();
+});
+
+document.addEventListener("change", (e) => {
+  const s = e.target.closest("select[data-role]");
+  if (!s) return;
+  const m = members[Number(s.dataset.role)];
+  m.role = s.value;
+  flash(`${m.name} is now ${m.role === "agm" ? "an AGM" : "a scout"}.`);
+  render();
+});
+
+render();
+</script>

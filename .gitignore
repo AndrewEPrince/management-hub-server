@@ -1,0 +1,20 @@
+bin/
+obj/
+.vs/
+*.user
+
+# A server's data folder holds the database and the Google key. It must never be committed,
+# wherever someone points GMHUB_SERVER_DATA.
+gmhub-server-data/
+*.db
+*.db-shm
+*.db-wal
+service-account.json
+
+# Release builds. They belong in GitHub Releases, not in git.
+artifacts/
+
+# Code-signing private key.
+*.pfx
+*.p12
+*.key

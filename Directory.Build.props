@@ -1,0 +1,18 @@
+<Project>
+  <!--
+    The server reuses the hub's own libraries — the same sheet readers, database layout and
+    repositories the desktop app runs — rather than keeping a second copy that would drift.
+
+    They live in the GM Hub repository, which is expected to sit beside this one:
+
+        coding/
+          GM Hub/          <- the hub
+          GM Hub Server/   <- this repository
+
+    Set HubRepo to point somewhere else, e.g.  dotnet build -p:HubRepo=D:\src\gm-hub\
+  -->
+  <PropertyGroup>
+    <HubRepo Condition="'$(HubRepo)' == ''">$(MSBuildThisFileDirectory)..\GM Hub\</HubRepo>
+    <HubSrc>$(HubRepo)src\</HubSrc>
+  </PropertyGroup>
+</Project>

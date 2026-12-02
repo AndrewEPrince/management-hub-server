@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>GMHub.Server</RootNamespace>
+    <Version>0.0.1</Version>
+    <Product>GM Hub Server</Product>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="$(HubSrc)GMHub.Core\GMHub.Core.csproj" />
+    <ProjectReference Include="$(HubSrc)GMHub.Data\GMHub.Data.csproj" />
+    <ProjectReference Include="$(HubSrc)GMHub.Sync\GMHub.Sync.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Migrations\*.sql" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="GMHub.Server.Tests" />
+  </ItemGroup>
+
+</Project>

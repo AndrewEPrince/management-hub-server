@@ -1,0 +1,131 @@
+<title>Server Setup Walkthroughs</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* Layout: three walkthroughs, each a row of numbered step screens read left to right.
+   Single dark theme on purpose: these are pictures of a dark app. */
+:root {
+  color-scheme: dark;
+  --bg: #0d1013; --surface: #14181d; --raised: #191e24;
+  --line: #242b32; --line-soft: #1c2228;
+  --text: #e7ebee; --dim: #8a949c; --faint: #5a636b;
+  --accent: #5b8cff; --ok: #4fae7f;
+  --off: #bcd0f5; --off-bg: #161e2c; --off-ln: #35507f;
+  --pri: #7fc79b; --pri-bg: #16221b; --pri-ln: #2e5741;
+  --amb: #d9b775; --amb-bg: #221d13; --amb-ln: #4a3c22;
+  --sans: Arial, Helvetica, sans-serif;
+  --serif: Newsreader, Georgia, serif;
+  --mono: Consolas, "Courier New", monospace;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--bg); color: var(--text); font-family: var(--sans); font-size: 15px;
+  line-height: 1.5; padding-block: 28px 60px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.wrap { max-width: 1120px; margin: 0 auto; display: flex; flex-direction: column; gap: 46px; }
+h1 { font-family: var(--serif); font-weight: 500; font-size: 34px; margin: 0 0 8px; text-wrap: balance; }
+.lede { color: var(--dim); max-width: 68ch; margin: 0; }
+.pick { margin-top: 16px; padding: 12px 14px; border: 1px solid var(--off-ln); background: var(--off-bg); border-radius: 5px; max-width: 76ch; }
+.pick b { color: var(--off); }
+section.opt { display: flex; flex-direction: column; gap: 12px; }
+.opt h2 { font-family: var(--serif); font-weight: 500; font-size: 24px; margin: 0; }
+.opt h2 span { color: var(--faint); font-family: var(--sans); font-size: 13px; margin-right: 10px; letter-spacing: .08em; }
+.opt > p { margin: 0; color: var(--dim); max-width: 70ch; }
+.pc { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px 28px; font-size: 13.5px; }
+.pc div { min-width: 0; }
+.pc h3 { margin: 0 0 3px; font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--faint); font-weight: 400; }
+.pc p { margin: 0; color: var(--dim); }
+.flow { display: flex; gap: 12px; overflow-x: auto; padding-bottom: 8px; align-items: stretch; }
+.step { flex: 0 0 236px; display: flex; flex-direction: column; gap: 7px; }
+.step h4 { margin: 0; font-size: 12.5px; font-weight: 600; display: flex; gap: 8px; align-items: baseline; }
+.step h4 i { font-style: normal; color: var(--faint); font-weight: 400; font-size: 11px; letter-spacing: .08em; }
+.where { font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); }
+.scr { flex: 1; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); padding: 12px; display: flex; flex-direction: column; gap: 8px; font-size: 12.5px; min-height: 250px; }
+.scr.term { background: #07090b; font-family: var(--mono); font-size: 11.5px; color: var(--dim); }
+.scr b.t { font-family: var(--serif); font-size: 16px; font-weight: 500; }
+.dim { color: var(--dim); }
+.meta { color: var(--faint); font-size: 11.5px; }
+.btn { align-self: flex-start; font-size: 12px; padding: 5px 12px; border: 1px solid var(--line); border-radius: 3px; color: var(--dim); }
+.btn.go { color: var(--off); border-color: var(--off-ln); background: var(--off-bg); }
+.btn.dc { color: #fff; background: #5865f2; border-color: #5865f2; }
+.in { border: 1px solid var(--line); border-radius: 3px; background: var(--bg); padding: 5px 9px; color: var(--text); font-family: var(--mono); font-size: 12px; }
+.in.e { color: var(--faint); font-family: var(--sans); }
+.code { font-family: var(--mono); font-size: 15px; letter-spacing: .08em; color: var(--amb); padding: 6px 10px; border: 1px dashed var(--amb-ln); border-radius: 4px; background: var(--amb-bg); align-self: flex-start; }
+.ok { color: var(--pri); }
+.ck { display: flex; gap: 8px; align-items: baseline; }
+.ck i { font-style: normal; width: 14px; color: var(--faint); flex: none; }
+.ck.d i { color: var(--pri); }
+.ck.d span { color: var(--dim); text-decoration: line-through; }
+.ck.n { color: var(--text); }
+.bar { height: 4px; background: var(--line-soft); border-radius: 2px; }
+.bar i { display: block; height: 100%; background: var(--ok); border-radius: 2px; }
+.lk { display: grid; grid-template-columns: 78px 1fr 12px; gap: 6px; align-items: center; font-size: 11px; color: var(--dim); }
+.lk i { font-style: normal; }
+.in.s { font-size: 10.5px; padding: 3px 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.choice { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 5px; }
+.choice.on { border-color: var(--accent); background: var(--off-bg); }
+.choice b { font-weight: 600; }
+.choice em { font-style: normal; font-weight: 400; font-size: 10.5px; color: var(--pri); margin-left: 6px; }
+.choice span { color: var(--dim); font-size: 11.5px; }
+.step.branch .scr { border-style: dashed; border-color: var(--amb-ln); }
+.sp { flex: 1; }
+.dots { display: flex; gap: 4px; }
+.dots i { width: 16px; height: 3px; border-radius: 2px; background: var(--line); }
+.dots i.on { background: var(--accent); }
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Setting up a GM's server</h1>
+    <p class="lede">The agreed first-time setup for a GM Hub Server: a wizard on the server web page, shown as the screens a GM sees in order. Home-only screens have a dashed outline. Names and addresses are made up.</p>
+    <p class="pick"><b>Agreed:</b> no setup code. The first question is home or hosted; a home PC then chooses a tunnel or port forwarding; the wizard asks for the Google key and the sheet links before picking a franchise.</p>
+  </header>
+
+  <section class="opt">
+    <h2>The setup wizard</h2>
+    <p>The GM starts the server, opens it in a browser, and is led through one step per screen. The first question is whether it runs at home or on a hosting service; a home PC is then asked whether to use a tunnel or port forwarding, and gets the matching step. Those home-only screens have a dashed outline; a hosted server skips them.</p>
+    <div class="flow">
+      <div class="step"><h4><i>1</i>Start the server</h4><span class="where">Host, or the PC it runs on</span>
+        <div class="scr term">GM Hub Server v0.1.0<br>Listening on port 5080<br><br>This server has not been<br>set up yet.<br><br>Open it in a browser to begin:<br><br><span style="color:var(--amb)">&nbsp;&nbsp;http://localhost:5080</span></div></div>
+      <div class="step"><h4><i>2</i>Home or hosted?</h4><span class="where">Browser · the first question</span>
+        <div class="scr"><b class="t">Where is this server running?</b>
+          <div class="choice on"><b>On a computer at home</b><span>A PC or mini PC you own. We'll help make it reachable for your team.</span></div>
+          <div class="choice"><b>On a hosting service</b><span>It already has a public web address. Nothing more to do here.</span></div>
+          <span class="sp"></span><span class="btn go">Continue</span></div></div>
+      <div class="step branch"><h4><i>3</i>Tunnel or port forwarding?</h4><span class="where">Browser · home only</span>
+        <div class="scr"><b class="t">How should your team reach it?</b>
+          <div class="choice on"><b>Through a tunnel <em>recommended</em></b><span>No router settings. You get a fixed, secure web address.</span></div>
+          <div class="choice"><b>Through port forwarding</b><span>You change your router yourself and supply your own web address.</span></div>
+          <span class="sp"></span><span class="btn go">Continue</span></div></div>
+      <div class="step branch"><h4><i>3a</i>If tunnel</h4><span class="where">Browser · home only</span>
+        <div class="scr"><b class="t">Connecting the tunnel</b><span class="dim">Your PC connects outward, so nothing on your router changes.</span><span class="ok">Connected</span><span class="in">shrine.gmhub.example</span><span class="meta">This is the address your team will use.</span><span class="sp"></span><span class="btn go">Continue</span></div></div>
+      <div class="step branch"><h4><i>3b</i>If port forwarding</h4><span class="where">Browser · home only</span>
+        <div class="scr"><b class="t">Forward a port to this PC</b>
+          <div class="ck d"><i>✓</i><span>Server port: 5080</span></div>
+          <div class="ck n"><i>○</i><span>Forward port 443 on your router to this PC, port 5080</span></div>
+          <div class="ck n"><i>○</i><span>Your web address</span></div><span class="in s e">yourname.example.com</span>
+          <span class="btn">Test from outside</span><span class="meta">The test checks your team can reach it, and that the connection is secure.</span></div></div>
+      <div class="step"><h4><i>4</i>Sign in with Discord</h4><span class="where">Browser</span>
+        <div class="scr"><b class="t">Who owns this server?</b><span class="dim">Sign in with the Discord account that should be the GM. This account will be the owner.</span><span class="sp"></span><span class="btn dc">Log in with Discord</span></div></div>
+      <div class="step"><h4><i>5</i>Add the Google key</h4><span class="where">Browser</span>
+        <div class="scr"><b class="t">Let it read the league</b><span class="dim">Upload the Google key file. It stays on this server; your team never needs it.</span><span class="in e">service-account.json&nbsp;&nbsp;✓</span><span class="ok">Key accepted.</span><span class="sp"></span><span class="btn go">Continue</span></div></div>
+      <div class="step"><h4><i>6</i>Add the sheet links</h4><span class="where">Browser</span>
+        <div class="scr"><b class="t">Which sheets should it read?</b><span class="dim">Paste the link for each. The server checks it can open them.</span>
+          <div class="lk"><span>Contracts</span><span class="in s">docs.google.com/…15iEr</span><i class="ok">✓</i></div>
+          <div class="lk"><span>Tier Maker</span><span class="in s">docs.google.com/…1bF7A</span><i class="ok">✓</i></div>
+          <div class="lk"><span>Season stats folder</span><span class="in s">drive.google.com/…1LAMt</span><i class="ok">✓</i></div>
+          <div class="lk"><span>Draft Board</span><span class="in s">docs.google.com/…1kJqe</span><i class="ok">✓</i></div>
+          <div class="lk"><span>Schedule</span><span class="in s e">paste a link…</span><i class="meta">○</i></div>
+          <span class="meta">+ 4 more · some are optional</span><span class="btn go">Continue</span></div></div>
+      <div class="step"><h4><i>7</i>Pick your franchise</h4><span class="where">Browser</span>
+        <div class="scr"><b class="t">Which franchise is yours?</b><span class="in e">The Shrine&nbsp;&nbsp;▾</span><span class="dim">First sync</span><div class="bar"><i style="width:64%"></i></div><span class="meta">Season data · S19 (14 of 22)</span></div></div>
+      <div class="step"><h4><i>8</i>Done: what next</h4><span class="where">Browser</span>
+        <div class="scr"><b class="t">Your server is ready</b><span class="ok">The Shrine · synced just now</span><span class="btn go">Copy a scout link</span><span class="btn">Link my desktop hub</span><span class="btn">Open the Team page</span></div></div>
+    </div>
+    <div class="pc">
+      <div><h3>Good at</h3><p>One path, with a single question up front that decides whether the home step is needed. Works before any hub is installed.</p></div>
+      <div><h3>Costs</h3><p>No setup code: whoever runs the wizard first becomes the owner. On a hosting service the server is reachable by anyone until that happens, so setup should be done straight after starting it.</p></div>
+    </div>
+  </section>
+</div>
