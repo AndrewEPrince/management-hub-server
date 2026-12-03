@@ -14,7 +14,7 @@
 import { setRosterNote } from "./web-rosters.js";
 
 // The boxes this applies to, and the name each note is known by on the server.
-const BOXES = "#current-content textarea[data-note], #roster-content textarea.pl-notes[data-entry]";
+const BOXES = "#current-content textarea[data-note], #roster-content textarea.pl-notes[data-entry], .ph-sheet textarea.pl-notes[data-entry]";
 const keyOf = (el) => (el.dataset.note ? `roster:${el.dataset.note}` : el.dataset.entry ? `shortlist:${el.dataset.entry}` : null);
 
 let me = null;        // this person's id, as the server knows them

@@ -10,6 +10,7 @@ import "./web-rosters.js";
 import { mountPlayerSettings } from "./web-columns.js";
 import { mountProfileSettings } from "./web-profiles.js";
 import "./web-notelocks.js";
+import "./web-mobile.js";
 
 // Tryout player cards are pared down here: no "Take at" rounds, no Priority or Offer, and
 // the add button files someone on the longlist rather than the shortlist. Asked for after

@@ -132,6 +132,12 @@ public sealed class HubOnWebTests : IDisposable
         Assert.Equal(HttpStatusCode.OK, (await anyone.GetAsync(versioned + "scripts/players.js")).StatusCode);
         Assert.Contains("/api/rpc", await (await anyone.GetAsync(versioned + "scripts/bridge.js")).Content.ReadAsStringAsync());
         Assert.Contains("Current Rosters", await (await anyone.GetAsync(versioned + "scripts/web-rosters.js")).Content.ReadAsStringAsync());
+        // The phone layout: the page tells a phone its real width, and the menu is served.
+        Assert.Contains("name=\"viewport\"", page);
+        Assert.Contains("mh-menu", await (await anyone.GetAsync(versioned + "scripts/web-mobile.js")).Content.ReadAsStringAsync());
+        Assert.Contains("ph-planner", await (await anyone.GetAsync(versioned + "scripts/web-lists.js")).Content.ReadAsStringAsync());
+        Assert.Contains("po-bar", await (await anyone.GetAsync(versioned + "scripts/web-offseason.js")).Content.ReadAsStringAsync());
+        Assert.Contains("pm-bar", await (await anyone.GetAsync(versioned + "scripts/web-more.js")).Content.ReadAsStringAsync());
 
         // A browser must ask before reusing a saved copy, or a fixed script goes unseen.
         Assert.True(screen.Headers.CacheControl?.NoCache);

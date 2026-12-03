@@ -228,7 +228,42 @@ export async function home({ app, esc, get, post, reload }) {
         ${s.running ? `<div class="bar"><i style="width:${Math.round(s.fraction * 100)}%"></i></div>` : ""}`; },
     };
 
+    // On a phone the tabs give way to one page, with what needs doing at the top: whoever is
+    // waiting to be let in, then the button for a new scout link, then the members. Links
+    // not yet used, and the server's details, are folded away underneath. Someone who cannot
+    // manage the team (an AGM) is shown the same page without the parts that are the GM's.
+    const phone = window.matchMedia("(max-width: 720px)");
+    const openFolds = new Set();   // which folds are open, kept across the page redrawing itself
+    phone.addEventListener("change", () => { if (data) render(); });
+    root.addEventListener("toggle", (e) => {
+      const fold = e.target.closest?.("details[data-fold]");
+      if (fold) { if (fold.open) openFolds.add(fold.dataset.fold); else openFolds.delete(fold.dataset.fold); }
+    }, true);
+
+    function renderPhone() {
+      const fold = (key, summary, body) => `<details class="fold" data-fold="${key}" ${openFolds.has(key) ? "open" : ""}>
+        <summary>${summary}</summary>${body}</details>`;
+      const s = data.server.sync;
+      const synced = s.running ? "syncing…" : s.lastFinishedUtc ? `synced ${ago(s.lastFinishedUtc)}` : "not synced yet";
+      root.innerHTML = `${top()}
+        <div class="row head"><h1>Team</h1><span class="meta">${esc(data.franchise ?? "")} · ${data.members.length} member${data.members.length === 1 ? "" : "s"}</span></div>
+        <div class="phone-team">
+          ${data.canManage && data.pending.length ? `<div class="waiting"><b>${data.pending.length === 1
+              ? `${esc(data.pending[0].name)} wants to join` : `${data.pending.length} people want to join`}</b>${VIEWS.confirm()}</div>` : ""}
+          ${data.canManage ? `<button class="go biglink" data-copy>Copy a new scout link</button>
+            <p class="meta">Makes a link for one person and copies it, ready to paste to them.</p>` : ""}
+          <h2 class="sub">Members</h2>
+          ${VIEWS.members()}
+          ${data.canManage ? fold("links", `Unused links <span class="meta">${data.invites.length}</span>`, VIEWS.invites()) : ""}
+          ${fold("server", `Server <span class="meta">${esc(synced)} · v${esc(data.server.version)}</span>`, `${VIEWS.server()}
+            ${me.canViewAs && !me.viewingAs ? `<label class="va-phone">View as <select data-viewas-pick aria-label="View as">
+              <option value="">GM</option><option value="agm">AGM</option><option value="scout">Scout</option></select></label>` : ""}`)}
+        </div>
+        <p class="flash ${bad ? "bad" : ""}" role="status">${esc(flash)}</p>`;
+    }
+
     function render() {
+      if (phone.matches) { renderPhone(); return; }
       const tabs = [["members", "Members"]];
       if (data.canManage) tabs.push(["confirm", "Invite confirmations"], ["invites", "Invites"]);
       tabs.push(["server", "Server"]);

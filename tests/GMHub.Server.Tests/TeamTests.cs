@@ -347,6 +347,22 @@ public sealed class TeamTests : IDisposable
         Assert.Equal(HttpStatusCode.BadRequest, (await _gm.PostAsJsonAsync("/api/team/address", new { address = "http://shrine.example.com" })).StatusCode);
     }
 
+    // Behind a tunnel the server is reached over plain http on its last hop. It must still
+    // describe itself as https, or the relay has nowhere it may send the sign-in back to.
+    [Fact]
+    public async Task BehindATunnel_WithNoAddressGiven_TheServerStillSaysItsAddressIsSecure()
+    {
+        var browser = _factory.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            AllowAutoRedirect = false, BaseAddress = new Uri("http://shrine.example.com"),
+        });
+
+        var toDiscord = await browser.GetAsync("/auth/discord/start");
+        var query = System.Web.HttpUtility.ParseQueryString(toDiscord.Headers.Location!.Query);
+
+        Assert.Equal("https://shrine.example.com", AddressAndRelayTests.Unpack(query["state"]!));
+    }
+
     [Fact]
     public async Task ASignInOnAnyOtherAddress_GoesByTheRelay_AndSaysWhereToComeBack()
     {

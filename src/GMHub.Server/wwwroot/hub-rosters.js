@@ -185,6 +185,11 @@ const subNav = () => `
   </nav>`;
 
 function render() {
+  document.getElementById("view-current")?.toggleAttribute("data-phone", phone.matches);
+  if (phone.matches) renderPhone(); else renderWide();
+}
+
+function renderWide() {
   const teams = data.mine;
   host().innerHTML = scope === "franchise"
     ? `${subNav()}<div class="cr-all">${franchise()}</div>`
@@ -205,6 +210,14 @@ function render() {
     b.addEventListener("click", () => show(b.dataset.scope)));
   host().querySelectorAll(".rail-item").forEach((b) =>
     b.addEventListener("click", () => open({ tier: b.dataset.tier, team: b.dataset.team })));
+  wireNotes();
+  // A card in the franchise view opens that team in the team view.
+  host().querySelectorAll(".cr-card").forEach((b) =>
+    b.addEventListener("click", () => { scope = "team"; open({ tier: b.dataset.tier, team: b.dataset.team }); }));
+}
+
+/** Notes that save themselves, and names that open a profile: the same on any layout. */
+function wireNotes() {
   // Notes save themselves a moment after typing stops, and at once on leaving the box. The
   // box grows with what is in it.
   host().querySelectorAll("textarea[data-note]").forEach((box) => {
@@ -226,15 +239,12 @@ function render() {
       const { openPlayerCard } = await import("./playercard.js");
       openPlayerCard(b.dataset.rsc);
     }));
-  // A card in the franchise view opens that team in the team view.
-  host().querySelectorAll(".cr-card").forEach((b) =>
-    b.addEventListener("click", () => { scope = "team"; open({ tier: b.dataset.tier, team: b.dataset.team }); }));
 }
 
 function show(which) {
   scope = which;
   render();
-  if (scope === "franchise") data.mine.forEach((r) => fetchSquad(r));
+  if (phone.matches || scope === "franchise") data.mine.forEach((r) => fetchSquad(r));
   else open(selected);
 }
 
@@ -249,7 +259,7 @@ async function fetchSquad(team) {
   } catch {
     squads.set(k, "failed");
   }
-  if (scope === "franchise" || key(selected) === k) render();
+  if (phone.matches || scope === "franchise" || key(selected) === k) render();
 }
 
 async function open(team) {
@@ -430,3 +440,186 @@ function squad(players) {
       </div>
     </section>`;
 }
+
+// ---- on a phone ----
+//
+// One column has no room for the two halves side by side, so a phone opens on the franchise:
+// one line per team with its record, its place and its cap room, which drops down to show the
+// players. From there a team can be opened on its own, where each player drops down to their
+// stats, the shared note and the way to their full profile.
+
+const phone = window.matchMedia("(max-width: 720px)");
+let phoneTeam = null;     // the team opened on its own, as "tier|team"; null is the franchise list
+let phoneOpen = null;     // the team dropped down in the franchise list
+let phonePlayer = null;   // the player dropped down in a team
+
+phone.addEventListener("change", () => {
+  if (!data?.mine?.length) return;
+  render();
+  if (phone.matches) data.mine.forEach((r) => fetchSquad(r));
+});
+
+/** What a team's players add up to against its tier's cap. Null until its squad has arrived. */
+function capOf(r) {
+  const players = squads.get(key(r));
+  if (!Array.isArray(players)) return null;
+  const used = players.reduce((n, p) => n + (p.mmr ?? 0), 0);
+  const cap = caps.get(String(r.tier ?? "").toLowerCase()) || null;
+  const left = cap == null ? null : cap - used;
+  const state = left == null ? "" : left < 0 ? "over" : left / cap < 0.05 ? "tight" : "ok";
+  return { used, cap, left, state };
+}
+
+const leftText = (c) => (c?.left == null ? "" : `${c.left > 0 ? "+" : c.left < 0 ? "−" : ""}${fmt(Math.abs(c.left))}`);
+
+function phoneFranchise() {
+  const live = data.hasStandings;
+  const w = data.mine.reduce((n, r) => n + (r.wins ?? 0), 0);
+  const l = data.mine.reduce((n, r) => n + (r.losses ?? 0), 0);
+
+  const team = (r) => {
+    const k = key(r), open = phoneOpen === k, c = capOf(r), players = squads.get(k);
+    const body = !open ? ""
+      : !players || players === "loading" ? `<div class="crp-body"><span class="cr-note">loading…</span></div>`
+      : players === "failed" ? `<div class="crp-body"><span class="cr-note">This roster could not be loaded.</span></div>`
+      : `<div class="crp-body">
+          ${players.length ? `<div class="crp-mini"><span></span><span class="h">SBV</span><span class="h">MMR</span>
+            ${players.map((p) => `<span class="ell">${esc(p.playerName)}</span>
+              <span>${p.fromRoster === 1 ? "0" : p.sbv == null ? "–" : fmt(p.sbv, 1)}</span>
+              <span>${p.mmr == null ? "–" : fmt(p.mmr, 0)}</span>`).join("")}</div>`
+            : `<span class="cr-note">Nobody is signed to this team.</span>`}
+          <div class="crp-foot"><span>${c?.cap == null ? (c ? `${fmt(c.used)} MMR` : "") : `<b>${fmt(c.used)}</b>/${fmt(c.cap)}`}</span>
+            <button class="crp-go" data-go="${esc(k)}">Open in Team view ›</button></div>
+        </div>`;
+    return `<div class="crp-team${open ? " open" : ""}">
+      <button class="crp-row" data-drop="${esc(k)}" aria-expanded="${open}">
+        <span class="crp-id"><span class="ri-tier">${esc(r.tier ?? "—")}</span><span class="crp-nm ell">${esc(r.team)}</span></span>
+        <span class="crp-r"><span class="crp-rec">${live ? `${record(r)}${r.rank ? ` · ${r.rank} of ${r.tierSize}` : ""}` : "not started"}</span>
+          <span class="crp-left ${c?.state ?? ""}">${leftText(c)}</span></span>
+        <span class="crp-chev">${open ? "⌄" : "›"}</span>
+      </button>${body}</div>`;
+  };
+
+  return `<div class="crp">
+    <header class="crp-head"><h1>${esc(data.ownFranchise)}</h1>
+      <span>${esc(data.season)} · ${data.mine.length} teams${live ? ` · ${w}–${l} overall` : ""}</span></header>
+    <div class="crp-list">${data.mine.map(team).join("")}</div>
+    <p class="crp-hint">The number on the right is the MMR left under each tier's cap. Amber is nearly at the cap, red is over it.</p>
+  </div>`;
+}
+
+function phoneTeamView(r) {
+  const players = squads.get(key(r)), c = capOf(r), live = data.hasStandings;
+  const none = "–";
+  const yet = (p) => p.fromRoster === 1;
+  const one = (v, d = 1) => (v == null ? none : fmt(v, d));
+  const winPct = (p) => {
+    if (yet(p)) return none;
+    const played = (p.wins ?? 0) + (p.losses ?? 0);
+    return played ? `${fmt((100 * (p.wins ?? 0)) / played, 0)}%` : p.winPct == null ? none : `${fmt(p.winPct * 100, 0)}%`;
+  };
+  const stat = (v, label) => `<div>${v}<small>${label}</small></div>`;
+
+  const player = (p, i) => {
+    const id = p.rscId ?? `#${i}`, open = phonePlayer === id;
+    return `<div class="crp-team${open ? " open" : ""}">
+      <button class="crp-row" data-player="${esc(id)}" aria-expanded="${open}">
+        <span class="crp-nm ell">${esc(p.playerName)}${p.rscId && notes[p.rscId] ? `<i class="crp-dot" title="Has a note"></i>` : ""}</span>
+        <span class="crp-num">${yet(p) ? "0" : one(p.sbv)} <small>SBV</small></span>
+        <span class="crp-num strong">${p.mmr == null ? none : fmt(p.mmr, 0)}</span>
+        <span class="crp-chev">${open ? "⌄" : "›"}</span>
+      </button>
+      ${!open ? "" : `<div class="crp-body">
+        <div class="crp-stats">${stat(one(p.idr), "IDR")}${stat(one(p.rpv), "RPV")}${stat(winPct(p), "WIN")}${stat(yet(p) ? "0" : one(p.gamesPlayed, 0), "GP")}</div>
+        <div class="crp-stats">${stat(yet(p) ? "0–0" : `${p.wins ?? 0}–${p.losses ?? 0}`, "W–L")}${stat(yet(p) ? "0" : one(p.goals, 0), "G")}${stat(yet(p) ? "0" : one(p.assists, 0), "A")}${stat(yet(p) ? "0" : one(p.saves, 0), "SV")}</div>
+        ${p.rscId ? `<textarea rows="1" maxlength="4000" data-note="${esc(p.rscId)}" placeholder="add a note on ${esc(p.playerName)}…"
+            aria-label="Note on ${esc(p.playerName)}">${esc(notes[p.rscId] ?? "")}</textarea>
+          <button class="crp-go sq-open" data-rsc="${esc(p.rscId)}">Full profile ›</button>` : ""}
+      </div>`}</div>`;
+  };
+
+  return `<div class="crp">
+    <button class="crp-back" data-back>‹ All teams</button>
+    <div class="crp-card">
+      <div class="crp-line"><span class="ri-tier">${esc(r.tier ?? "—")}</span><span class="crp-rec">${live
+        ? `${record(r)} · ${pct(r.winPct)}${r.rank ? ` · ${r.rank} of ${r.tierSize}` : ""}` : `${esc(data.season)} has not started`}</span></div>
+      <h1>${esc(r.team)}</h1>
+      ${c?.cap == null ? "" : `<div class="crp-cap ${c.state}"><i style="width:${Math.min(100, Math.max(0, (100 * c.used) / c.cap)).toFixed(1)}%"></i></div>
+        <div class="crp-line"><span><b>${fmt(c.used)}</b>/${fmt(c.cap)} MMR</span><span class="crp-left ${c.state}">${c.left < 0 ? `${fmt(-c.left)} over` : `${fmt(c.left)} left`}</span></div>`}
+    </div>
+    ${!players || players === "loading" ? `<p class="hint">loading…</p>`
+      : players === "failed" ? `<p class="hint error">This team's roster could not be loaded.</p>`
+      : !players.length ? `<p class="hint">Nobody is signed to this team.</p>`
+      : `<div class="crp-list">${players.map(player).join("")}</div>`}
+  </div>`;
+}
+
+function renderPhone() {
+  const r = phoneTeam ? data.mine.find((t) => key(t) === phoneTeam) : null;
+  if (phoneTeam && !r) phoneTeam = null;
+  const at = host().querySelector(".crp")?.scrollTop ?? 0;
+  host().innerHTML = r ? phoneTeamView(r) : phoneFranchise();
+  const page = host().querySelector(".crp");
+  if (page) page.scrollTop = at;
+
+  host().querySelectorAll("[data-drop]").forEach((b) => b.addEventListener("click", () => {
+    phoneOpen = phoneOpen === b.dataset.drop ? null : b.dataset.drop;
+    render();
+  }));
+  host().querySelectorAll("[data-go]").forEach((b) => b.addEventListener("click", () => {
+    phoneTeam = b.dataset.go; phonePlayer = null;
+    render();
+    host().querySelector(".crp").scrollTop = 0;
+  }));
+  host().querySelector("[data-back]")?.addEventListener("click", () => { phoneTeam = null; render(); });
+  host().querySelectorAll("[data-player]").forEach((b) => b.addEventListener("click", () => {
+    phonePlayer = phonePlayer === b.dataset.player ? null : b.dataset.player;
+    render();
+  }));
+  wireNotes();
+}
+
+const phoneStyle = document.createElement("style");
+phoneStyle.textContent = `
+  #view-current[data-phone] #current-content { display: block; }
+  .crp { height: 100%; overflow-y: auto; padding: 12px 12px 40px; display: flex; flex-direction: column; gap: 10px; }
+  .crp-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+  .crp-head h1, .crp-card h1 { font-family: var(--serif); font-weight: 500; font-size: 21px; margin: 0; }
+  .crp-head span, .crp-rec, .crp-hint { font-size: 12px; color: var(--dim); }
+  .crp-hint { margin: 0; color: var(--faint); }
+  .crp-list { border: 1px solid var(--line); border-radius: 7px; background: var(--surface); flex: none; }
+  .crp-team + .crp-team { border-top: 1px solid var(--line); }
+  button.crp-row { display: flex; align-items: center; gap: 10px; width: 100%; padding: 11px 12px; background: none; border: 0; color: var(--text);
+    font: inherit; text-align: left; cursor: pointer; }
+  .crp-team.open > button.crp-row { background: var(--raised); }
+  .crp-id { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+  .crp-nm { flex: 1; min-width: 0; font-weight: 600; font-size: 14.5px; }
+  .crp-id .crp-nm { flex: none; }
+  .crp-r { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; font-variant-numeric: tabular-nums; }
+  .crp-left { font-variant-numeric: tabular-nums; font-size: 13px; }
+  .crp-left.ok { color: var(--ok); } .crp-left.tight { color: var(--warn); } .crp-left.over { color: var(--crit); }
+  .crp-chev { color: var(--faint); width: 10px; text-align: center; flex: none; }
+  .crp-num { font-variant-numeric: tabular-nums; color: var(--dim); font-size: 13px; white-space: nowrap; }
+  .crp-num small { font-size: 9.5px; color: var(--faint); }
+  .crp-num.strong { color: var(--text); min-width: 38px; text-align: right; }
+  .crp-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); margin-left: 6px; vertical-align: middle; }
+  .crp-body { padding: 4px 12px 12px; display: flex; flex-direction: column; gap: 8px; background: var(--raised); }
+  .crp-mini { display: grid; grid-template-columns: 1fr auto auto; gap: 5px 14px; font-size: 13px; font-variant-numeric: tabular-nums; }
+  .crp-mini .h { font-size: 9.5px; letter-spacing: .08em; color: var(--faint); text-align: right; }
+  .crp-mini span:nth-child(3n+2), .crp-mini span:nth-child(3n) { text-align: right; color: var(--dim); }
+  .crp-foot, .crp-line { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; font-size: 13px; color: var(--dim); font-variant-numeric: tabular-nums; }
+  .crp-foot b, .crp-line b { color: var(--text); }
+  button.crp-go { background: none; border: 0; padding: 4px 0; color: var(--accent); font: inherit; font-size: 13px; cursor: pointer; align-self: flex-start; }
+  button.crp-back { align-self: flex-start; background: none; border: 1px solid var(--line); border-radius: 5px; color: var(--dim); font: inherit; font-size: 13px; padding: 6px 12px; cursor: pointer; }
+  .crp-card { border: 1px solid var(--line); border-radius: 7px; background: var(--surface); padding: 11px 12px; display: flex; flex-direction: column; gap: 6px; flex: none; }
+  .crp-cap { height: 6px; border-radius: 3px; background: var(--raised); overflow: hidden; }
+  .crp-cap i { display: block; height: 100%; background: var(--ok); }
+  .crp-cap.tight i { background: var(--warn); } .crp-cap.over i { background: var(--crit); }
+  .crp-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
+  .crp-stats div { background: var(--surface); border-radius: 4px; padding: 5px 0; text-align: center; font-variant-numeric: tabular-nums; font-size: 13px; }
+  .crp-stats small { display: block; font-size: 9px; letter-spacing: .05em; color: var(--faint); }
+  .crp-body textarea { width: 100%; box-sizing: border-box; background: var(--bg); border: 1px solid var(--line); border-radius: 4px; color: var(--text);
+    font: inherit; font-size: 14px; padding: 7px 9px; resize: none; overflow: hidden; }
+  .crp-body textarea.unsaved { border-color: var(--crit); }
+  .crp button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }`;
+document.head.appendChild(phoneStyle);

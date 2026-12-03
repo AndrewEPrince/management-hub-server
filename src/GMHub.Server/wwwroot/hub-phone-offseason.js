@@ -1,0 +1,295 @@
+// The Off Season pages on a phone — a browser-version addition.
+//
+// Trade, Trade Board, Tryouts, Draft and Invites keep the hub's own pages here: what the hub
+// draws is rearranged into one column rather than drawn a second time. Where a page needs
+// something a phone layout adds — tabs, a pinned summary — it sits in a bar beside the page,
+// outside what the hub redraws, and what is open is kept as a class on the page's outer
+// element. So the hub goes on drawing, saving and refreshing exactly as it does on a computer.
+
+const PHONE = window.matchMedia("(max-width: 720px)");
+
+const el = (tag, cls, text) => {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text != null) node.textContent = text;
+  return node;
+};
+const say = (node, text) => { if (node && node.textContent !== text) node.textContent = text; };
+const count = (root, selector) => root.querySelectorAll(selector).length;
+
+/**
+ * Sets one page up: marks it as having a phone layout, gives it a bar of its own, and calls
+ * `sync` whenever the hub redraws it or the screen changes width.
+ */
+function page(name, sync, build) {
+  const view = document.getElementById(`view-${name}`);
+  const host = document.getElementById(`${name}-content`);
+  if (!view || !host) return;
+  const bar = el("div", `po-bar po-${name}`);
+  host.before(bar);
+  build?.(bar, view, host);
+  let queued = false;
+  const run = () => {
+    queued = false;
+    view.toggleAttribute("data-phone", PHONE.matches);
+    if (PHONE.matches) sync?.(bar, view, host);
+  };
+  // Batched: the hub often changes a page several times in a row.
+  const later = () => { if (!queued) { queued = true; setTimeout(run, 0); } };
+  new MutationObserver(later).observe(host, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "checked", "hidden"] });
+  host.addEventListener("change", later);
+  PHONE.addEventListener("change", run);
+  run();
+}
+
+/** A row of tabs whose choice is one class on the page: `prefix-key`. */
+function tabs(bar, view, prefix, keys) {
+  const seg = el("div", "po-seg");
+  for (const key of keys) {
+    const b = el("button", null, key);
+    b.dataset.tab = key;
+    b.addEventListener("click", () => choose(key));
+    seg.append(b);
+  }
+  const choose = (key) => {
+    for (const k of keys) view.classList.toggle(`${prefix}-${k}`, k === key);
+    for (const b of seg.children) b.classList.toggle("on", b.dataset.tab === key);
+  };
+  bar.append(seg);
+  choose(keys[0]);
+  return { label: (key, text) => say(seg.querySelector(`[data-tab="${key}"]`), text), choose };
+}
+
+// ---- Trade: your picks and theirs, a tab each, with the balance held at the top ----
+
+page("trade", (bar, view, host) => {
+  // On a phone only the tiers both franchises hold picks in are shown: with one side per
+  // tab, a tier the other side has nothing in is just a row to scroll past. The hub's own
+  // switch does the filtering; it is turned on here and kept out of sight.
+  const common = host.querySelector("#tc-common");
+  if (common && !common.checked) { common.checked = true; common.dispatchEvent(new Event("change", { bubbles: true })); return; }
+
+  const give = count(host, '.tc[data-side="mine"].sel, .tc[data-side="mine"].sel-keeper') + count(host, ".tp-row.out");
+  const get = count(host, '.tc[data-side="theirs"].sel, .tc[data-side="theirs"].sel-keeper') + count(host, ".tp-row.in");
+  bar.tabs.label("give", `You give${give ? ` · ${give}` : ""}`);
+  bar.tabs.label("get", `You get${get ? ` · ${get}` : ""}`);
+  bar.tabs.label("message", "Message");
+
+  // The balance, copied up from the page so it stays in view while the picks scroll.
+  const bal = host.querySelector(".tc-bal");
+  const totals = [...host.querySelectorAll(".tc-head b")].map((b) => b.textContent);
+  bar.hidden = !bal;
+  if (!bal) return;
+  bar.balance.className = `po-bal ${bal.classList.contains("gain") ? "gain" : bal.classList.contains("loss") ? "loss" : ""}`;
+  say(bar.balance.firstElementChild, bal.querySelector(".n")?.textContent ?? "");
+  say(bar.balance.lastElementChild, `${bal.querySelector(".l")?.textContent ?? ""}${totals.length === 2 ? ` · give ${totals[0]} · get ${totals[1]}` : ""}`);
+}, (bar, view) => {
+  bar.balance = el("div", "po-bal");
+  bar.balance.append(el("b"), el("span"));
+  bar.append(bar.balance);
+  bar.tabs = tabs(bar, view, "pot", ["give", "get", "message"]);
+});
+
+// ---- Trade Board: the lanes one under another. Rearranged by the styles alone. ----
+
+page("board");
+
+// ---- Tryouts: the round, or the players; sessions behind a button ----
+
+page("tryout", (bar, view, host) => {
+  const title = host.querySelector(".ty-title")?.textContent;
+  const tier = host.querySelector(".ty-bar .ty-tag")?.textContent;
+  say(bar.session.firstElementChild, title ? `${tier ? `${tier} · ` : ""}${title}` : "Pick or start a session");
+  const round = host.querySelector(".ty-runner .ty-rhead h2")?.textContent.replace(/\s+/g, " ").trim();
+  bar.tabs.label("round", round || "Round");
+  bar.tabs.label("players", `Players ${count(host, ".ty-card")}`);
+  bar.querySelector(".po-seg").hidden = !title;
+
+  // A − and a + beside each score, so a series is scored without the keyboard coming up.
+  for (const input of host.querySelectorAll(".ty-in")) {
+    if (input.previousElementSibling?.classList.contains("po-step")) continue;
+    const step = (by, text) => {
+      const b = el("button", "po-step", text);
+      b.type = "button";
+      b.setAttribute("aria-label", `${by > 0 ? "Add one to" : "Take one from"} ${input.dataset.side}`);
+      b.addEventListener("click", () => {
+        const now = input.value.trim() === "" ? 0 : Number(input.value);
+        input.value = String(Math.max(0, now + by));
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+      return b;
+    };
+    input.before(step(-1, "−"));
+    input.after(step(1, "+"));
+  }
+}, (bar, view, host) => {
+  bar.session = el("button", "po-dd");
+  bar.session.append(el("span"), el("i", null, "⌄"));
+  const done = el("button", "po-done", "Done");
+  const sessions = (on) => { view.classList.toggle("poy-sessions", on); done.hidden = !on; };
+  bar.session.addEventListener("click", () => sessions(true));
+  done.addEventListener("click", () => sessions(false));
+  done.hidden = true;
+  view.append(done);
+  // Choosing or starting a session is the reason the list was opened, so it closes itself.
+  host.addEventListener("click", (e) => { if (e.target.closest(".ty-sess, .ty-newbtn")) sessions(false); });
+  bar.append(bar.session);
+  bar.tabs = tabs(bar, view, "poy", ["round", "players"]);
+});
+
+// ---- Draft: the shortlist in rank order. Rearranged by the styles alone. ----
+
+page("draft");
+
+// ---- Invites: who is still to be invited comes first ----
+
+page("invites", (bar, view, host) => {
+  const all = count(host, ".iv-card");
+  const invited = count(host, '.iv-card input[data-flag="invited"]:checked');
+  const joined = count(host, '.iv-card input[data-flag="joined"]:checked');
+  bar.hidden = all === 0;
+  say(bar.progress.firstElementChild, `${invited} of ${all} invited · ${joined} joined`);
+  bar.progress.lastElementChild.firstElementChild.style.width = `${all ? (100 * invited) / all : 0}%`;
+  bar.tabs.label("todo", `To invite ${all - invited}`);
+  bar.tabs.label("invited", `Invited ${invited}`);
+  bar.tabs.label("all", `All ${all}`);
+}, (bar, view) => {
+  bar.progress = el("div", "po-prog");
+  const track = el("div", "po-track");
+  track.append(el("i"));
+  bar.progress.append(el("span"), track);
+  bar.append(bar.progress);
+  bar.tabs = tabs(bar, view, "poi", ["todo", "invited", "all"]);
+});
+
+const style = document.createElement("style");
+style.textContent = `
+  .po-bar, .po-done { display: none; }
+  @media (max-width: 720px) {
+    /* ---- shared ---- */
+    .view[data-phone] > .po-bar { display: flex; flex-direction: column; gap: 8px; position: sticky; top: 0; z-index: 6;
+      padding: 10px 12px; background: var(--surface); border-bottom: 1px solid var(--line); }
+    .view[data-phone] > .po-bar[hidden], .po-bar:empty { display: none; }
+    .po-seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+    .po-seg[hidden] { display: none; }
+    .po-seg button { padding: 9px 2px; background: none; border: 0; color: var(--dim); font: inherit; font-size: 12.5px; white-space: nowrap; cursor: pointer; }
+    .po-seg button.on { background: #1b2740; color: #bcd0f5; }
+    .po-done { display: block; position: fixed; z-index: 31; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+      padding: 13px; border-radius: 7px; border: 1px solid var(--accent); background: #1b2740; color: #dbe6ff; font: inherit; font-size: 15px; cursor: pointer; }
+    .po-done[hidden] { display: none; }
+    #view-trade[data-phone], #view-board[data-phone], #view-tryout[data-phone], #view-draft[data-phone], #view-invites[data-phone] { padding: 0; }
+    #view-trade[data-phone] > #trade-content, #view-board[data-phone] > #board-content, #view-tryout[data-phone] > #tryout-content,
+    #view-draft[data-phone] > #draft-content, #view-invites[data-phone] > #invites-content { padding: 12px 12px 48px; }
+
+    /* ---- Trade ---- */
+    .po-bal { display: flex; align-items: baseline; gap: 8px; font-size: 12px; color: var(--dim); font-variant-numeric: tabular-nums; }
+    .po-bal b { font-size: 19px; color: var(--dim); } .po-bal.gain b { color: var(--ok); } .po-bal.loss b { color: var(--crit); }
+    #view-trade[data-phone] .tc-bar { flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+    #view-trade[data-phone] .tc-bar h1, #view-trade[data-phone] .tc-bar .tc-bal, #view-trade[data-phone] .tc-bar .tc-sp { display: none; }
+    #view-trade[data-phone] .tc-vs { flex: 1; min-width: 0; }
+    #view-trade[data-phone] .tc-vs select { flex: 1; min-width: 0; font: inherit; padding: 7px 6px; }
+    #view-trade[data-phone] .tc-legend { gap: 6px 12px; font-size: 11.5px; }
+    #view-trade[data-phone] .tc-toggle:has(#tc-common) { display: none; }
+    #view-trade[data-phone] .tc-head, #view-trade[data-phone] .tc-band { grid-template-columns: 88px minmax(0, 1fr); gap: 10px; }
+    #view-trade[data-phone].pot-give .tc-head > :nth-child(3), #view-trade[data-phone].pot-give .tc-band > :nth-child(3),
+    #view-trade[data-phone].pot-get .tc-head > :nth-child(2), #view-trade[data-phone].pot-get .tc-band > :nth-child(2) { display: none; }
+    #view-trade[data-phone] .tc { padding: 6px 9px; font-size: 13px; }
+    #view-trade[data-phone].pot-give .tp-row.in, #view-trade[data-phone].pot-get .tp-row.out { display: none; }
+    #view-trade[data-phone].pot-message :is(.tc-legend, .tc-note, .tc-head, .tc-bands, .tc-players) { display: none; }
+    #view-trade[data-phone]:not(.pot-message) .tc-out { display: none; }
+    #view-trade[data-phone] .tc-out { margin-top: 0; padding-top: 0; border-top: 0; }
+    #view-trade[data-phone] .tp-row { grid-template-columns: 40px minmax(0, 1fr) auto 28px; grid-template-areas: "dir name val del" "dir to to to"; gap: 3px 8px; padding: 9px 8px; }
+    #view-trade[data-phone] .tp-dir { grid-area: dir; } #view-trade[data-phone] .tp-name { grid-area: name; }
+    #view-trade[data-phone] .tp-val { grid-area: val; } #view-trade[data-phone] .tp-del { grid-area: del; }
+    #view-trade[data-phone] .tp-to { grid-area: to; font-size: 11.5px; }
+    #view-trade[data-phone] :is(.tp-tier, .tp-mmr, .tp-keep) { display: none; }
+    #view-trade[data-phone] .tp-search input { width: 100%; box-sizing: border-box; font-size: 16px; padding: 9px 10px; }
+
+    /* ---- Trade Board ---- */
+    #view-board[data-phone] .bd-bar { flex-wrap: wrap; gap: 6px 10px; margin-bottom: 12px; }
+    #view-board[data-phone] .bd-bar h1 { display: none; }
+    #view-board[data-phone] .bd-hint { order: 5; flex-basis: 100%; }
+    #view-board[data-phone] .bd-lanes { display: flex; flex-direction: column; gap: 12px; }
+    #view-board[data-phone] .bd-lane { min-height: 0; }
+    #view-board[data-phone] .bd-scrim { align-items: flex-end; padding: 0; }
+    #view-board[data-phone] .bd-dialog, #view-board[data-phone] .bd-dialog.bd-wide { max-width: none; max-height: 88vh; overflow-y: auto; border-radius: 14px 14px 0 0;
+      padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
+    #view-board[data-phone] .bd-dialoghead { flex-wrap: wrap; }
+    #view-board[data-phone] .bd-typeit { grid-template-columns: 1fr 1fr; }
+    #view-board[data-phone] .bd-typeit .bd-or { grid-column: 1 / -1; }
+    #view-board[data-phone] .bd-typeit input { grid-column: 1 / -1; font-size: 16px; padding: 9px 10px; }
+    #view-board[data-phone] .bd-dialog :is(input[type="text"], textarea) { font-size: 16px; }
+    #view-board[data-phone] .bd-chip { padding: 7px 10px; font-size: 13px; }
+
+    /* ---- Tryouts ---- */
+    .po-dd { display: flex; align-items: center; gap: 8px; width: 100%; padding: 9px 10px; background: var(--raised); border: 1px solid var(--line); border-radius: 6px;
+      color: var(--text); font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+    .po-dd span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .po-dd i { font-style: normal; color: var(--faint); }
+    #view-tryout[data-phone] .ty-wrap { display: block; }
+    #view-tryout[data-phone] .ty-tiers { display: none; }
+    #view-tryout[data-phone].poy-sessions .ty-tiers { display: flex; position: fixed; inset: 0; z-index: 30; background: var(--bg); overflow-y: auto;
+      padding: calc(16px + env(safe-area-inset-top, 0px)) 16px calc(84px + env(safe-area-inset-bottom, 0px)); }
+    #view-tryout[data-phone] button.ty-sess { padding: 11px 10px; font-size: 14.5px; white-space: normal; }
+    #view-tryout[data-phone] button.ty-newbtn { padding: 6px 12px; font-size: 12.5px; }
+    #view-tryout[data-phone] .ty-bar { flex-wrap: wrap; padding-bottom: 10px; }
+    #view-tryout[data-phone] .ty-bar .ty-tag { display: none; }
+    #view-tryout[data-phone].poy-round .ty-roster, #view-tryout[data-phone].poy-players .ty-runner { display: none; }
+    #view-tryout[data-phone] .ty-roster { margin-top: 0; }
+    #view-tryout[data-phone] .ty-runner { padding: 11px; }
+    #view-tryout[data-phone] .ty-lobbies, #view-tryout[data-phone] .ty-cards { grid-template-columns: 1fr; }
+    #view-tryout[data-phone] .ty-vs { grid-template-columns: 1fr 1fr; grid-template-areas: "b o" "s s"; gap: 10px; }
+    #view-tryout[data-phone] .ty-side.b { grid-area: b; } #view-tryout[data-phone] .ty-side.o { grid-area: o; }
+    #view-tryout[data-phone] .ty-p { font-size: 15px; padding: 3px 0; }
+    #view-tryout[data-phone] .ty-score { grid-area: s; padding-top: 4px; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; }
+    #view-tryout[data-phone] .ty-in { width: 46px; padding: 7px 0; font-size: 22px; font-weight: 700; -moz-appearance: textfield; }
+    #view-tryout[data-phone] .ty-in::-webkit-outer-spin-button, #view-tryout[data-phone] .ty-in::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+    #view-tryout[data-phone] .ty-colon { margin: 0 6px; }
+    #view-tryout[data-phone] .ty-cap { flex-basis: 100%; }
+    .po-step { width: 38px; height: 38px; border-radius: 7px; border: 1px solid var(--line); background: var(--raised); color: var(--dim); font: inherit; font-size: 20px; line-height: 1; cursor: pointer; }
+    #view-tryout[data-phone] .ty-rhead { gap: 6px 10px; }
+    #view-tryout[data-phone] .ty-hint { display: none; }
+    #view-tryout[data-phone] .ty-add { flex-basis: 100%; }
+    #view-tryout[data-phone] .ty-qin { width: 100%; box-sizing: border-box; font-size: 16px; padding: 9px 10px; }
+    #view-tryout[data-phone] .ty-note { font-size: 16px; }
+    #view-tryout[data-phone] .ty-dot { width: 28px; height: 28px; }
+
+    /* ---- Draft ---- */
+    #view-draft[data-phone] .df-row { grid-template-columns: 24px minmax(0, 1fr) auto auto; grid-template-areas: "rank name kpr mmr" "rank where where pick" "rank note note note";
+      gap: 2px 8px; padding: 10px 10px; align-items: baseline; }
+    #view-draft[data-phone] .df-rank { grid-area: rank; } #view-draft[data-phone] .df-name { grid-area: name; font-size: 14.5px; }
+    #view-draft[data-phone] .df-kpr { grid-area: kpr; } #view-draft[data-phone] .df-mmr { grid-area: mmr; }
+    #view-draft[data-phone] .df-where { grid-area: where; } #view-draft[data-phone] .df-pick { grid-area: pick; text-align: right; }
+    #view-draft[data-phone] .df-note { grid-area: note; white-space: normal; }
+    #view-draft[data-phone] .df-note:empty, #view-draft[data-phone] .df-pick:empty { display: none; }
+    /* Welcoming a drafted player is done on the Invites page; this list is for watching the draft. */
+    #view-draft[data-phone] .df-inv { display: none; }
+    #view-draft[data-phone] .df-bar { gap: 8px; }
+    #view-draft[data-phone] .df-bar .df-sp { display: none; }
+    #view-draft[data-phone] .df-bar select { flex: 1 1 100%; font: inherit; padding: 8px 6px; }
+    #view-draft[data-phone] .df-counts { flex: 1 1 100%; justify-content: space-between; font-size: 12.5px; }
+    #view-draft[data-phone] .df-pool { flex: 1; font-size: 11.5px; }
+
+    /* ---- Invites ---- */
+    .po-prog { display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; color: var(--dim); }
+    .po-track { height: 5px; border-radius: 3px; background: var(--raised); overflow: hidden; }
+    .po-track i { display: block; height: 100%; background: var(--ok); }
+    #view-invites[data-phone].poi-todo .iv-card:has(input[data-flag="invited"]:checked),
+    #view-invites[data-phone].poi-invited .iv-card:not(:has(input[data-flag="invited"]:checked)),
+    #view-invites[data-phone].poi-todo .iv-tier:not(:has(input[data-flag="invited"]:not(:checked))),
+    #view-invites[data-phone].poi-invited .iv-tier:not(:has(input[data-flag="invited"]:checked)) { display: none; }
+    #view-invites[data-phone] .iv-bar { gap: 6px; }
+    #view-invites[data-phone] .iv-bar h2 { flex-basis: 100%; font-size: 18px; }
+    #view-invites[data-phone] .iv-card { padding: 12px; }
+    #view-invites[data-phone] .iv-top { gap: 6px 9px; }
+    #view-invites[data-phone] .iv-chk { font-size: 13px; gap: 6px; padding: 4px 0; }
+    #view-invites[data-phone] .iv-chk input { width: 18px; height: 18px; }
+    #view-invites[data-phone] .iv-ctl { flex-wrap: wrap; gap: 8px; margin: 10px 0 6px; }
+    #view-invites[data-phone] button.iv-copy, #view-invites[data-phone] button.iv-dm { flex: 1 1 0; padding: 10px 8px; font-size: 13.5px; }
+    #view-invites[data-phone] button.iv-copy::before { content: "1. "; } #view-invites[data-phone] button.iv-dm::before { content: "2. "; }
+    #view-invites[data-phone] .iv-ctl .df-sp { display: none; }
+    #view-invites[data-phone] .iv-peek { flex-basis: 100%; text-align: left; }
+    #view-invites[data-phone] .iv-fields { grid-template-columns: 1fr; }
+    #view-invites[data-phone] :is(.iv-fields input, #iv-template) { font-size: 16px; }
+  }`;
+document.head.appendChild(style);

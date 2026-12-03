@@ -81,6 +81,18 @@ else
 }
 
 var app = builder.Build();
+
+// Behind a tunnel or a proxy (Cloudflare, Caddy), people reach the server over https but the
+// last hop to this program is plain http. The proxy says which it really was in a header;
+// without reading it the server would think its own address began with http, and a Discord
+// sign-in sent back there is refused. Only a proxy on this same computer is believed — the
+// default — so nobody further away can claim to be one.
+app.UseForwardedHeaders(new Microsoft.AspNetCore.Builder.ForwardedHeadersOptions
+{
+    ForwardedHeaders = Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedProto
+                       | Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedFor,
+});
+
 var version = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "0.0.0";
 
 app.Lifetime.ApplicationStarted.Register(() =>
@@ -177,7 +189,11 @@ if (Directory.Exists(hubPages))
         {
             var page = await File.ReadAllTextAsync(Path.Combine(hubPages, "index.html"));
             context.Response.ContentType = "text/html; charset=utf-8";
-            await context.Response.WriteAsync(page.Replace("<head>", $"<head>\n  <base href=\"{hubVersion}/\" />"));
+            // The desktop app's page says nothing about screen width, because a window has no
+            // need to. A phone's browser does: without this line it draws the page as though it
+            // were 980 pixels wide and shrinks it, and the phone layout never switches on.
+            await context.Response.WriteAsync(page.Replace("<head>",
+                $"<head>\n  <base href=\"{hubVersion}/\" />\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1, viewport-fit=cover\" />"));
             return;
         }
 
@@ -188,6 +204,10 @@ if (Directory.Exists(hubPages))
             : path.Equals("/hub/scripts/web-columns.js", StringComparison.OrdinalIgnoreCase) ? "hub-columns.js"
             : path.Equals("/hub/scripts/web-profiles.js", StringComparison.OrdinalIgnoreCase) ? "hub-profiles.js"
             : path.Equals("/hub/scripts/web-notelocks.js", StringComparison.OrdinalIgnoreCase) ? "hub-notelocks.js"
+            : path.Equals("/hub/scripts/web-mobile.js", StringComparison.OrdinalIgnoreCase) ? "hub-mobile.js"
+            : path.Equals("/hub/scripts/web-lists.js", StringComparison.OrdinalIgnoreCase) ? "hub-phone-lists.js"
+            : path.Equals("/hub/scripts/web-offseason.js", StringComparison.OrdinalIgnoreCase) ? "hub-phone-offseason.js"
+            : path.Equals("/hub/scripts/web-more.js", StringComparison.OrdinalIgnoreCase) ? "hub-phone-more.js"
             : null;
         if (own is not null)
         {
@@ -1099,6 +1119,16 @@ string RedirectUri(HttpContext http)
         ? set
         : Discord.RedirectFor(http.Request.Scheme, http.Request.Host.Value ?? "");
 
+// The address a request came in on. Anywhere but this computer it is given as https, whatever
+// the last hop looked like: a browser will not keep a sign-in to a plain-http address that
+// is not its own computer, so a plain one could never be the truth worth passing on.
+string Reached(HttpContext http)
+{
+    var host = http.Request.Host.Value ?? "";
+    var scheme = ServerAddress.IsThisComputer(host) ? http.Request.Scheme : Uri.UriSchemeHttps;
+    return $"{scheme}://{host}";
+}
+
 // The address this request reached the server by. When it is the address the GM gave, the
 // GM's spelling of it is used: behind a proxy the server itself sees plain http, and the
 // GM's says https.
@@ -1107,7 +1137,7 @@ string Origin(HttpContext http, SqliteConnection connection)
     var given = ServerAddress.Read(SettingsRepository.Get(connection, Setup.AddressKey)).Address;
     if (given is not null && string.Equals(new Uri(given).Authority, http.Request.Host.Value, StringComparison.OrdinalIgnoreCase))
         return given;
-    return $"{http.Request.Scheme}://{http.Request.Host}";
+    return Reached(http);
 }
 
 string? GoogleAccount()
@@ -1158,7 +1188,7 @@ IResult NotFound(string message) => Results.Json(new { error = message }, status
 string PublicBase(HttpContext http, SqliteConnection connection)
 {
     return ServerAddress.Read(SettingsRepository.Get(connection, Setup.AddressKey)).Address
-        ?? $"{http.Request.Scheme}://{http.Request.Host}";
+        ?? Reached(http);
 }
 
 string JoinLink(HttpContext http, SqliteConnection connection, string code)

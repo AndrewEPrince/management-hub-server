@@ -167,3 +167,24 @@ input[type=range].unset { accent-color: var(--faint); opacity: .55; }
 .who a.hublink { color: var(--off); text-decoration: none; }
 .who a.hublink:hover { text-decoration: underline; }
 .team input.addr, input.addr { flex: 1; min-width: 0; font: inherit; font-size: 13px; padding: 5px 9px; background: var(--bg); color: inherit; border: 1px solid var(--line); border-radius: 3px; }
+
+/* ---- the Team page on a phone: one page, what needs doing first ---- */
+.phone-team { display: flex; flex-direction: column; gap: 12px; margin-top: 12px; }
+.phone-team .waiting { border: 1px solid #4a3c22; background: #221d13; border-radius: 7px; padding: 11px 12px; display: flex; flex-direction: column; gap: 8px; color: #d9b775; }
+.phone-team .waiting .block { background: none; border: 0; padding: 0; }
+.phone-team .waiting .meta:last-child { display: none; }
+.phone-team button.biglink { width: 100%; padding: 13px; font-size: 15px; border-radius: 7px; }
+.phone-team h2.sub { margin: 6px 0 0; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); font-weight: 600; }
+.phone-team .line { gap: 8px; padding: 12px 0; }
+.phone-team .line select, .phone-team .line button { padding: 7px 10px; font-size: 13.5px; }
+.phone-team .tiers { padding-left: 0; gap: 6px; }
+.phone-team button.tier { padding: 6px 11px; font-size: 12.5px; }
+.phone-team details.fold { border: 1px solid var(--line-soft); border-radius: 7px; background: var(--surface); padding: 0 12px; }
+.phone-team details.fold > summary { padding: 13px 0; cursor: pointer; font-size: 14.5px; display: flex; align-items: baseline; gap: 8px; }
+.phone-team details.fold[open] { padding-bottom: 12px; }
+.phone-team details.fold .block { border: 0; background: none; padding: 0; }
+/* The button for a new link is the big one above; the folded list only lists. */
+.phone-team details[data-fold="links"] > .row:first-of-type { display: none; }
+.phone-team .va-phone { display: flex; align-items: center; gap: 10px; margin-top: 10px; font-size: 13.5px; color: var(--dim); }
+.phone-team .va-phone select { flex: 1; padding: 8px; }
+.phone-team input.addr { font-size: 16px; }
