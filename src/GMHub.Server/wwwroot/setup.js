@@ -98,9 +98,24 @@ const SCREENS = {
         <span>A PC or mini PC you own. The next step makes it reachable for your team.</span></button>
       <button class="choice" id="hosted"><b>On a hosting service</b>
         <span>It already has a public web address.</span></button>
+      <div id="more"></div>
       <p class="bad" id="error"></p>`);
-    for (const where of ["home", "hosted"])
-      on(where, async () => { await post("/api/setup/location", { location: where }); await load(); });
+    on("home", async () => { await post("/api/setup/location", { location: "home" }); await load(); });
+
+    // A hosted server is asked for its web address: scout links are built from it, and
+    // Discord sign-ins come back to it. Filled in already when this page is open at it.
+    document.getElementById("hosted").addEventListener("click", () => {
+      const here = ["localhost", "127.0.0.1"].includes(window.location.hostname) ? "" : window.location.origin;
+      document.getElementById("more").innerHTML = `
+        <label class="field"><b>Your web address</b>
+          <input type="text" id="address" value="${esc(here)}" placeholder="yourname.example.com" autocomplete="off" spellcheck="false"></label>
+        <p class="dim">The address your team will open, starting with https://. Scout links use it. You can change it later on the Team page.</p>
+        <div class="row"><span class="sp"></span><button class="go" id="hosted-go">Continue</button></div>`;
+      on("hosted-go", async () => {
+        await post("/api/setup/location", { location: "hosted", address: document.getElementById("address").value });
+        await load();
+      });
+    });
   },
 
   reach() {

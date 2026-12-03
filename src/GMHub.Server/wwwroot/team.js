@@ -211,7 +211,14 @@ export async function home({ app, esc, get, post, reload }) {
         <p class="meta">A link works once. Whoever opens it logs in with Discord in their browser and joins as a scout once you accept them. A link nobody uses within ${data.inviteHours} hours is deleted by the server.</p>`,
 
       server: () => { const s = data.server.sync; return `<div class="block"><div class="kv">
-          <span>Address</span><span class="code">${esc(data.server.address)}</span>
+          <span>Web address</span>${data.canManageServer
+            ? `<span class="row"><input type="text" id="address" class="addr" value="${esc(data.server.addressGiven ?? "")}"
+                  placeholder="yourname.example.com" autocomplete="off" spellcheck="false" aria-label="This server's web address">
+                <button data-address>Save</button></span>`
+            : `<span class="code">${esc(data.server.address)}</span>`}
+          <span></span><span class="${data.server.addressIsThisComputer ? "warn" : "meta"}">${data.server.addressIsThisComputer
+            ? `Scout links currently start with ${esc(data.server.address)}, which only works on the computer the server is on. Enter the address your team opens this server at.`
+            : `Scout links start with ${esc(data.server.address)}.`}</span>
           <span>Last sync</span><span class="row">${s.running ? esc(s.label ?? "syncing…")
               : s.errors?.length ? `<span class="bad">${esc(s.errors[0])}</span>`
               : s.lastFinishedUtc ? esc(new Date(s.lastFinishedUtc).toLocaleString()) : "not synced yet"}
@@ -240,7 +247,7 @@ export async function home({ app, esc, get, post, reload }) {
       const fresh = await get("/api/team");
       const text = JSON.stringify(fresh);
       // An open dropdown is not redrawn out from under the person using it.
-      const busy = root.contains(document.activeElement) && document.activeElement.tagName === "SELECT";
+      const busy = root.contains(document.activeElement) && ["SELECT", "INPUT"].includes(document.activeElement.tagName);
       if (force || (text !== seen && !busy)) { data = fresh; seen = text; render(); }
     }
 
@@ -290,6 +297,11 @@ export async function home({ app, esc, get, post, reload }) {
         // Removing someone takes a second click on the same button.
         if (wasArmed !== d.remove) { armed = d.remove; render(); }
         else { armed = null; const m = member(d.remove); act(() => post(`/api/team/members/${d.remove}/remove`), `${m.name} was removed.`); }
+      }
+      else if ("address" in d) {
+        const typed = root.querySelector("#address")?.value ?? "";
+        act(() => post("/api/team/address", { address: typed }),
+          (res) => typed.trim() ? `Scout links now start with ${res.address}.` : "Web address cleared.");
       }
       else if (d.forget != null) act(() => post("/api/team/invites/delete", { code: d.forget }), "Link deleted. It no longer works.");
       else if ("copy" in d) {

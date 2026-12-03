@@ -316,6 +316,54 @@ public sealed class TeamTests : IDisposable
         Assert.Equal([Elite], await TiersGiven("333"));
     }
 
+    // ---- the web address ----
+
+    [Fact]
+    public async Task ScoutLinksAreBuiltFromTheAddressTheGmGives()
+    {
+        var saved = await _gm.PostAsJsonAsync("/api/team/address", new { address = "shrine.example.com" });
+        Assert.Equal(HttpStatusCode.OK, saved.StatusCode);
+
+        var made = await Json(await _gm.PostAsync("/api/team/invites", null));
+        Assert.StartsWith("https://shrine.example.com/join/", made.GetProperty("link").GetString());
+
+        var server = (await Json(await _gm.GetAsync("/api/team"))).GetProperty("server");
+        Assert.Equal("https://shrine.example.com", server.GetProperty("addressGiven").GetString());
+        Assert.False(server.GetProperty("addressIsThisComputer").GetBoolean());
+    }
+
+    [Fact]
+    public async Task WithNoAddressGiven_TheGmIsToldLinksOnlyWorkOnThisComputer()
+    {
+        var server = (await Json(await _gm.GetAsync("/api/team"))).GetProperty("server");
+        Assert.True(server.GetProperty("addressIsThisComputer").GetBoolean());
+    }
+
+    [Fact]
+    public async Task TheWebAddressIsTheGmsToSet_AndABadOneIsRefused()
+    {
+        var agm = await Joined(Marlow, "agm");
+        Assert.Equal(HttpStatusCode.Forbidden, (await agm.PostAsJsonAsync("/api/team/address", new { address = "evil.example.com" })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await _gm.PostAsJsonAsync("/api/team/address", new { address = "http://shrine.example.com" })).StatusCode);
+    }
+
+    [Fact]
+    public async Task ASignInOnAnyOtherAddress_GoesByTheRelay_AndSaysWhereToComeBack()
+    {
+        await _gm.PostAsJsonAsync("/api/team/address", new { address = "shrine.example.com" });
+        var browser = _factory.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            AllowAutoRedirect = false, BaseAddress = new Uri("http://shrine.example.com"),
+        });
+
+        var toDiscord = await browser.GetAsync("/auth/discord/start");
+        var query = System.Web.HttpUtility.ParseQueryString(toDiscord.Headers.Location!.Query);
+
+        Assert.Equal(Discord.Relay, query["redirect_uri"]);
+        // The GM's own spelling of the address, https and all, though the test server saw http.
+        Assert.Equal("https://shrine.example.com", AddressAndRelayTests.Unpack(query["state"]!));
+    }
+
     [Fact]
     public async Task AScoutMadeAnAgmAndBack_KeepsTheirTiers()
     {

@@ -80,6 +80,29 @@ else {
 
   # The public half, for anyone who wants to check a download themselves. Never the .pfx.
   if (Test-Path $CerPath) { Copy-Item $CerPath (Join-Path $stageDir 'GM-Hub-Server-publisher.cer') }
+
+  # EVERY RELEASE MUST BE ABLE TO TAKE THE NEXT ONE. Servers move to this build by themselves;
+  # if its updater were missing or broken they would be stranded on it, with no way to send
+  # them a fix. So the finished build is asked, and what it serves is looked at, before it is
+  # allowed into a zip.
+  Write-Host 'checking the updater...' -ForegroundColor Cyan
+  $answer = & $exe --self-check
+  $answer | ForEach-Object { Write-Host "  $_" }
+  if ($LASTEXITCODE -ne 0) { throw 'REFUSING TO PACKAGE: this build could not update itself (see above).' }
+
+  $needed = @(
+    @{ File = 'hub\scripts\updates.js';  Has = 'updates.apply';           Why = 'the update notice at the top of the page' },
+    @{ File = 'hub\index.html';          Has = 'update-notice';           Why = 'the place the update notice is shown' },
+    @{ File = 'wwwroot\hub-bridge.js';   Has = '/api/updates/check';      Why = 'the Check for updates button in Settings' },
+    @{ File = 'wwwroot\hub-bridge.js';   Has = 'server.restarting';       Why = 'pages reloading after an update' }
+  )
+  foreach ($n in $needed) {
+    $path = Join-Path $stageDir $n.File
+    if (-not (Test-Path $path) -or -not (Select-String -Path $path -SimpleMatch $n.Has -Quiet)) {
+      throw "REFUSING TO PACKAGE: $($n.File) is missing $($n.Why)."
+    }
+  }
+  Write-Host 'updater: present and signed' -ForegroundColor Green
 }
 
 # A server's data folder holds the franchise's database and its Google key. Neither lives in

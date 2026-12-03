@@ -166,3 +166,4 @@ input[type=range].unset { accent-color: var(--faint); opacity: .55; }
 [hidden] { display: none !important; }
 .who a.hublink { color: var(--off); text-decoration: none; }
 .who a.hublink:hover { text-decoration: underline; }
+.team input.addr, input.addr { flex: 1; min-width: 0; font: inherit; font-size: 13px; padding: 5px 9px; background: var(--bg); color: inherit; border: 1px solid var(--line); border-radius: 3px; }

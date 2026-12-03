@@ -352,7 +352,44 @@ async function mountUpdateSetting() {
     describe();
   });
   describe();
-  block.append(h, hint, label, note);
+
+  // The button: first press asks GitHub whether there is a newer release; if there is one
+  // this server can install, the button becomes the way to install it.
+  const button = document.createElement("button");
+  button.textContent = "Check for updates";
+  const said = document.createElement("p");
+  said.className = "set-hint";
+  said.setAttribute("role", "status");
+  let ready = null;   // the version waiting to be installed, once a check has found one
+  const post = (url, body) => fetch(url, {
+    method: "POST", headers: { "X-GMHub-Request": "1", "Content-Type": "application/json" }, body: JSON.stringify(body ?? {}),
+  });
+  button.addEventListener("click", async () => {
+    button.disabled = true;
+    try {
+      if (ready) {
+        said.textContent = `Installing v${ready}…`;
+        const res = await call("updates.apply");
+        if (res.ok) { said.textContent = `v${res.version} installed. The server is restarting; this page reloads when it is back.`; reloadWhenBack(res.version); return; }
+        said.textContent = res.problem ?? "The update could not be installed.";
+        return;
+      }
+      said.textContent = "Checking…";
+      const res = await post("/api/updates/check");
+      const found = res.ok ? await res.json() : null;
+      if (!found) said.textContent = "Could not check for updates.";
+      else if (found.problem) said.textContent = `Could not check for updates: ${found.problem}`;
+      else if (!found.available) said.textContent = `You are up to date (v${found.current}).`;
+      else if (found.canInstall) { ready = found.latest; button.textContent = `Update to v${found.latest}`; said.textContent = `v${found.latest} is ready. Installing it restarts the server, which takes about ten seconds.`; }
+      else said.textContent = `v${found.latest} is available. ${found.unavailable ?? "That release has no package to install."}`;
+    } catch (err) {
+      said.textContent = err.message ?? "Something went wrong.";
+    } finally {
+      button.disabled = false;
+    }
+  });
+
+  block.append(h, hint, label, note, button, said);
   sync.after(block);
 }
 

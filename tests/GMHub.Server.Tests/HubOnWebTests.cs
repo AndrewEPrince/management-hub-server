@@ -199,6 +199,35 @@ public sealed class HubOnWebTests : IDisposable
 
     // ---- updates to the server ----
 
+    // Servers move to each new release by themselves. A release without a working updater
+    // would strand every one of them on it, so its parts are pinned here: taking any of them
+    // out fails the tests, and publish-release.ps1 will not publish while the tests fail.
+    [Fact]
+    public async Task EveryBuildStillHasItsUpdater()
+    {
+        // The hourly check-and-install runs with the server.
+        Assert.Contains(_factory.Services.GetServices<Microsoft.Extensions.Hosting.IHostedService>(), s => s is AutoUpdate);
+
+        // The two requests the pages make are answered (a refusal to install is still an answer).
+        Assert.Equal(HttpStatusCode.OK, (await Ask(_gm, "updates.check")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await Ask(_gm, "updates.apply")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await _gm.GetAsync("/api/updates")).StatusCode);
+
+        // It knows where releases come from and whose signature to insist on.
+        Assert.Matches("^[^/]+/[^/]+$", GitHubReleases.Repo);
+        Assert.Matches("^[0-9A-F]{40}$", ServerUpdater.ExpectedThumbprint);
+
+        // And the pages still carry the notice, the Settings button and the reload afterwards.
+        var page = await (await _gm.GetAsync("/hub/")).Content.ReadAsStringAsync();
+        Assert.Contains("update-notice", page);
+        var bridge = await (await _gm.GetAsync("/hub/scripts/bridge.js")).Content.ReadAsStringAsync();
+        Assert.Contains("/api/updates/check", bridge);
+        Assert.Contains("updates.apply", bridge);
+        Assert.Contains("server.restarting", bridge);
+        var notice = await (await _gm.GetAsync("/hub/scripts/updates.js")).Content.ReadAsStringAsync();
+        Assert.Contains("updates.apply", notice);
+    }
+
     [Fact]
     public async Task UpdatingTheServerIsTheGmsAlone()
     {
@@ -207,6 +236,7 @@ public sealed class HubOnWebTests : IDisposable
         Assert.Equal(HttpStatusCode.Forbidden, (await Ask(agm, "updates.apply")).StatusCode);
         Assert.False((await Result(agm, "updates.check")).GetProperty("available").GetBoolean());
         Assert.Equal(HttpStatusCode.Forbidden, (await agm.GetAsync("/api/updates")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await agm.PostAsync("/api/updates/check", null)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await agm.PostAsJsonAsync("/api/updates/automatic", new { on = false })).StatusCode);
     }
 

@@ -212,6 +212,27 @@ public sealed class ServerUpdater(
         }
     }
 
+    /// <summary>Asks a packaged build whether it will be able to update itself. See <see cref="SelfCheck"/>.</summary>
+    public const string SelfCheckFlag = "--self-check";
+
+    /// <summary>
+    /// What a release is asked before it is published (build-release.ps1 runs it and refuses to
+    /// package a build that fails): is this a build that can update itself, and is it signed by
+    /// the certificate that servers already out there will insist on? A release that fails
+    /// either one would be the last update its servers ever took, because the build they moved
+    /// to could not take the next.
+    /// </summary>
+    /// <returns>The problems found; none means the updater in this build will work.</returns>
+    public static IReadOnlyList<string> SelfCheck()
+    {
+        var problems = new List<string>();
+        if (WhyNotHere() is { } why) problems.Add(why);
+        else if (OperatingSystem.IsWindows() && PackageInstaller.VerifyPublisher(RunningExe, ExpectedThumbprint) is { } notOurs)
+            problems.Add($"This build's own program would be refused as an update: {notOurs}");
+        if (!GitHubReleases.Repo.Contains('/')) problems.Add("No release repository is set.");
+        return problems;
+    }
+
     private void Say(string stage) => live.Publish("updates.progress", new { stage });
 
     internal SqliteConnection Open()

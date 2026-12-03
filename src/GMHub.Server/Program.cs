@@ -15,6 +15,18 @@ const int DefaultPort = 5080;
 // label on the releases changes.
 const string Stage = "pre-alpha";
 
+// Asked of a packaged build before it is released: will your updater work? Answers and exits.
+if (args.Contains(ServerUpdater.SelfCheckFlag))
+{
+    var problems = ServerUpdater.SelfCheck();
+    Console.WriteLine($"GM Hub Server v{ServerUpdater.CurrentVersion}");
+    Console.WriteLine($"updates from : {GitHubReleases.Repo}");
+    Console.WriteLine($"signed by    : {ServerUpdater.ExpectedThumbprint}");
+    foreach (var problem in problems) Console.WriteLine($"PROBLEM: {problem}");
+    Console.WriteLine(problems.Count == 0 ? "updater: ok" : "updater: WILL NOT WORK");
+    Environment.Exit(problems.Count == 0 ? 0 : 1);
+}
+
 // A build started by an update waits for the one it replaces to stop before doing anything.
 ServerUpdater.BeforeStarting(args);
 
@@ -217,6 +229,23 @@ app.MapGet("/api/updates", (HttpContext http) =>
     });
 });
 
+// The GM pressing "Check for updates": asked of GitHub now, not answered from what was
+// learned earlier.
+app.MapPost("/api/updates/check", async (HttpContext http) =>
+{
+    using (var connection = Open())
+    {
+        if (Caller(http, connection) is not { IsOwner: true }) return GmOnly();
+    }
+    var check = await updater.CheckAsync(fresh: true);
+    return Results.Ok(new
+    {
+        current = check.Current, latest = check.Latest, available = check.Available,
+        canInstall = check.Available && check.DownloadUrl is not null && ServerUpdater.WhyNotHere() is null,
+        unavailable = ServerUpdater.WhyNotHere(), problem = check.Problem, url = check.Url,
+    });
+});
+
 app.MapPost("/api/updates/automatic", (HttpContext http, AutomaticRequest body) =>
 {
     using var connection = Open();
@@ -348,6 +377,7 @@ app.MapGet("/api/team", (HttpContext http, SyncService sync) =>
     {
         franchise = SettingsRepository.Get(connection, Setup.FranchiseKey),
         canManage = manage,
+        canManageServer = me.IsOwner,
         tiers = Team.FranchiseTiers(connection).Select(t => new { id = t.Id, name = t.Name }),
         members = everyone.Where(m => m.Status == Members.Active).Select(m => new
         {
@@ -368,10 +398,25 @@ app.MapGet("/api/team", (HttpContext http, SyncService sync) =>
         server = new
         {
             address = PublicBase(http, connection),
+            // What the GM gave, if anything; and whether links made now would only work on
+            // the computer the server is on.
+            addressGiven = ServerAddress.Read(SettingsRepository.Get(connection, Setup.AddressKey)).Address,
+            addressIsThisComputer = ServerAddress.IsThisComputer(PublicBase(http, connection)),
             version, stage = Stage,
             sync = sync.Status(),
         },
     });
+});
+
+// The web address the team reaches the server at. Scout links are built from it.
+app.MapPost("/api/team/address", (HttpContext http, AddressRequest body) =>
+{
+    using var connection = Open();
+    if (Caller(http, connection)?.IsOwner != true) return GmOnly();
+    var (address, problem) = ServerAddress.Read(body.Address);
+    if (problem is not null) return Results.BadRequest(new { error = problem });
+    SettingsRepository.Set(connection, Setup.AddressKey, address ?? "");
+    return Results.Ok(new { address = PublicBase(http, connection) });
 });
 
 app.MapPost("/api/team/invites", (HttpContext http) =>
@@ -438,7 +483,15 @@ app.MapGet("/auth/discord/start", (HttpContext http, PendingLogins pending) =>
     var redirect = RedirectUri(http);
     // A scout link rides along with the login it started, held here on the server. It is
     // not put in what goes to Discord and back, so it cannot be swapped on the way.
-    var (state, challenge) = pending.Begin(redirect, http.Request.Query["invite"]);
+    // By the relay, the reply has to be told which server to come back to: this one, at the
+    // address this person is using it by.
+    string? returnTo = null;
+    if (redirect == Discord.Relay)
+    {
+        using var connection = Open();
+        returnTo = Origin(http, connection);
+    }
+    var (state, challenge) = pending.Begin(redirect, http.Request.Query["invite"], returnTo);
     return Results.Redirect(Discord.AuthorizeUrl(redirect, state, challenge));
 });
 
@@ -532,7 +585,13 @@ app.MapPost("/api/setup/location", (HttpContext http, LocationRequest body) =>
     if (!MayConfigure(http, connection)) return Results.Json(new { error = "Only the owner can change this." }, statusCode: 403);
     if (body.Location is not (Setup.Home or Setup.Hosted)) return Results.BadRequest(new { error = "Choose home or hosted." });
 
+    // A hosted server already has its web address, so it is asked for here. Scout links and
+    // Discord sign-ins are sent to it.
+    var (address, problem) = ServerAddress.Read(body.Address);
+    if (problem is not null) return Results.BadRequest(new { error = problem });
+
     SettingsRepository.Set(connection, Setup.LocationKey, body.Location);
+    if (body.Location == Setup.Hosted) SettingsRepository.Set(connection, Setup.AddressKey, address ?? "");
     return Results.Ok(new { step = Setup.Step(connection, paths) });
 });
 
@@ -542,8 +601,11 @@ app.MapPost("/api/setup/reach", (HttpContext http, ReachRequest body) =>
     if (!MayConfigure(http, connection)) return Results.Json(new { error = "Only the owner can change this." }, statusCode: 403);
     if (body.Reach is not (Setup.Tunnel or Setup.PortForward)) return Results.BadRequest(new { error = "Choose a tunnel or port forwarding." });
 
+    var (address, problem) = ServerAddress.Read(body.Address);
+    if (problem is not null) return Results.BadRequest(new { error = problem });
+
     SettingsRepository.Set(connection, Setup.ReachKey, body.Reach);
-    SettingsRepository.Set(connection, Setup.AddressKey, (body.Address ?? "").Trim());
+    SettingsRepository.Set(connection, Setup.AddressKey, address ?? "");
     return Results.Ok(new { step = Setup.Step(connection, paths) });
 });
 
@@ -1035,7 +1097,18 @@ bool MayConfigure(HttpContext http, SqliteConnection connection)
 string RedirectUri(HttpContext http)
     => Environment.GetEnvironmentVariable("GMHUB_DISCORD_REDIRECT") is { Length: > 0 } set
         ? set
-        : $"{http.Request.Scheme}://{http.Request.Host}/auth/discord/callback";
+        : Discord.RedirectFor(http.Request.Scheme, http.Request.Host.Value ?? "");
+
+// The address this request reached the server by. When it is the address the GM gave, the
+// GM's spelling of it is used: behind a proxy the server itself sees plain http, and the
+// GM's says https.
+string Origin(HttpContext http, SqliteConnection connection)
+{
+    var given = ServerAddress.Read(SettingsRepository.Get(connection, Setup.AddressKey)).Address;
+    if (given is not null && string.Equals(new Uri(given).Authority, http.Request.Host.Value, StringComparison.OrdinalIgnoreCase))
+        return given;
+    return $"{http.Request.Scheme}://{http.Request.Host}";
+}
 
 string? GoogleAccount()
 {
@@ -1084,9 +1157,8 @@ IResult NotFound(string message) => Results.Json(new { error = message }, status
 // is one, otherwise whatever address this request came in on.
 string PublicBase(HttpContext http, SqliteConnection connection)
 {
-    var set = (SettingsRepository.Get(connection, Setup.AddressKey) ?? "").Trim().TrimEnd('/');
-    if (set.Length == 0) return $"{http.Request.Scheme}://{http.Request.Host}";
-    return set.Contains("://") ? set : $"https://{set}";
+    return ServerAddress.Read(SettingsRepository.Get(connection, Setup.AddressKey)).Address
+        ?? $"{http.Request.Scheme}://{http.Request.Host}";
 }
 
 string JoinLink(HttpContext http, SqliteConnection connection, string code)
@@ -1114,7 +1186,8 @@ static int FreePortFrom(int preferred)
 }
 
 internal sealed record AutomaticRequest(bool On);
-internal sealed record LocationRequest(string? Location);
+internal sealed record LocationRequest(string? Location, string? Address = null);
+internal sealed record AddressRequest(string? Address);
 internal sealed record ReachRequest(string? Reach, string? Address);
 internal sealed record SheetsRequest(Dictionary<string, string?>? Links);
 internal sealed record FranchiseRequest(string? Name);

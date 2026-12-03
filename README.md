@@ -73,11 +73,53 @@ dotnet test
 Releases are on this repository's Releases page, labelled by how finished they are. Right now
 that is **pre-alpha**.
 
-To build the zip a release carries:
+Running servers install the latest release by themselves, within the hour. So a release must
+always be one they can update to, and update *from* afterwards. Publish with:
 
 ```
-.\build-release.ps1
+.\publish-release.ps1 -Notes notes.md
 ```
 
-It prints the GM Hub commit it compiled against. Note that in the release, so the build can
-be repeated.
+It refuses unless all of this holds, and nothing here should be done by hand instead:
+
+- `<Version>` in `GMHub.Server.csproj` is newer than the release already out.
+- This repository and the GM Hub repository beside it are committed and pushed, and the tests
+  pass. One test, `EveryBuildStillHasItsUpdater`, fails if any part of the updater is removed.
+- The build is signed with the server's certificate (`tools\new-signing-cert.ps1`), and the
+  finished program, asked with `--self-check`, says its own updater works.
+- The release is **not** flagged as a pre-release. GitHub's "latest release" skips those, so
+  servers would never see it. "Pre-alpha" goes in the title only.
+
+Afterwards it asks GitHub what a server would be told, and fails loudly if that is not the
+new version with a zip attached.
+
+`.\build-release.ps1` alone builds the zip without publishing. It prints the GM Hub commit it
+compiled against; note that in the release notes, so the build can be repeated.
+
+Never change `ExpectedThumbprint` in `ServerUpdater.cs` or sign with a different certificate:
+servers already running accept only the one they were built with.
+
+## The Discord sign-in relay
+
+Discord only sends a login back to an address its application lists. Every server therefore
+asks Discord to send people to one fixed page, which passes them on to the server their login
+began at:
+
+```
+https://andreweprince.github.io/management-hub-server/discord/
+```
+
+That page is `relay/discord/index.html`, published with GitHub Pages from the `gh-pages`
+branch. It is static, keeps nothing, and cannot finish a login itself: the one-time code
+passing through it is useless without a verifier that never leaves the server.
+
+That address is the only one registered on the Discord application besides
+`http://localhost:5080/auth/discord/callback`, which a server on its own computer uses
+directly. After changing the page, publish it with:
+
+```
+git subtree push --prefix relay origin gh-pages
+```
+
+Never move or rename the page: its address is built into every released server
+(`Discord.Relay`), and those servers would stop being able to sign anyone in.

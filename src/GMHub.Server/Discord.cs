@@ -35,6 +35,29 @@ public sealed class Discord(HttpClient http) : IDiscord
     /// the address bar of every login — and grants nothing without a person approving.</summary>
     public const string ClientId = "1577624993041350697";
 
+    /// <summary>
+    /// The relay: the one address registered with Discord for every GM's server.
+    ///
+    /// Discord only sends a login back to an address its application lists, and no list could
+    /// hold every GM's own domain. So every server asks Discord to send people here instead: a
+    /// single static page (relay/discord/index.html in this repository, published with GitHub
+    /// Pages) that reads which server the login started on and passes the browser back to it.
+    ///
+    /// The relay cannot finish anyone's login. What passes through it is a one-time code that
+    /// is useless without the verifier, and the verifier never leaves the server that began.
+    /// </summary>
+    public const string Relay = "https://andreweprince.github.io/management-hub-server/discord/";
+
+    /// <summary>The one address Discord lists directly: a server reached on its own computer
+    /// at the default port, which therefore signs in with nothing in between.</summary>
+    public const string DirectHost = "localhost:5080";
+
+    /// <summary>Where Discord should send a login that began at this address.</summary>
+    public static string RedirectFor(string scheme, string host)
+        => string.Equals(host, DirectHost, StringComparison.OrdinalIgnoreCase)
+            ? $"{scheme}://{host}/auth/discord/callback"
+            : Relay;
+
     public static string AuthorizeUrl(string redirectUri, string state, string challenge)
         => "https://discord.com/oauth2/authorize"
            + $"?client_id={ClientId}&response_type=code&scope=identify&prompt=consent"
@@ -100,13 +123,17 @@ public sealed class PendingLogins
     private static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(10);
     private readonly ConcurrentDictionary<string, (string Verifier, string RedirectUri, string? Invite, DateTime Made)> _pending = new();
 
+    /// <param name="returnTo">The server address the relay should pass the reply back to, when
+    /// the login goes by the relay. It rides in the state, after a dot, where the relay reads
+    /// it; the whole state is still what must come back, so it cannot be swapped on the way.</param>
     /// <returns>The state to send, and the challenge derived from the verifier kept here.</returns>
-    public (string State, string Challenge) Begin(string redirectUri, string? invite = null)
+    public (string State, string Challenge) Begin(string redirectUri, string? invite = null, string? returnTo = null)
     {
         foreach (var old in _pending.Where(p => DateTime.UtcNow - p.Value.Made > Lifetime).ToList())
             _pending.TryRemove(old.Key, out _);
 
         var state = Base64Url(RandomNumberGenerator.GetBytes(24));
+        if (!string.IsNullOrEmpty(returnTo)) state += "." + Base64Url(Encoding.UTF8.GetBytes(returnTo));
         var verifier = Base64Url(RandomNumberGenerator.GetBytes(48));
         _pending[state] = (verifier, redirectUri, invite, DateTime.UtcNow);
         return (state, Base64Url(SHA256.HashData(Encoding.ASCII.GetBytes(verifier))));
