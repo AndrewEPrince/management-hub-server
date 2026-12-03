@@ -20,10 +20,10 @@ public sealed record SyncStatus(
 /// starting another — two people pressing Sync at once should see one sync, not two fighting
 /// over the same tables.
 /// </summary>
-public sealed class SyncService(ServerPaths paths, IGoogleAccess google, ILogger<SyncService> logger)
+public sealed class SyncService(ServerPaths paths, IGoogleAccess google, LiveUpdates live, ILogger<SyncService> logger)
 {
     private readonly object _gate = new();
-    private Task? _running;
+    private Task<object>? _running;
     private string? _label;
     private double _fraction;
     private IReadOnlyList<string> _warnings = [];
@@ -42,7 +42,7 @@ public sealed class SyncService(ServerPaths paths, IGoogleAccess google, ILogger
     }
 
     /// <returns>False when a sync was already running and this request simply joined it.</returns>
-    public bool Start()
+    public bool Start(string trigger = "manual")
     {
         lock (_gate)
         {
@@ -51,26 +51,49 @@ public sealed class SyncService(ServerPaths paths, IGoogleAccess google, ILogger
             _fraction = 0;
             _errors = [];
             _warnings = [];
-            _running = Task.Run(RunAsync);
+            _running = Task.Run(() => RunAsync(trigger));
             return true;
         }
     }
 
-    private async Task RunAsync()
+    /// <summary>
+    /// Starts a sync, or joins the one already running, and answers when it has finished with
+    /// what the hub's own pages expect to be told about a sync.
+    /// </summary>
+    public Task<object> RunToEndAsync()
     {
+        Start();
+        lock (_gate) return _running!;
+    }
+
+    private async Task<object> RunAsync(string trigger)
+    {
+        // Said to every open hub page as it happens, in the same words the desktop app uses,
+        // so the hub's own sync bar works unchanged in a browser.
+        live.Publish("sync.started", new { trigger });
+        object finished;
         try
         {
             var (sheets, folders) = google.Open(paths.GoogleKeyPath);
             var orchestrator = new SyncOrchestrator(sheets, paths.ConnectionString, BuildOptions(), folders);
 
-            var progress = new Progress<SyncProgress>(p =>
+            // Not Progress<T>: with no UI thread to marshal to it would report on the thread
+            // pool, out of order.
+            var progress = new ProgressTo(p =>
             {
                 lock (_gate) { _label = p.Label; _fraction = p.Fraction; }
+                live.Publish("sync.progress", new { step = p.Step, totalSteps = p.TotalSteps, label = p.Label, fraction = p.Fraction });
             });
             var result = await orchestrator.RunAsync(progress, CancellationToken.None);
 
             SettingsRepository.SetNow(paths.ConnectionString, "last_sync_utc");
             lock (_gate) { _warnings = result.Warnings; _errors = result.Errors; _label = null; _fraction = 1; }
+            finished = new
+            {
+                trigger, ran = true, skippedBecause = (string?)null,
+                tabsSynced = result.TabsSynced, warnings = result.Warnings, errors = result.Errors,
+                sbvSeason = result.SbvSeason, sbvNote = result.SbvNote, futuresNote = result.FuturesNote,
+            };
         }
         catch (Exception ex)
         {
@@ -78,7 +101,17 @@ public sealed class SyncService(ServerPaths paths, IGoogleAccess google, ILogger
             // whoever asked and can be run again.
             logger.LogError(ex, "Sync failed");
             lock (_gate) { _errors = [ex.Message]; _label = null; }
+            finished = new { trigger, ran = false, error = ex.Message };
         }
+
+        live.Publish("sync.finished", finished);
+        live.Changed();
+        return finished;
+    }
+
+    private sealed class ProgressTo(Action<SyncProgress> report) : IProgress<SyncProgress>
+    {
+        public void Report(SyncProgress value) => report(value);
     }
 
     /// <summary>

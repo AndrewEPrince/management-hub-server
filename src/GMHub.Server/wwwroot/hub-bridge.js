@@ -1,0 +1,383 @@
+// The hub's bridge, for a browser.
+//
+// The hub's pages ask for everything through two functions, call() and on(). In the desktop
+// app those talk to the window the pages sit in. Here they talk to the GM Hub Server, and
+// the pages themselves are the desktop app's own, unchanged. The server serves this file in
+// place of the hub's scripts/bridge.js.
+// The one screen the browser version adds. Imported here, first, so its tab is in the top
+// row before the hub's own code wires that row up.
+import "./web-rosters.js";
+import { mountPlayerSettings } from "./web-columns.js";
+import { mountProfileSettings } from "./web-profiles.js";
+import "./web-notelocks.js";
+
+// Tryout player cards are pared down here: no "Take at" rounds, no Priority or Offer, and
+// the add button files someone on the longlist rather than the shortlist. Asked for after
+// the hub's own scripts have run, since this file is one of the things they load.
+setTimeout(() => import("./tryout.js")
+  .then((m) => m.setTryoutCard?.({ rounds: false, verdicts: ["dnd"], list: "longlist" }))
+  .catch(() => {}), 0);
+
+
+const listeners = new Map();
+let source = null;
+
+function listen() {
+  if (source || typeof EventSource === "undefined") return;
+  source = new EventSource("/api/events");
+  // The hub's own events: a sync starting, moving along, finishing.
+  source.addEventListener("hub", (e) => {
+    const { event: name, payload } = JSON.parse(e.data);
+    for (const fn of listeners.get(name) ?? []) fn(payload);
+  });
+}
+
+/** Subscribes to an event the server sends without being asked. Returns an unsubscribe function. */
+export function on(name, fn) {
+  const set = listeners.get(name) ?? new Set();
+  set.add(fn);
+  listeners.set(name, set);
+  listen();
+  return () => set.delete(fn);
+}
+
+export async function call(method, params = {}) {
+  // Opening someone's Discord profile is the browser's own job here: a new tab. Only an id
+  // made of digits is turned into a link.
+  if (method === "shell.openDiscordUser") {
+    const id = String(params.discordId ?? "");
+    if (!/^\d{5,25}$/.test(id)) return { opened: false };
+    window.open(`https://discord.com/users/${id}`, "_blank", "noopener");
+    return { opened: true };
+  }
+
+  const res = await fetch("/api/rpc", {
+    method: "POST",
+    headers: { "X-GMHub-Request": "1", "Content-Type": "application/json" },
+    body: JSON.stringify({ method, params }),
+  });
+  const data = await res.json().catch(() => ({}));
+
+  // Not signed in, or not someone the hub is for: back to the server's front page, which
+  // shows whatever this person should be seeing.
+  if (res.status === 401 || data.home) {
+    window.location.replace("/");
+    return new Promise(() => {});
+  }
+  // The hub's Settings page has nowhere to show a refused sheet link, so it is said beside
+  // the box it was typed in.
+  if (method === "settings.setSheet") {
+    const row = document.getElementById(`sk-${params.key}`)?.closest(".sheet-row");
+    if (row) {
+      let said = row.querySelector(".web-sheet-problem");
+      if (!said) { said = document.createElement("p"); said.className = "web-sheet-problem"; said.style.cssText = "margin:4px 0 0;font-size:12px;color:var(--crit,#d95f68)"; row.appendChild(said); }
+      said.textContent = res.ok ? "" : (data.error ?? "That could not be saved.");
+    }
+  }
+  if (!res.ok) throw new Error(data.error ?? `The server said no (${res.status}).`);
+
+  if (method === "auth.logout") window.location.replace("/");
+
+  // Sheets are shown, and given, as their Google links here rather than the id inside one.
+  // The server keeps the id; a link is rebuilt around it for the box.
+  if (method === "settings.getSheets") {
+    for (const s of data.result.sheets) {
+      if (!s.value) continue;
+      s.value = s.key.endsWith("_folder")
+        ? `https://drive.google.com/drive/folders/${s.value}`
+        : `https://docs.google.com/spreadsheets/d/${s.value}`;
+      s.hint = s.hint.replace(/\s*Paste the folder ID from its Drive URL\.?/i, "");
+    }
+  }
+  return data.result;
+}
+
+// ---- the two things the browser version adds to the hub's own page ----
+
+// A way to the Team page, which lives on the server rather than in the hub. It is a link,
+// not one of the hub's own tabs, so the hub's navigation code leaves it alone.
+const nav = document.getElementById("main-nav");
+if (nav && !nav.querySelector(".web-team")) {
+  const style = document.createElement("style");
+  style.textContent = `#main-nav a.web-team { color: var(--dim); padding: 9px 15px; font-size: 13.5px; text-decoration: none;
+      border-bottom: 2px solid transparent; }
+    #main-nav a.web-team:hover { color: var(--text); }`;
+  document.head.appendChild(style);
+  const team = document.createElement("a");
+  team.className = "web-team";
+  team.href = "/?team";
+  team.textContent = "Team";
+  nav.appendChild(team);
+}
+
+// "View as", for the GM: look at the hub the way an AGM does, or go to the scouting page as
+// a scout. The switch only asks; it is the server that then treats this login as the lower
+// role and refuses what that role is refused. While it is on, a bar across the top says so
+// and offers the way back.
+async function viewAs(role) {
+  await fetch("/api/view-as", {
+    method: "POST",
+    headers: { "X-GMHub-Request": "1", "Content-Type": "application/json" },
+    body: JSON.stringify({ role }),
+  });
+  // A scout has no hub: their view is the scouting page on the server's front page.
+  if (role === "scout") window.location.assign("/");
+  else window.location.reload();
+}
+
+fetch("/api/me").then((res) => (res.ok ? res.json() : null)).then((me) => {
+  if (!me) return;
+
+  // Settings that belong to whoever runs the server. An AGM is not shown them (and the
+  // server refuses them from an AGM in any case). The key-file picker opens a file dialog on
+  // the desktop and can do nothing in a browser, so nobody is shown it here.
+
+  // The Source sheets section asks for links here, so its own line says so.
+  const sheetsHint = document.getElementById("sheet-settings")?.parentElement?.querySelector(".set-hint");
+  if (sheetsHint) sheetsHint.textContent = "Each dataset comes from its own sheet. Paste the sheet's Google link (or the folder's link, where it asks for a folder) and press Save.";
+  const gone = (el) => { if (el) el.style.display = "none"; };
+  gone(document.getElementById("cred-pick"));
+
+  // Two Settings sections the browser version adds: Players, where each person chooses the
+  // columns of their own Players spreadsheet, and Player profiles, where they choose what a
+  // profile shows.
+  if (me.role !== "scout" && !document.getElementById("web-set-players")) {
+    const section = (id, title, hint, empty) => {
+      const block = document.createElement("div");
+      block.className = "set-block";
+      block.id = id;
+      const h = document.createElement("h2");
+      h.textContent = title;
+      const p = document.createElement("p");
+      p.className = "set-hint";
+      p.textContent = hint;
+      const body = document.createElement("div");
+      if (empty) { body.className = "web-set-soon"; body.textContent = empty; }
+      block.append(h, p, body);
+      return block;
+    };
+    const sheets = document.getElementById("sheet-settings")?.closest(".set-block");
+    const added = [];
+
+    // Players: which columns your own Players spreadsheet shows. Drawn and run by
+    // web-columns.js, which is handed the empty space under the heading.
+    const players = section("web-set-players", "Players",
+      "Which stats your Players spreadsheet shows. This is your own view: it does not change anyone else's.", null);
+    players.style.maxWidth = "760px";
+    added.push(players);
+    mountPlayerSettings(players.lastElementChild);
+
+    // Player profiles: which sections and stats a profile shows. Drawn and run by
+    // web-profiles.js, like the Players section above.
+    const profiles = section("web-set-profiles", "Player profiles",
+      "Which sections and stats a player's profile shows. This is your own view: it does not change anyone else's.", null);
+    added.push(profiles);
+    mountProfileSettings(profiles.lastElementChild);
+
+    // Above the sheet links, which are long and rarely changed.
+    if (sheets) sheets.before(...added);
+    else document.getElementById("view-settings")?.append(...added);
+  }
+
+  // Settings as tabs rather than one long page. Each of the page's sections is put under
+  // a tab; only the open tab's sections show. The sections themselves are the hub's own and
+  // are not moved or rebuilt, so the hub goes on filling them in exactly as before.
+  const settings = document.getElementById("view-settings");
+  if (settings && !settings.querySelector(".web-settabs")) {
+    // Sync sits with the general settings: its tick and button are things a GM reaches for
+    // as often as anything else there, and its log is folded away so it takes little room.
+    const tabOf = (block) =>
+      block.querySelector("#sheet-settings") ? "sheets"
+      : block.id === "web-set-players" ? "players"
+      : block.id === "web-set-profiles" ? "profiles"
+      : "general";
+    const blocks = [...settings.querySelectorAll(".set-block")];
+    blocks.forEach((b) => { b.dataset.tab = tabOf(b); });
+
+    const names = [["general", "General"], ["players", "Players"], ["profiles", "Player profiles"], ["sheets", "Source sheets"]]
+      .filter(([key]) => blocks.some((b) => b.dataset.tab === key));
+    const bar = document.createElement("nav");
+    bar.className = "web-settabs";
+    for (const [key, label] of names) {
+      const b = document.createElement("button");
+      b.dataset.settab = key;
+      b.textContent = label;
+      bar.appendChild(b);
+    }
+    (settings.querySelector("h1") ?? settings.firstElementChild)?.after(bar);
+
+    const open = (key) => {
+      settings.dataset.webtab = key;
+      bar.querySelectorAll("button").forEach((b) => b.classList.toggle("active", b.dataset.settab === key));
+    };
+    bar.addEventListener("click", (e) => { const b = e.target.closest("button[data-settab]"); if (b) open(b.dataset.settab); });
+    open("general");
+
+    const tabStyle = document.createElement("style");
+    tabStyle.textContent = `
+      .web-settabs { display: flex; flex-wrap: wrap; gap: 3px; margin: 0 0 22px; padding-bottom: 9px; border-bottom: 1px solid var(--line); }
+      .web-settabs button { background: none; border: 1px solid transparent; border-radius: 4px; color: var(--faint); padding: 4px 12px; font-size: 12.5px; }
+      .web-settabs button:hover:not(.active) { color: var(--dim); }
+      .web-settabs button.active { background: #1b2740; border-color: #35507f; color: #bcd0f5; }
+      ${names.map(([key]) => `#view-settings[data-webtab="${key}"] .set-block:not([data-tab="${key}"]) { display: none; }`).join("\n      ")}`;
+    document.head.appendChild(tabStyle);
+  }
+  if (me.role !== "gm") {
+    gone(document.getElementById("sync-auto")?.closest("label"));
+    gone(document.getElementById("sync-auto-note"));
+    gone(document.getElementById("franchise-select")?.closest(".set-block"));
+  } else {
+    mountUpdateSetting().catch(() => {});
+  }
+  const style = document.createElement("style");
+  style.textContent = `
+    .web-set-soon { font-size: 12.5px; color: var(--dim); padding: 10px 12px; border: 1px dashed var(--line); border-radius: 5px; }
+    .web-viewas { display: inline-flex; align-items: baseline; gap: 6px; color: var(--faint); }
+    .web-viewas select { font: inherit; background: var(--surface, #14181d); color: var(--dim); border: 1px solid var(--line);
+      border-radius: 3px; padding: 0 4px; }
+    .web-viewing { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 7px 14px; font-size: 13px; color: #d9b775; background: #221d13; border-bottom: 1px solid #4a3c22; }
+    .web-viewing button { font: inherit; font-size: 12.5px; cursor: pointer; background: none; color: #d9b775;
+      border: 1px solid #4a3c22; border-radius: 3px; padding: 3px 11px; }
+    .web-viewing button:hover { border-color: #d9b775; }`;
+  document.head.appendChild(style);
+
+  if (me.viewingAs) {
+    const bar = document.createElement("div");
+    bar.className = "web-viewing";
+    const said = document.createElement("span");
+    said.textContent = `You are looking at this the way ${me.viewingAs === "agm" ? "an AGM" : "a scout"} sees it.`;
+    const back = document.createElement("button");
+    back.textContent = "Back to GM view";
+    back.addEventListener("click", () => viewAs(null));
+    bar.append(said, back);
+    document.getElementById("app-shell")?.prepend(bar);
+    return;
+  }
+
+  if (!me.canViewAs) return;
+  const label = document.createElement("label");
+  label.className = "web-viewas";
+  label.append("View as ");
+  const pick = document.createElement("select");
+  pick.setAttribute("aria-label", "View as");
+  for (const [value, text] of [["", "GM"], ["agm", "AGM"], ["scout", "Scout"]]) pick.add(new Option(text, value));
+  pick.addEventListener("change", () => { if (pick.value) viewAs(pick.value); });
+  label.append(pick);
+  document.getElementById("auth-box")?.before(label);
+}).catch(() => {});
+
+// The sync log, folded away. After a sync the hub writes a line per sheet and per warning
+// under the Sync button; here that sits behind one line that says how it went, to open when
+// wanted. The hub's own element is moved inside, not replaced, so the hub keeps writing to it.
+const syncLog = document.getElementById("sync-result");
+if (syncLog && !syncLog.closest("details")) {
+  const fold = document.createElement("details");
+  fold.className = "web-synclog";
+  const summary = document.createElement("summary");
+  fold.appendChild(summary);
+  syncLog.before(fold);
+  fold.appendChild(syncLog);
+
+  const style = document.createElement("style");
+  style.textContent = `
+    .web-synclog { margin-top: 14px; }
+    .web-synclog summary { cursor: pointer; font-size: 12.5px; color: var(--dim); }
+    .web-synclog summary:hover { color: var(--text); }
+    .web-synclog summary.problem { color: var(--crit); }
+    .web-synclog #sync-result { margin-top: 8px; }`;
+  document.head.appendChild(style);
+
+  const describe = () => {
+    const lines = syncLog.textContent.split("\n").filter((l) => l.trim());
+    fold.hidden = lines.length === 0;
+    const warnings = lines.filter((l) => l.startsWith("warning:")).length;
+    const errors = lines.filter((l) => l.startsWith("error:") || l.startsWith("sync failed")).length;
+    const parts = [];
+    if (errors) parts.push(`${errors} error${errors === 1 ? "" : "s"}`);
+    if (warnings) parts.push(`${warnings} warning${warnings === 1 ? "" : "s"}`);
+    summary.textContent = `Sync log${parts.length ? ` — ${parts.join(", ")}` : ""}`;
+    summary.classList.toggle("problem", errors > 0);
+  };
+  new MutationObserver(describe).observe(syncLog, { childList: true, characterData: true, subtree: true });
+  describe();
+}
+
+// ---- updates to the server itself ----
+
+/**
+ * The GM's switch for whether the server installs new releases by itself, under General in
+ * Settings. Built here because it is about the server, which the desktop hub knows nothing of.
+ */
+async function mountUpdateSetting() {
+  const sync = document.getElementById("sync-run")?.closest(".set-block");
+  if (!sync || document.getElementById("web-set-updates")) return;
+  const res = await fetch("/api/updates");
+  if (!res.ok) return;
+  const state = await res.json();
+
+  const block = document.createElement("div");
+  block.className = "set-block";
+  block.id = "web-set-updates";
+  block.dataset.tab = "general";
+  const h = document.createElement("h2");
+  h.textContent = "Server updates";
+  const hint = document.createElement("p");
+  hint.className = "set-hint";
+  hint.textContent = `This server is on v${state.current}. A new release replaces the program and its pages; your data and Google key are left untouched.`;
+  const label = document.createElement("label");
+  label.className = "checkline";
+  const box = document.createElement("input");
+  box.type = "checkbox";
+  box.checked = state.automatic;
+  const text = document.createElement("span");
+  text.textContent = "Install updates automatically";
+  label.append(box, text);
+  const note = document.createElement("p");
+  note.className = "set-hint";
+  const describe = () => {
+    note.textContent = state.unavailable
+      ? state.unavailable
+      : box.checked
+        ? "Checked every hour. The server restarts itself onto a new release, which takes about ten seconds; open pages reload when it is back."
+        : "Off. When a release is ready you are shown a notice at the top of the page and install it with one click.";
+  };
+  box.disabled = Boolean(state.unavailable);
+  box.addEventListener("change", async () => {
+    const saved = await fetch("/api/updates/automatic", {
+      method: "POST", headers: { "X-GMHub-Request": "1", "Content-Type": "application/json" },
+      body: JSON.stringify({ on: box.checked }),
+    }).catch(() => null);
+    if (!saved?.ok) box.checked = !box.checked;   // not saved: show what the server still has
+    describe();
+  });
+  describe();
+  block.append(h, hint, label, note);
+  sync.after(block);
+}
+
+/**
+ * The server is about to restart into a new release. Waits until it has gone away and come
+ * back, then reloads so the page is the new release's too. Asked of every open staff page.
+ */
+let waitingForRestart = false;
+function reloadWhenBack(version) {
+  if (waitingForRestart) return;
+  waitingForRestart = true;
+  const notice = document.getElementById("update-notice");
+  if (notice) { notice.hidden = false; notice.onclick = null; notice.textContent = `updating${version ? ` to v${version}` : ""} — restarting…`; }
+  const startedAt = Date.now();
+  let wentAway = false;
+  const look = async () => {
+    let status = null;
+    try { const r = await fetch("/api/status", { cache: "no-store" }); if (r.ok) status = await r.json(); } catch { /* down */ }
+    if (!status) wentAway = true;
+    // Back after being away, or already answering as the new release.
+    const back = status && (wentAway || (version && status.version === version));
+    // Given up on after two minutes: the page is reloaded anyway, and shows whatever is true.
+    if (back || Date.now() - startedAt > 120000) { window.location.reload(); return; }
+    setTimeout(look, 1500);
+  };
+  setTimeout(look, 2500);
+}
+on("server.restarting", ({ version }) => reloadWhenBack(version));

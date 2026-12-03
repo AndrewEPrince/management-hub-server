@@ -15,9 +15,15 @@ releases that update the desktop clients, and the server must not ride along wit
   free port.
 - The first-time **setup wizard** in the browser: home or hosted, tunnel or port forwarding,
   sign in with Discord, the Google key, the sheet links, the franchise, and the first sync.
-- The **Sync now** button for the owner.
+- The **Team page** for the GM and AGMs: single-use scout links that run out after 48 hours, accepting or declining people who use one, making someone an AGM or a scout, removing them, and choosing which tiers each scout covers.
+- **View as** for the GM: see the server as an AGM or a scout does, held to the same limits by the server.
+- **Sync now** for the GM and AGMs.
 
-Not built yet: the tunnel itself, scout links and the Team page, the scout's web page,
+- The **scouting page** for everyone on the team: the longlist players in your tiers, rated 1 to 10 in five categories with a note, past seasons beside them, and a search to add players in your tiers. Sliders with undo on a phone. A scout is sent only their own ratings.
+
+- **The hub in a browser** for the GM and AGMs, under `/hub/`: the desktop app's own screens (Roster Planner, Longlist, Trade, Players, Season, Tryouts, Draft, Invites, Settings), served by the server and answered by the hub's own code from the GM Hub repository. Closed to scouts.
+
+Not built yet: the tunnel itself,
 linking a desktop hub, shared planning data, and the draft updater.
 
 ## Running it

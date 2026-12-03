@@ -14,8 +14,19 @@ public sealed class Member
     public string Role { get; set; } = "";
     public string Status { get; set; } = "";
 
+    /// <summary>Set only on a member read from a login: what that login asked to be shown as.</summary>
+    public string? ViewAs { get; set; }
+
+    /// <summary>The role this person really holds. <see cref="Role"/> is what every check in
+    /// the server reads, and for a GM using "View as" it is the lower role being looked at —
+    /// so the GM is held to exactly the limits a real AGM or scout is, by the same code, with
+    /// nothing to remember at each check. Only the switch itself reads this.</summary>
+    public string RealRole { get; set; } = "";
+
     public bool IsActive => Status == Members.Active;
     public bool IsOwner => Role == Members.Gm && IsActive;
+    public bool IsRealOwner => RealRole == Members.Gm && IsActive;
+    public bool IsViewingAs => RealRole != Role;
 }
 
 /// <summary>Who may use the server, and the logins they hold.</summary>
@@ -90,16 +101,32 @@ public static class Members
 
         var member = connection.QuerySingleOrDefault<Member>(
             $"""
-            SELECT m.discord_id AS DiscordId, m.display_name AS DisplayName, m.role AS Role, m.status AS Status
+            SELECT m.discord_id AS DiscordId, m.display_name AS DisplayName, m.role AS Role, m.status AS Status,
+                   s.view_as AS ViewAs
             FROM server_sessions s JOIN server_members m ON m.discord_id = s.discord_id
             WHERE s.token_hash = @hash AND s.expires_at > @now;
             """, new { hash, now = now.ToString("O") });
         if (member is null) return null;
 
+        // "View as" is honoured for the GM alone and can only step down. Anything else in the
+        // column — left over from a role change, or put there by hand — is ignored.
+        member.RealRole = member.Role;
+        if (member.IsOwner && member.ViewAs is Agm or Scout) member.Role = member.ViewAs;
+        else member.ViewAs = null;
+
         connection.Execute(
             "UPDATE server_sessions SET last_used_at = @now, expires_at = @expires WHERE token_hash = @hash;",
             new { hash, now = now.ToString("O"), expires = (now + SessionLifetime).ToString("O") });
         return member;
+    }
+
+    /// <summary>Sets or clears "View as" on one login. The caller checks it is the GM's.</summary>
+    public static void SetViewAs(SqliteConnection connection, string? token, string? role)
+    {
+        if (string.IsNullOrEmpty(token)) return;
+        connection.Execute(
+            "UPDATE server_sessions SET view_as = @role WHERE token_hash = @hash;",
+            new { role = role is Agm or Scout ? role : null, hash = Hash(token) });
     }
 
     public static void EndSession(SqliteConnection connection, string? token)

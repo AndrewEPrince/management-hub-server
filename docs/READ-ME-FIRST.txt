@@ -15,8 +15,8 @@ RUNNING IT
      normally http://localhost:5080
   3. Open that address in a browser on the same computer and follow the setup.
 
-  Windows may say "Windows protected your PC". This build is not signed yet.
-  Click "More info", then "Run anyway".
+  Windows may say "Windows protected your PC". The program is signed, but by a
+  certificate Windows does not know yet. Click "More info", then "Run anyway".
 
   To stop the server, close the console window.
 
@@ -32,17 +32,30 @@ WHAT WORKS
   - First-time setup in the browser: home or hosted, tunnel or port forwarding,
     Discord sign-in, the Google key, the sheet links, your franchise, and the
     first sync.
-  - Sync now, for the owner.
+  - Syncing, by itself every ten minutes or when the GM presses Sync now.
+  - The Team page: scout links, accepting people, AGMs, and which tiers each
+    scout covers.
+  - The scout's web page, on a computer or a phone.
+  - GM Hub in the browser for the GM and AGMs, with shared shortlists,
+    longlists and notes.
   - The database is backed up before any upgrade.
+
+
+UPDATES
+  The server checks for a new release every hour and installs it by itself,
+  restarting onto it in about ten seconds. Your data and Google key are not in
+  the program's folder and are never touched. An update is only installed if it
+  is signed by the same publisher as this build.
+
+  The GM can turn this off under Settings > General > Server updates. With it
+  off, a notice appears at the top of the page when a release is ready, and one
+  click installs it.
 
 
 WHAT ISN'T BUILT YET
   - The tunnel. Choosing it is saved, but nothing connects yet, so a home
-    server can only be reached from its own computer.
-  - Scout links and the Team page.
-  - The scout's web page.
+    server is reached from other computers only through port forwarding.
   - Linking a desktop GM Hub to the server.
-  - Shared shortlists, longlists and notes.
   - The draft updater.
 
 

@@ -152,7 +152,11 @@ public class ServerDbTests
         {
             SettingsRepository.Set(db, "own_franchise_name", "The Shrine");
             // Wind the server's schema back, as if this database came from an older version.
-            db.Execute("DELETE FROM server_schema; DROP TABLE server_sessions; DROP TABLE server_members;");
+            // Every table the server's own migrations made goes, whichever version added it.
+            db.Execute("DELETE FROM server_schema;");
+            var own = db.Query<string>(
+                "SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'server!_%' ESCAPE '!' AND name <> 'server_schema';").ToList();
+            foreach (var table in own) db.Execute($"DROP TABLE {table};");
         }
         SqliteConnection.ClearAllPools();
 

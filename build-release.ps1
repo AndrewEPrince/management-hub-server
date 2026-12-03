@@ -6,14 +6,21 @@
   The hub's libraries are compiled in from the GM Hub repository beside this one, so the
   build records which hub commit it used. A release is only repeatable if that is known.
 
+  The executable is signed with the server's certificate. Running servers update themselves
+  from the latest GitHub release and refuse one that is not signed with it.
+
   Usage:
     .\build-release.ps1
+    .\build-release.ps1 -SkipSigning     # a build for yourself, never for a release
 #>
 [CmdletBinding()]
 param(
   [string]$OutDir = "artifacts\release",
   [string]$Runtime = "win-x64",
-  [string]$Stage = "prealpha"
+  [string]$Stage = "prealpha",
+  [string]$PfxPath = "$env:LOCALAPPDATA\GMHubServer\signing\gmhub-server-codesign.pfx",
+  [string]$CerPath = "$env:LOCALAPPDATA\GMHubServer\signing\gmhub-server-codesign.cer",
+  [switch]$SkipSigning
 )
 
 $ErrorActionPreference = 'Stop'
@@ -35,6 +42,45 @@ Get-ChildItem $stageDir -Include *.pdb, *.xml -Recurse | Remove-Item -Force
 Remove-Item (Join-Path $stageDir 'web.config') -Force -ErrorAction SilentlyContinue
 
 Copy-Item 'docs\READ-ME-FIRST.txt' (Join-Path $stageDir 'READ ME FIRST.txt')
+
+# Signed with the server's own certificate (tools\new-signing-cert.ps1). Running servers only
+# install an update whose executable carries this signature, so an unsigned build must never
+# be published as a release: every server would refuse it.
+$exe = Join-Path $stageDir 'GMHub.Server.exe'
+if ($SkipSigning) {
+  Write-Host 'NOT SIGNED (-SkipSigning). Do not publish this build as a release.' -ForegroundColor Yellow
+}
+else {
+  # The thumbprint the servers are built to expect, read from the source so the two cannot drift.
+  $source = Get-Content 'src\GMHub.Server\ServerUpdater.cs' -Raw
+  if ($source -notmatch 'ExpectedThumbprint\s*=\s*"([0-9A-Fa-f]{40})"') { throw 'no ExpectedThumbprint in ServerUpdater.cs' }
+  $thumbprint = $Matches[1]
+
+  # From the Windows certificate store, where it needs no password. Failing that, from the
+  # password-protected file kept beside the public certificate.
+  $signCert = Get-ChildItem Cert:\CurrentUser\My | Where-Object { $_.Thumbprint -eq $thumbprint -and $_.HasPrivateKey } | Select-Object -First 1
+  if (-not $signCert -and (Test-Path $PfxPath)) {
+    $pw = if ($env:GMHUB_SERVER_SIGN_PW) { ConvertTo-SecureString $env:GMHUB_SERVER_SIGN_PW -AsPlainText -Force }
+          else { Read-Host -AsSecureString "Password for $([IO.Path]::GetFileName($PfxPath))" }
+    $signCert = New-Object System.Security.Cryptography.X509Certificates.X509Certificate2($PfxPath, $pw, 'Exportable,PersistKeySet')
+  }
+  if (-not $signCert) { throw "no signing certificate $thumbprint - run tools\new-signing-cert.ps1, or pass -SkipSigning for a build you will not release" }
+  if ($signCert.Thumbprint -ne $thumbprint) { throw "that certificate is $($signCert.Thumbprint), but servers expect $thumbprint" }
+
+  Write-Host 'signing...' -ForegroundColor Cyan
+  # The timestamp keeps a release valid after the certificate itself has expired.
+  $sig = Set-AuthenticodeSignature -FilePath $exe -Certificate $signCert -HashAlgorithm SHA256 `
+    -TimestampServer 'http://timestamp.digicert.com'
+  # UnknownError is what a self-signed certificate reports on a machine that has not been told
+  # to trust it. The signature is there and correct.
+  if ($sig.Status -ne 'Valid' -and $sig.Status -ne 'UnknownError') { throw "signing failed: $($sig.Status) - $($sig.StatusMessage)" }
+  $signedBy = (Get-AuthenticodeSignature $exe).SignerCertificate.Thumbprint
+  if ($signedBy -ne $thumbprint) { throw "the executable is signed by $signedBy, not $thumbprint" }
+  Write-Host "signed as $($signCert.Subject)  [$thumbprint]" -ForegroundColor Green
+
+  # The public half, for anyone who wants to check a download themselves. Never the .pfx.
+  if (Test-Path $CerPath) { Copy-Item $CerPath (Join-Path $stageDir 'GM-Hub-Server-publisher.cer') }
+}
 
 # A server's data folder holds the franchise's database and its Google key. Neither lives in
 # this repository, so neither should ever be here - which is why it is checked: a key in a

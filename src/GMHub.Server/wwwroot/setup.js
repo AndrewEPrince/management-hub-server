@@ -1,5 +1,5 @@
 /**
- * The first-time setup wizard, and the plain "server is running" page after it.
+ * The first-time setup wizard. Once setup is done it hands over to team.js.
  *
  * The page keeps no step of its own. It asks the server where setup has got to and draws
  * that screen, so closing the tab and coming back always lands in the right place, and two
@@ -8,6 +8,8 @@
  * Order (the agreed walkthrough): home or hosted -> tunnel or port forwarding (home only)
  * -> sign in with Discord -> Google key -> sheet links -> franchise -> done.
  */
+
+import { home, stop } from "./team.js";
 
 const app = document.getElementById("app");
 let state = null;
@@ -38,6 +40,8 @@ async function get(path) {
 
 async function load() {
   clearTimeout(pollTimer);
+  stop();
+  app.classList.remove("wide");
   try {
     state = await get("/api/setup");
   } catch (err) {
@@ -78,6 +82,13 @@ function on(id, handler) {
     el.disabled = true;
     try { await handler(); } catch (err) { showError(err); el.disabled = false; }
   });
+}
+
+/** Two of the links are Drive folders, not sheets, and a sheet link pasted there is the
+ *  easy mistake. The word is made to stand out wherever such a link is asked for. */
+function folderBold(sheet, text) {
+  const safe = esc(text);
+  return sheet.isFolder ? safe.replace(/folder/gi, (w) => `<strong class="folder">${w}</strong>`) : safe;
 }
 
 const SCREENS = {
@@ -149,9 +160,9 @@ const SCREENS = {
       <p class="dim">Paste the link for each. The server opens every one to check it can read it.</p>
       ${state.googleAccount ? `<p class="meta">Each sheet has to be shared, as a viewer, with <code>${esc(state.googleAccount)}</code></p>` : ""}
       ${state.sheets.map((s) => `
-        <label class="field"><b>${esc(s.label)}<i>${s.required ? "needed" : "optional"}${s.set ? " · saved" : ""}</i></b>
-          <input type="text" data-key="${esc(s.key)}" placeholder="${s.set ? "saved — paste a new link to replace it" : (s.isFolder ? "Drive folder link" : "Google Sheets link")}" autocomplete="off" spellcheck="false">
-          <span class="meta" id="r-${esc(s.key)}">${esc(s.hint)}</span></label>`).join("")}
+        <label class="field"><b>${folderBold(s, s.label)}<i>${s.required ? "needed" : "optional"}${s.set ? " · saved" : ""}</i></b>
+          <input type="text" data-key="${esc(s.key)}" placeholder="${s.set ? "saved — paste a new link to replace it" : (s.isFolder ? "Drive FOLDER link" : "Google Sheets link")}" autocomplete="off" spellcheck="false">
+          <span class="meta" id="r-${esc(s.key)}">${folderBold(s, s.hint)}</span></label>`).join("")}
       <p class="bad" id="error"></p>
       <div class="row"><span class="sp"></span><button class="go" id="check">Check and save</button></div>`);
 
@@ -190,7 +201,7 @@ const SCREENS = {
     draw("Which franchise is yours?", `
       <label class="field"><b>Franchise</b>
         <select id="pick"><option value="">— choose —</option>
-          ${list.map((f) => `<option value="${esc(f.name)}">${esc(f.name)} · ${esc(f.gm)}</option>`).join("")}</select></label>
+          ${list.map((f) => `<option value="${esc(f.name)}">${esc(f.gm ? `${f.gm} - ${f.name}` : f.name)}</option>`).join("")}</select></label>
       <p class="meta">The first sync starts as soon as you continue. It reads every season, so it takes a minute or two.</p>
       <p class="bad" id="error"></p>
       <div class="row"><span class="sp"></span><button class="go" id="go">Continue</button></div>`);
@@ -208,25 +219,20 @@ const SCREENS = {
       return;
     }
 
+    // Straight after setup the server is still empty: the first sync is reading every
+    // season. The GM watches that finish here, and then the Team page opens by itself.
     const sync = state.sync;
-    const syncLine = !sync ? ""
-      : sync.running ? `<p class="dim">${esc(sync.label ?? "Syncing…")}</p><div class="bar"><i style="width:${Math.round(sync.fraction * 100)}%"></i></div>`
-      : sync.errors?.length ? `<p class="bad">The last sync had a problem: ${esc(sync.errors[0])}</p>`
-      : sync.lastFinishedUtc ? `<p class="ok">Synced ${esc(new Date(sync.lastFinishedUtc).toLocaleString())}</p>`
-      : `<p class="dim">Not synced yet.</p>`;
+    if (sync?.running && !sync.lastFinishedUtc) {
+      app.innerHTML = card("", "Getting your server ready", `
+        ${state.franchise ? `<p class="dim">${esc(state.franchise)}</p>` : ""}
+        <p class="dim">${esc(sync.label ?? "Syncing…")}</p><div class="bar"><i style="width:${Math.round(sync.fraction * 100)}%"></i></div>
+        <p class="meta">This reads every season, so it takes a minute or two. The page moves on by itself.</p>`);
+      document.getElementById("logout")?.addEventListener("click", async () => { await post("/api/logout"); load(); });
+      pollTimer = setTimeout(load, 1500);
+      return;
+    }
 
-    app.innerHTML = card("", state.me.role === "gm" ? "Your server is ready" : "GM Hub Server", `
-      ${state.franchise ? `<p class="dim">${esc(state.franchise)}</p>` : ""}
-      ${syncLine}
-      ${state.me.role === "gm" ? `
-        <div class="row"><button id="sync" ${sync?.running ? "disabled" : ""}>Sync now</button></div>
-        <p class="meta">Scout links, the Team page and linking a desktop hub are the next things being built. They will appear here.</p>` : ""}
-      <p class="bad" id="error"></p>`);
-    document.getElementById("logout")?.addEventListener("click", async () => { await post("/api/logout"); load(); });
-    on("sync", async () => { await post("/api/sync/run"); await load(); });
-
-    // While a sync is running the page keeps itself up to date.
-    if (sync?.running) pollTimer = setTimeout(load, 1500);
+    home({ app, esc, get, post, reload: load });
   },
 };
 

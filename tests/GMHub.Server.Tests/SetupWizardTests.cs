@@ -15,6 +15,7 @@ namespace GMHub.Server.Tests;
 /// replaced by stand-ins. This is the agreed walkthrough as a test: home or hosted, tunnel or
 /// port forwarding, sign in, the Google key, the sheet links, the franchise.
 /// </summary>
+[Collection("server")]
 public sealed class SetupWizardTests : IDisposable
 {
     private const string ContractsId = "contracts-sheet-id-0000000000";

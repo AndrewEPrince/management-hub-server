@@ -98,25 +98,25 @@ public sealed class Discord(HttpClient http) : IDiscord
 public sealed class PendingLogins
 {
     private static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(10);
-    private readonly ConcurrentDictionary<string, (string Verifier, string RedirectUri, DateTime Made)> _pending = new();
+    private readonly ConcurrentDictionary<string, (string Verifier, string RedirectUri, string? Invite, DateTime Made)> _pending = new();
 
     /// <returns>The state to send, and the challenge derived from the verifier kept here.</returns>
-    public (string State, string Challenge) Begin(string redirectUri)
+    public (string State, string Challenge) Begin(string redirectUri, string? invite = null)
     {
         foreach (var old in _pending.Where(p => DateTime.UtcNow - p.Value.Made > Lifetime).ToList())
             _pending.TryRemove(old.Key, out _);
 
         var state = Base64Url(RandomNumberGenerator.GetBytes(24));
         var verifier = Base64Url(RandomNumberGenerator.GetBytes(48));
-        _pending[state] = (verifier, redirectUri, DateTime.UtcNow);
+        _pending[state] = (verifier, redirectUri, invite, DateTime.UtcNow);
         return (state, Base64Url(SHA256.HashData(Encoding.ASCII.GetBytes(verifier))));
     }
 
     /// <summary>Takes a pending login back out. It cannot be used twice.</summary>
-    public (string Verifier, string RedirectUri)? Complete(string? state)
+    public (string Verifier, string RedirectUri, string? Invite)? Complete(string? state)
     {
         if (string.IsNullOrEmpty(state) || !_pending.TryRemove(state, out var found)) return null;
-        return DateTime.UtcNow - found.Made > Lifetime ? null : (found.Verifier, found.RedirectUri);
+        return DateTime.UtcNow - found.Made > Lifetime ? null : (found.Verifier, found.RedirectUri, found.Invite);
     }
 
     private static string Base64Url(byte[] bytes)

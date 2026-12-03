@@ -23,13 +23,12 @@ public static partial class SheetLinks
     [
         new("sheet_contracts", "Contracts", "Franchises, teams and contracts — who is signed where", false, true),
         new("sheet_tiermaker", "Tier Maker", "Keeper rounds, MMR and the teams in each tier", false, true),
-        new("sheet_sbv_folder", "Season stats folder", "The Drive folder holding one stats sheet per season", true, true),
+        new("sheet_sbv_folder", "Season stats Folder", "The Drive Folder holding one stats sheet per season", true, true),
         new("sheet_draftboard", "Draft Board", "This season's draft picks", false, true),
         new("sheet_schedule", "Season schedule", "Every match day's fixtures and dates", false, false),
-        new("sheet_rpv_folder", "RPV folder", "The Drive folder of RPV sheets — demos and accolades", true, false),
-        new("sheet_members", "Member registry", "RSC ID to Discord ID, so messages can ping players", false, false),
-        new("sheet_futures", "Futures log", "Next season's future-pick trades", false, false),
-        new("sheet_draftplanner", "Draft Planner", "Your own draft planner, for round and pick on invitations", false, false),
+        new("sheet_rpv_folder", "RPV Folder", "The Drive Folder of RPV sheets — demos and accolades", true, false),
+        new("sheet_members", "Master Member Sheet", "RSC ID to Discord ID, so messages can ping players", false, false),
+        new("sheet_futures", "Future Draft Picks Sheet", "Next season's future-pick trades", false, false),
     ];
 
     public static SheetLink? Find(string key) => All.FirstOrDefault(s => s.Key == key);

@@ -5,7 +5,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>GMHub.Server</RootNamespace>
-    <Version>0.0.1</Version>
+    <Version>0.0.2</Version>
     <Product>GM Hub Server</Product>
   </PropertyGroup>
 
@@ -13,6 +13,16 @@
     <ProjectReference Include="$(HubSrc)GMHub.Core\GMHub.Core.csproj" />
     <ProjectReference Include="$(HubSrc)GMHub.Data\GMHub.Data.csproj" />
     <ProjectReference Include="$(HubSrc)GMHub.Sync\GMHub.Sync.csproj" />
+    <ProjectReference Include="$(HubSrc)GMHub.Api\GMHub.Api.csproj" />
+  </ItemGroup>
+
+  <!--
+    The hub's own pages, taken as they are from the hub's repository and served under /hub/.
+    They are copied beside the program rather than into wwwroot, so the server's pages and the
+    hub's can never overwrite each other.
+  -->
+  <ItemGroup>
+    <Content Include="$(HubSrc)GMHub.App\wwwroot\**" Link="hub\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
