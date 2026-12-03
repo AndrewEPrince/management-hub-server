@@ -68,6 +68,10 @@
     const bytes = Uint8Array.from(atob(packed), (c) => c.charCodeAt(0));
     const url = new URL(new TextDecoder().decode(bytes));
     const own = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+    // A server behind a tunnel or proxy can believe its own address is plain http, because
+    // that is how the last hop reaches it. Anywhere but the person's own computer the reply
+    // is sent securely regardless: it is the same server, only ever more safely.
+    if (url.protocol === "http:" && !own) url.protocol = "https:";
     // A secure address, or the person's own computer. Nothing else, and nothing tucked into it.
     const fine = state.includes(".") && !url.username && !url.password
       && (url.protocol === "https:" || (url.protocol === "http:" && own));
