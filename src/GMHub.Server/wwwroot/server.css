@@ -99,6 +99,10 @@ button.no { color: #c98a8f; border-color: #5a2f33; }
 .tl { margin-right: 3px; }
 .team button.tier { padding: 2px 9px; font-size: 11.5px; border-radius: 99px; color: var(--faint); }
 .team button.tier.on { color: var(--pri); border-color: #2e5741; background: #16221b; }
+/* A tier with a colour of its own (tier-colors.js) shows it: dimmed while the scout does not
+   have the tier, in full with a tinted ring once they do. */
+button.tier[style*="--tierc"] { color: color-mix(in srgb, var(--tierc) 55%, var(--faint)); }
+button.tier.on[style*="--tierc"] { color: var(--tierc); border-color: color-mix(in srgb, var(--tierc) 50%, transparent); background: color-mix(in srgb, var(--tierc) 13%, transparent); }
 .warn { flex-basis: 100%; color: var(--amb); font-size: 11.5px; }
 .flash { min-height: 1.4em; color: var(--dim); font-size: 12.5px; }
 .flash.bad { color: var(--crit); }

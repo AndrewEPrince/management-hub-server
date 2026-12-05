@@ -1,3 +1,4 @@
+using System.Text.Json;
 using GMHub.App;
 using GMHub.App.Bridge;
 using GMHub.Data.Repositories;
@@ -61,6 +62,19 @@ public static class HubOnServer
                 intervalMinutes = (int)AutoSync.Interval.TotalMinutes,
                 lastSyncUtc = status.LastFinishedUtc,
             });
+        });
+
+        // A team's season on the Season screen: the season asked for, even in the off season
+        // (see SeasonSchedule).
+        router.On("season.schedule", args =>
+        {
+            using var connection = Open(paths);
+            var now = args.TryGetProperty("now", out var n) && n.ValueKind == JsonValueKind.True;
+            return Task.FromResult<object?>(SeasonSchedule.For(connection,
+                args.GetProperty("season").GetString() ?? "",
+                args.GetProperty("tier").GetString() ?? "",
+                args.GetProperty("team").GetString() ?? "",
+                now));
         });
 
         // The hub's own update notice, pointed at the SERVER's releases: what is running here

@@ -192,8 +192,17 @@ if (Directory.Exists(hubPages))
             // The desktop app's page says nothing about screen width, because a window has no
             // need to. A phone's browser does: without this line it draws the page as though it
             // were 980 pixels wide and shrinks it, and the phone layout never switches on.
-            await context.Response.WriteAsync(page.Replace("<head>",
-                $"<head>\n  <base href=\"{hubVersion}/\" />\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1, viewport-fit=cover\" />"));
+            page = page.Replace("<head>",
+                $"<head>\n  <base href=\"{hubVersion}/\" />\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1, viewport-fit=cover\" />");
+            // The server does more in the off season than the desktop app (see OffSeason), so
+            // the Off season box says so.
+            page = page.Replace(" Left unchecked, everything stays with the Contracts sheet",
+                " Every contract also counts down a season: anyone whose contract runs out becomes a free agent."
+                + " Permanent free agents become Draft Eligible, and players with no effective MMR in the Tier Maker"
+                + " are left out, as they are not playing next season. Check it after the season ends and before tier lock,"
+                + " while the Contracts sheet still shows the season just played, and uncheck it once the draft is done."
+                + " Left unchecked, everything stays with the Contracts sheet");
+            await context.Response.WriteAsync(page);
             return;
         }
 
@@ -208,6 +217,8 @@ if (Directory.Exists(hubPages))
             : path.Equals("/hub/scripts/web-lists.js", StringComparison.OrdinalIgnoreCase) ? "hub-phone-lists.js"
             : path.Equals("/hub/scripts/web-offseason.js", StringComparison.OrdinalIgnoreCase) ? "hub-phone-offseason.js"
             : path.Equals("/hub/scripts/web-more.js", StringComparison.OrdinalIgnoreCase) ? "hub-phone-more.js"
+            : path.Equals("/hub/scripts/web-tiers.js", StringComparison.OrdinalIgnoreCase) ? "hub-tiers.js"
+            : path.Equals("/hub/scripts/tier-colors.js", StringComparison.OrdinalIgnoreCase) ? "tier-colors.js"
             : null;
         if (own is not null)
         {
@@ -850,7 +861,7 @@ app.MapGet("/api/scout/history/{entryId:long}", (HttpContext http, long entryId)
 // The GM's and AGMs' pages are the desktop hub's own pages (served under /hub/), and this is
 // where their requests arrive. See HubOnServer for what differs from the desktop app.
 
-app.MapPost("/api/rpc", async (HttpContext http, RpcRequest body, LiveUpdates live, NoteLocks locks) =>
+app.MapPost("/api/rpc", async (HttpContext http, RpcRequest body, LiveUpdates live, NoteLocks locks, SyncService sync) =>
 {
     Member? me;
     using (var connection = Open()) me = Caller(http, connection);
@@ -910,10 +921,39 @@ app.MapPost("/api/rpc", async (HttpContext http, RpcRequest body, LiveUpdates li
         using var naming = Open();
         LonglistRepository.NameScout(naming, me.DiscordId, me.DisplayName);
     }
+    // The draft page's quick read of the Contracts tab undoes the off season (see OffSeason), so
+    // what it was following beforehand is noted, to put things right once it has read.
+    string? draftFranchise = null;
+    HashSet<string>? followedBefore = null;
+    if (method == "invites.poll")
+    {
+        using var before = Open();
+        if (OffSeason.IsOn(before) && SettingsRepository.Get(before, Setup.FranchiseKey) is { Length: > 0 } own)
+            (draftFranchise, followedBefore) = (own, OffSeason.TrackedInvites(before, own));
+    }
+
     HubApi.Caller.Value = (me.DiscordId, me.DisplayName);
     try
     {
         var result = await hub.Router.InvokeAsync(method, args);
+        if (draftFranchise is not null && followedBefore is not null)
+            result = await AfterDraftPoll(result, args, draftFranchise, followedBefore);
+        // Asked for in the moment a sync has the pool showing the sheet's own contracts, the
+        // draft page files the franchise's expiring players as picks. Taken out, and asked again.
+        if (method == "invites.get")
+        {
+            using var check = Open();
+            if (OffSeason.IsOn(check) && SettingsRepository.Get(check, Setup.FranchiseKey) is { Length: > 0 } own
+                && OffSeason.DropFromPicks(check, own) > 0)
+                result = await hub.Router.InvokeAsync(method, args);
+        }
+        // The off season changes the pool itself, so checking or unchecking the box means a sync.
+        if (method == "settings.setTierMakerOutdated")
+        {
+            using var ready = Open();
+            // Even mid-sync: the one running read the box before it was changed.
+            if (Setup.IsComplete(ready, paths)) sync.StartAfresh("off season changed");
+        }
         if (HubOnServer.ChangesWhatScoutsSee(method)) live.Changed();
         // Everyone else with that team open sees the new note without reloading.
         if (sharedNote is not null)
@@ -942,6 +982,35 @@ app.MapGet("/api/roster/notes", (HttpContext http) =>
 
     var franchise = SettingsRepository.Get(connection, Setup.FranchiseKey) ?? "";
     return Results.Ok(new { notes = RosterNotes.All(connection, franchise) });
+});
+
+// ---- expiring contracts (the off season) ----
+//
+// For the GM and AGMs, like the roster notes. While the Off season box is checked, the players
+// who were on the franchise's roster and whose contract runs out with the season just ended:
+// the off season has made them free agents (see OffSeason), and this is how the Current
+// Rosters screen and a profile still say so. Empty during the season.
+app.MapGet("/api/expiring-contracts", (HttpContext http) =>
+{
+    using var connection = Open();
+    if (Caller(http, connection) is not { IsActive: true } me) return Results.Unauthorized();
+    if (me.Role == Members.Scout) return Results.Json(new { error = "Contracts are for the GM and AGMs." }, statusCode: 403);
+
+    var franchise = SettingsRepository.Get(connection, Setup.FranchiseKey) ?? "";
+    var ending = OffSeason.Expiring(connection, franchise);
+    return Results.Ok(new { offSeason = ending.OffSeason, season = ending.Season, players = ending.Players });
+});
+
+// How many seasons each of the franchise's players has left on their contract, and whether
+// they are on Inactive Reserve: the Current Rosters screen's Seasons left column.
+app.MapGet("/api/roster/contracts", (HttpContext http) =>
+{
+    using var connection = Open();
+    if (Caller(http, connection) is not { IsActive: true } me) return Results.Unauthorized();
+    if (me.Role == Members.Scout) return Results.Json(new { error = "Contracts are for the GM and AGMs." }, statusCode: 403);
+
+    var franchise = SettingsRepository.Get(connection, Setup.FranchiseKey) ?? "";
+    return Results.Ok(new { countedDown = OffSeason.CountedDown(connection), contracts = RosterContracts.Of(connection, franchise) });
 });
 
 app.MapPost("/api/roster/note", (HttpContext http, RosterNoteRequest body, LiveUpdates live, NoteLocks locks) =>
@@ -1020,15 +1089,24 @@ app.MapPost("/api/prefs/{key}", async (HttpContext http, string key) =>
 // ---- Tracker Network links (player profiles) ----
 //
 // For the GM and AGMs, like the roster notes.
-
-app.MapGet("/api/tracker-links", (HttpContext http) =>
+//
+// One player's at a time: every profile RSC's tracker links sheet has for them, and the link
+// the GM or an AGM saved, if any. Asked for as a profile opens — the sheet holds thousands of
+// players and a profile needs only its own.
+app.MapGet("/api/tracker-links/{rscId}", (HttpContext http, string rscId) =>
 {
     using var connection = Open();
     if (Caller(http, connection) is not { IsActive: true } me) return Results.Unauthorized();
     if (me.Role == Members.Scout) return Results.Json(new { error = "Tracker links are for the GM and AGMs." }, statusCode: 403);
 
     var franchise = SettingsRepository.Get(connection, Setup.FranchiseKey) ?? "";
-    return Results.Ok(new { links = TrackerLinks.All(connection, franchise) });
+    var saved = TrackerLinks.Saved(connection, franchise, rscId);
+    var savedProfile = TrackerLinks.Profile(saved);
+    return Results.Ok(new
+    {
+        saved = saved is null ? null : new { url = saved, platform = savedProfile?.Platform, handle = savedProfile?.Handle },
+        profiles = TrackerLinks.FromSheet(connection, rscId),
+    });
 });
 
 app.MapPost("/api/tracker-link", (HttpContext http, TrackerLinkRequest body) =>
@@ -1165,7 +1243,23 @@ IResult HubReply(object? result) => Results.Text(
     System.Text.Json.JsonSerializer.Serialize(new { result }, HubJson),
     "application/json");
 
-IResult GmOnly() => Results.Json(new { error = "Only the GM can do this." }, statusCode: 403);
+// The draft page's quick read, put right for the off season: the pool counted down again, the
+// franchise's own expiring players taken back out of its picks, and the page's state read
+// afresh from the corrected pool rather than the one the read left behind.
+async Task<object?> AfterDraftPoll(object? polled, System.Text.Json.JsonElement args, string franchise, HashSet<string> followedBefore)
+{
+    var notPicks = OffSeason.AfterDraftPoll(paths.ConnectionString, franchise, followedBefore);
+    if (System.Text.Json.JsonSerializer.SerializeToNode(polled, HubJson) is not System.Text.Json.Nodes.JsonObject reply
+        || reply["ok"]?.GetValue<bool>() != true)
+        return polled;
+    if (notPicks > 0 && reply["fresh"] is { } fresh)
+        reply["fresh"] = Math.Max(0, fresh.GetValue<int>() - notPicks);
+    var asked = args.ValueKind == System.Text.Json.JsonValueKind.Object ? args : System.Text.Json.JsonSerializer.SerializeToElement(new { });
+    reply["state"] = System.Text.Json.JsonSerializer.SerializeToNode(await hub.Router.InvokeAsync("invites.get", asked), HubJson);
+    return reply;
+}
+
+IResult GmOnly() =>Results.Json(new { error = "Only the GM can do this." }, statusCode: 403);
 
 // What a scout is sent about a player: who they are and this scout's own entries. Built by
 // hand, field by field, so adding something to the player record can never leak it here.

@@ -11,6 +11,8 @@ import { mountPlayerSettings } from "./web-columns.js";
 import { mountProfileSettings } from "./web-profiles.js";
 import "./web-notelocks.js";
 import "./web-mobile.js";
+// Each tier's name in its own colour.
+import "./web-tiers.js";
 
 // Tryout player cards are pared down here: no "Take at" rounds, no Priority or Offer, and
 // the add button files someone on the longlist rather than the shortlist. Asked for after

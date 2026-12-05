@@ -6,10 +6,12 @@
 //
 // It asks the hub the same two questions the Season screen asks ("season.get" for the
 // franchise's teams, "season.schedule" for a team's squad), so the numbers are the ones the
-// Season screen shows. It uses the hub's own styles for the rail, the team header and the
-// squad table, so it reads as part of the hub.
+// Season screen shows. One difference: it asks for the squads as they are now ("now"). In the
+// off season that is next season's roster, while the Season screen keeps the season that
+// ended as it was. It uses the hub's own styles for the rail, the team header and the squad
+// table, so it reads as part of the hub.
 
-import { call } from "./bridge.js";
+import { call, on } from "./bridge.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) =>
   ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -70,7 +72,7 @@ if (nav && content && planner && !document.getElementById("view-current")) {
     .cr-rank { font-size: 11.5px; color: var(--faint); }
     /* The team view's table: two more columns than the Season screen's, and set a size up,
        since here the players are the whole point of the screen. */
-    #view-current .sn-sqt { grid-template-columns: minmax(0, 1fr) 62px 58px 58px 62px 46px 74px 66px 46px 46px 46px; }
+    #view-current .sn-sqt { grid-template-columns: minmax(150px, 1fr) 62px 58px 58px 62px 64px 46px 74px 66px 46px 46px 46px; }
     #view-current .sn-sqt > .h { font-size: 10.5px; padding: 0 7px 7px; }
     #view-current .sn-sqt > .c { font-size: 14.5px; padding: 9px 7px; }
     #view-current .sn-sqt > .c.nm, #view-current .sn-sqt > .c.tot:first-of-type { font-size: 15.5px; font-weight: 600; }
@@ -91,23 +93,59 @@ if (nav && content && planner && !document.getElementById("view-current")) {
     .cr-left.over, .cr-left.full { color: var(--crit); }
     .cr-stat.tight b { color: var(--warn); }
     .cr-stat.full b, .cr-stat.over b { color: var(--crit); }
-    #view-current .sn-sqt > .c.tot { font-weight: 700; background: var(--surface); border-bottom: 1px solid var(--line); }`;
+    #view-current .sn-sqt > .c.tot { font-weight: 700; background: var(--surface); border-bottom: 1px solid var(--line); }
+    /* A contract running out with the season just ended (the off season only). */
+    .cr-exp { display: inline-block; flex: none; margin-left: 8px; padding: 0 6px; font-style: normal; border: 1px solid #6b5420; border-radius: 3px; background: #2a2212;
+      color: var(--warn); font-size: 10px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; line-height: 16px;
+      vertical-align: 2px; white-space: nowrap; }
+    .cr-nmx { display: flex; align-items: center; min-width: 0; }
+    .cr-nmx > .ell { flex: 0 1 auto; min-width: 3em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .sq-open > .cr-nmx { width: 100%; }
+    /* On Inactive Reserve: on the roster, not playing. Quieter than the expiring mark. */
+    .cr-ir { display: inline-block; flex: none; margin-left: 8px; padding: 0 5px; font-style: normal; border: 1px solid var(--line); border-radius: 3px;
+      color: var(--dim); font-size: 10px; font-weight: 600; letter-spacing: .06em; line-height: 16px; vertical-align: 2px; white-space: nowrap; }
+    .cr-sl { font-variant-numeric: tabular-nums; }
+    .cr-sl.last { color: var(--text); font-weight: 600; }
+    .cr-sl.end { color: var(--warn); font-weight: 600; }
+    .cr-row.cr-ending .ell, .cr-row.cr-ending .cr-mmr { color: var(--dim); }
+    .cr-stat.ending b { color: var(--warn); }`;
   document.head.appendChild(style);
 
   tab.addEventListener("click", load);
+  // A sync changes the rosters, and in the off season their contracts: drawn again if open.
+  // Not subscribed until this turn is over: the bridge imports this file before its own code
+  // has run, so calling into it now would find it not yet set up.
+  setTimeout(() => on("sync.finished", reloadAfterSync), 0);
 }
+
+// A note being written is never redrawn away: the reload waits until it is saved and left.
+let saving = 0;            // note saves on their way to the server
+let reloadWanted = false;  // a sync finished while a note was being written
+const writingNote = () => noteTimers.size > 0 || saving > 0
+  || (document.activeElement?.matches?.("textarea[data-note]") && host()?.contains(document.activeElement));
+function reloadAfterSync() {
+  if (!(data && host()?.offsetParent)) { reloadWanted = false; return; }
+  if (writingNote()) { reloadWanted = true; return; }
+  reloadWanted = false;
+  load();
+}
+const reloadIfWanted = () => { if (reloadWanted) setTimeout(reloadAfterSync, 0); };
 
 let data = null;        // the franchise's teams this season
 let selected = null;    // { tier, team }
 let squads = new Map(); // "tier|team" -> players, or "loading" / "failed"
 let caps = new Map();   // tier name -> that tier's roster cap in MMR
 let notes = {};         // player id -> the franchise's note on them
+let expiring = new Map(); // team name, lower case -> players whose contract runs out (off season only)
+let contracts = new Map(); // player id -> { seasonsLeft, status }
+let countedDown = false;   // the off season has counted every contract down a season
 const noteTimers = new Map();
 /** Someone else has just saved a note on this player: kept, so a redraw shows their text. */export function setRosterNote(rscId, text) {  if (text) notes[rscId] = text; else delete notes[rscId];}
 
 /** Saves one player's note. Shared with the GM and AGMs; an empty note removes it. */
 async function saveNote(rscId, text, box) {
   notes[rscId] = text;
+  saving++;
   try {
     const res = await fetch("/api/roster/note", {
       method: "POST",
@@ -119,8 +157,57 @@ async function saveNote(rscId, text, box) {
   } catch {
     // Left marked, so a note that did not reach the server is not mistaken for a saved one.
     box?.classList.add("unsaved");
+  } finally {
+    saving--;
+    reloadIfWanted();
   }
 }
+
+/** Those still under contract: an expiring player is shown but takes up none of the cap. */
+const signedOnly = (players) => players.filter((p) => !p.expiring);
+
+/** Not on the roster next season, though under contract: left out for having no effective MMR. */
+const leavingUnderContract = (p) => p.expiring && (p.seasonsLeft ?? 0) > 0;
+
+/** The mark on a player who is not on the roster next season: their contract runs out with the
+ *  season just ended, or they are not playing. Where room is short (a franchise card, a phone's
+ *  list) it is the one word; the rest is in its title. */
+const expiringTag = (p, short = false) => {
+  if (!p.expiring) return "";
+  if (leavingUnderContract(p)) return `<i class="cr-exp" title="${esc(
+    `${p.playerName} is under contract for ${p.seasonsLeft} more season${p.seasonsLeft === 1 ? "" : "s"}, but is not in the Tier Maker, so not playing next season. Not counted in the cap.`)}">Leaving</i>`;
+  return `<i class="cr-exp" title="${esc(
+    `${p.playerName}'s contract runs out with ${data.season}${p.formerStatus ? ` (was ${p.formerStatus})` : ""}. `
+    + (p.returning ? "A free agent next season, so not counted in the cap." : "Not in the Tier Maker, so not playing next season."))}">${
+    p.returning || short ? "Expiring" : "Leaving"}</i>`;
+};
+
+/** Inactive Reserve (or AGM IR): on the team's roster, so counted with it, but not playing. */
+const onIr = (p) => {
+  const s = p.rscId ? contracts.get(p.rscId)?.status ?? "" : "";
+  return /^(inactive reserve|agm ir)$/i.test(s.trim()) ? s.trim() : null;
+};
+const irTag = (p) => {
+  const s = onIr(p);
+  return s ? `<i class="cr-ir" title="${esc(`${p.playerName} is on ${s}`)}">${/^agm/i.test(s) ? "AGM IR" : "IR"}</i>` : "";
+};
+const tagsOf = (p, short = false) => irTag(p) + expiringTag(p, short);
+
+/** Seasons left on a player's contract, with what the number counts from. */
+function seasonsLeft(p) {
+  if (leavingUnderContract(p)) return { n: p.seasonsLeft, cls: "end",
+    title: `${p.seasonsLeft} season${p.seasonsLeft === 1 ? "" : "s"} left on ${p.playerName}'s contract, from next season — but not playing` };
+  if (p.expiring) return { n: 0, cls: "end", title: `${p.playerName}'s contract runs out with ${data.season}` };
+  const n = p.rscId ? contracts.get(p.rscId)?.seasonsLeft : null;
+  if (n == null) return null;
+  const s = `${n} season${n === 1 ? "" : "s"} left on ${p.playerName}'s contract`;
+  return countedDown
+    ? { n, cls: "", title: `${s}, from next season` }
+    : { n, cls: n <= 1 ? "last" : "", title: n <= 1 ? `${s}: it ends with ${data.season}` : `${s}, counting ${data.season}` };
+}
+
+/** A name with its marks after it: the name gives way to the marks when the space is narrow. */
+const nameWithTag = (p) => `<span class="cr-nmx"><span class="ell">${esc(p.playerName)}</span>${tagsOf(p, true)}</span>`;
 
 const host = () => document.getElementById("current-content");
 const key = (r) => `${r.tier}|${r.team}`;
@@ -149,12 +236,27 @@ async function load() {
 
   // Each tier's roster cap, as the Roster Planner has it, and the notes kept on players.
   // Neither is worth failing the screen over: without them the cap and notes are just blank.
-  const [roster, saved] = await Promise.all([
+  const asked = (url) => fetch(url).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  const [roster, saved, ending, signed] = await Promise.all([
     call("roster.get").catch(() => null),
-    fetch("/api/roster/notes").then((r) => (r.ok ? r.json() : null)).catch(() => null),
+    asked("/api/roster/notes"), asked("/api/expiring-contracts"), asked("/api/roster/contracts"),
   ]);
   caps = new Map((roster?.view?.tiers ?? []).map((t) => [String(t.tier).toLowerCase(), t.cap]));
   notes = saved?.notes ?? {};
+  contracts = new Map((signed?.contracts ?? []).map((c) => [c.rscId, c]));
+  countedDown = !!(signed?.countedDown);
+
+  // In the off season, the players whose contract has run out are free agents and no longer in
+  // their team's squad. They are put back, marked, so the GM sees who is expiring — but only
+  // for the season they were recorded against, which is the one this screen shows.
+  expiring = new Map();
+  if (ending?.offSeason && ending.season === data.season) {
+    for (const p of ending.players ?? []) {
+      const team = String(p.teamName ?? "").toLowerCase();
+      if (!expiring.has(team)) expiring.set(team, []);
+      expiring.get(team).push({ ...p, expiring: true });
+    }
+  }
 
   if (!selected || !teams.some((r) => key(r) === key(selected))) selected = { tier: teams[0].tier, team: teams[0].team };
   show(scope);
@@ -223,14 +325,18 @@ function wireNotes() {
   host().querySelectorAll("textarea[data-note]").forEach((box) => {
     const fit = () => { box.style.height = "auto"; box.style.height = `${box.scrollHeight}px`; };
     fit();
-    const save = () => { clearTimeout(noteTimers.get(box.dataset.note)); saveNote(box.dataset.note, box.value, box); };
+    const save = () => {
+      clearTimeout(noteTimers.get(box.dataset.note));
+      noteTimers.delete(box.dataset.note);
+      saveNote(box.dataset.note, box.value, box);
+    };
     box.addEventListener("input", () => {
       fit();
       notes[box.dataset.note] = box.value;
       clearTimeout(noteTimers.get(box.dataset.note));
       noteTimers.set(box.dataset.note, setTimeout(save, 700));
     });
-    box.addEventListener("blur", () => { if (noteTimers.has(box.dataset.note)) { noteTimers.delete(box.dataset.note); save(); } });
+    box.addEventListener("blur", () => { if (noteTimers.has(box.dataset.note)) save(); else reloadIfWanted(); });
   });
   // A player's name opens their profile. The hub's own profile card is fetched when first
   // asked for, not as this file loads: it belongs to screens that are still loading then.
@@ -254,8 +360,11 @@ async function fetchSquad(team) {
   if (squads.has(k)) return;
   squads.set(k, "loading");
   try {
-    const res = await call("season.schedule", { season: data.season, tier: team.tier, team: team.team });
-    squads.set(k, res.players ?? []);
+    const res = await call("season.schedule", { season: data.season, tier: team.tier, team: team.team, now: true });
+    const signed = res.players ?? [];
+    const ending = (expiring.get(String(team.team).toLowerCase()) ?? [])
+      .filter((p) => !signed.some((s) => s.rscId && s.rscId === p.rscId));
+    squads.set(k, [...signed, ...ending]);
   } catch {
     squads.set(k, "failed");
   }
@@ -282,10 +391,10 @@ function franchise() {
       : players === "failed" ? `<span class="cr-note">This roster could not be loaded.</span>`
       : !players.length ? `<span class="cr-note">Nobody is signed to this team.</span>`
       : players.map((p) => `
-          <span class="cr-row"><span class="ell">${esc(p.playerName)}</span>
+          <span class="cr-row${p.expiring ? " cr-ending" : ""}">${nameWithTag(p)}
             <span class="cr-sbv">${p.fromRoster === 1 ? "0" : p.sbv == null ? none : fmt(p.sbv, 1)}</span>
             <span class="cr-mmr">${p.mmr == null ? none : fmt(p.mmr, 0)}</span></span>`).join("");
-    const mmr = Array.isArray(players) ? players.reduce((n, p) => n + (p.mmr ?? 0), 0) : null;
+    const mmr = Array.isArray(players) ? signedOnly(players).reduce((n, p) => n + (p.mmr ?? 0), 0) : null;
 
     // After the win rate: MMR used over the tier's cap, then what is left under it. A plus
     // is room to spare; a minus is how far over the cap the team is.
@@ -339,7 +448,9 @@ function pane() {
 /** The team's own numbers: its record and place, and what its players add up to. */
 function teamStats(row, players) {
   const live = data.hasStandings;
-  const mmr = players.reduce((n, p) => n + (p.mmr ?? 0), 0);
+  const signed = signedOnly(players), ending = players.length - signed.length;
+  const leaving = players.filter(leavingUnderContract).length, runOut = ending - leaving;
+  const mmr = signed.reduce((n, p) => n + (p.mmr ?? 0), 0);
   const withSbv = players.filter((p) => p.sbv != null && p.fromRoster !== 1);
   const sbv = withSbv.length ? withSbv.reduce((n, p) => n + p.sbv, 0) / withSbv.length : null;
   const stat = (value, label, cls = "") => `<div class="cr-stat ${cls}"><b>${value}</b><span>${label}</span></div>`;
@@ -354,7 +465,10 @@ function teamStats(row, players) {
       ${stat(live ? record(row) : "—", "Record")}
       ${stat(live ? pct(row.winPct) : "—", "Win %")}
       ${stat(live && row.rank ? `${row.rank}<small style="font-size:11px;color:var(--faint);font-weight:400"> of ${row.tierSize}</small>` : "—", "Rank")}
-      ${stat(players.length, "Players")}
+      ${stat(signed.length, "Players")}
+      ${signed.some(onIr) ? stat(signed.filter(onIr).length, "On IR") : ""}
+      ${runOut ? stat(runOut, "Expiring", "ending") : ""}
+      ${leaving ? stat(leaving, "Leaving", "ending") : ""}
       ${stat(fmt(mmr), "MMR used")}
       ${stat(cap == null ? "—" : fmt(cap), "Roster cap")}
       ${stat(left == null ? "—" : left < 0 ? `${fmt(-left)} over` : fmt(left), "Cap left", state)}
@@ -384,6 +498,13 @@ function squad(players) {
   };
   const sum = (pick) => players.reduce((n, p) => n + (yetToPlay(p) ? 0 : (pick(p) ?? 0)), 0);
   const waiting = players.filter(yetToPlay).length;
+  const signed = signedOnly(players), ending = players.length - signed.length;
+  const ir = signed.filter(onIr).length;
+  const leaving = players.filter(leavingUnderContract).length, runOut = ending - leaving;
+  const left = (p) => {
+    const c = seasonsLeft(p);
+    return c ? `<span class="cr-sl ${c.cls}" title="${esc(c.title)}">${c.n}</span>` : none;
+  };
 
   // The team's own line, first in the table: its record, and what its players add up to.
   // SBV is the average of those who have played.
@@ -402,16 +523,20 @@ function squad(players) {
   return `
     <section class="sn-sq">
       <h2>Current roster
-        <span class="sn-meta">${players.length} player${players.length === 1 ? "" : "s"}${
+        <span class="sn-meta">${signed.length} player${signed.length === 1 ? "" : "s"}${
+          ir ? ` · ${ir} on Inactive Reserve` : ""}${
+          runOut ? ` · ${runOut} contract${runOut === 1 ? "" : "s"} expiring` : ""}${
+          leaving ? ` · ${leaving} under contract but leaving` : ""}${
           waiting === players.length ? " · no games played yet" : waiting ? ` · ${waiting} yet to play` : ""}</span>
       </h2>
       <div class="sn-sqt">
         <div class="h">Player</div>
-        <div class="h r">SBV</div><div class="h r">IDR</div><div class="h r">RPV</div><div class="h r">MMR</div><div class="h r">GP</div>
+        <div class="h r">SBV</div><div class="h r">IDR</div><div class="h r">RPV</div><div class="h r">MMR</div>
+        <div class="h r" title="${countedDown ? "Seasons left on each contract, from next season" : `Seasons left on each contract, counting ${esc(data.season)}`}">Seasons left</div><div class="h r">GP</div>
         <div class="h r">W–L</div><div class="h r">Win%</div>
         <div class="h r">G</div><div class="h r">A</div><div class="h r">S</div>
         <div class="c tot ell" title="${esc(selected.team)} — the whole team">${esc(selected.team)}</div>
-        <div class="c r tot sbv">${teamSbv == null ? "" : fmt(teamSbv, 1)}</div><div class="c r tot">${avg((p) => p.idr)}</div><div class="c r tot">${avg((p) => p.rpv)}</div><div class="c r tot dim">${fmt(players.reduce((n, p) => n + (p.mmr ?? 0), 0))}</div><div class="c r tot">${fmt(sum((p) => p.gamesPlayed))}</div>
+        <div class="c r tot sbv">${teamSbv == null ? "" : fmt(teamSbv, 1)}</div><div class="c r tot">${avg((p) => p.idr)}</div><div class="c r tot">${avg((p) => p.rpv)}</div><div class="c r tot dim" title="${ending ? "Players who are expiring or leaving are not counted" : ""}">${fmt(signed.reduce((n, p) => n + (p.mmr ?? 0), 0))}</div><div class="c r tot"></div><div class="c r tot">${fmt(sum((p) => p.gamesPlayed))}</div>
         <div class="c r tot wl">${team && data.hasStandings ? record(team) : ""}</div><div class="c r tot">${team && data.hasStandings ? pct(team.winPct) : ""}</div>
         <div class="c r tot">${fmt(sum((p) => p.goals))}</div>
         <div class="c r tot">${fmt(sum((p) => p.assists))}</div>
@@ -422,13 +547,16 @@ function squad(players) {
             // Season screen show — over this screen, so the roster is still there on closing it.
             ? `<button class="c nm ell sq-open" data-rsc="${esc(p.rscId)}" title="${shared(p)
                 ? `Season total across ${esc(p.statTeams)} — the sheet does not split it by team. Click for the full profile`
-                : `Open ${esc(p.playerName)}'s stats`}">${esc(p.playerName)}${
-                shared(p) ? `<span class="sq-multi">+ ${esc(otherTeams(p))}</span>` : ""}</button>`
+                : `Open ${esc(p.playerName)}'s stats`}">${tagsOf(p)
+                // The name gives way to the tags, rather than the tags being cut off with it.
+                ? `<span class="cr-nmx"><span class="ell">${esc(p.playerName)}${shared(p) && !p.expiring ? `<span class="sq-multi">+ ${esc(otherTeams(p))}</span>` : ""}</span>${tagsOf(p)}</span>`
+                : `${esc(p.playerName)}${shared(p) ? `<span class="sq-multi">+ ${esc(otherTeams(p))}</span>` : ""}`}</button>`
             : `<div class="c nm ell" title="${esc(p.playerName)}">${esc(p.playerName)}</div>`}
           <div class="c r sbv${yetToPlay(p) ? " zero" : ""}">${sbv(p)}</div>
           <div class="c r">${rating(p, p.idr)}</div>
           <div class="c r">${rating(p, p.rpv)}</div>
           <div class="c r dim">${p.mmr == null ? none : fmt(p.mmr, 0)}</div>
+          <div class="c r">${left(p)}</div>
           <div class="c r dim">${num(p, p.gamesPlayed)}</div>
           <div class="c r wl">${rec(p)}</div>
           <div class="c r">${winPct(p)}</div>
@@ -463,7 +591,7 @@ phone.addEventListener("change", () => {
 function capOf(r) {
   const players = squads.get(key(r));
   if (!Array.isArray(players)) return null;
-  const used = players.reduce((n, p) => n + (p.mmr ?? 0), 0);
+  const used = signedOnly(players).reduce((n, p) => n + (p.mmr ?? 0), 0);
   const cap = caps.get(String(r.tier ?? "").toLowerCase()) || null;
   const left = cap == null ? null : cap - used;
   const state = left == null ? "" : left < 0 ? "over" : left / cap < 0.05 ? "tight" : "ok";
@@ -484,7 +612,7 @@ function phoneFranchise() {
       : players === "failed" ? `<div class="crp-body"><span class="cr-note">This roster could not be loaded.</span></div>`
       : `<div class="crp-body">
           ${players.length ? `<div class="crp-mini"><span></span><span class="h">SBV</span><span class="h">MMR</span>
-            ${players.map((p) => `<span class="ell">${esc(p.playerName)}</span>
+            ${players.map((p) => `${nameWithTag(p)}
               <span>${p.fromRoster === 1 ? "0" : p.sbv == null ? "–" : fmt(p.sbv, 1)}</span>
               <span>${p.mmr == null ? "–" : fmt(p.mmr, 0)}</span>`).join("")}</div>`
             : `<span class="cr-note">Nobody is signed to this team.</span>`}
@@ -524,7 +652,7 @@ function phoneTeamView(r) {
     const id = p.rscId ?? `#${i}`, open = phonePlayer === id;
     return `<div class="crp-team${open ? " open" : ""}">
       <button class="crp-row" data-player="${esc(id)}" aria-expanded="${open}">
-        <span class="crp-nm ell">${esc(p.playerName)}${p.rscId && notes[p.rscId] ? `<i class="crp-dot" title="Has a note"></i>` : ""}</span>
+        <span class="crp-nm cr-nmx"><span class="ell">${esc(p.playerName)}</span>${p.rscId && notes[p.rscId] ? `<i class="crp-dot" title="Has a note"></i>` : ""}${tagsOf(p, true)}</span>
         <span class="crp-num">${yet(p) ? "0" : one(p.sbv)} <small>SBV</small></span>
         <span class="crp-num strong">${p.mmr == null ? none : fmt(p.mmr, 0)}</span>
         <span class="crp-chev">${open ? "⌄" : "›"}</span>
@@ -532,6 +660,7 @@ function phoneTeamView(r) {
       ${!open ? "" : `<div class="crp-body">
         <div class="crp-stats">${stat(one(p.idr), "IDR")}${stat(one(p.rpv), "RPV")}${stat(winPct(p), "WIN")}${stat(yet(p) ? "0" : one(p.gamesPlayed, 0), "GP")}</div>
         <div class="crp-stats">${stat(yet(p) ? "0–0" : `${p.wins ?? 0}–${p.losses ?? 0}`, "W–L")}${stat(yet(p) ? "0" : one(p.goals, 0), "G")}${stat(yet(p) ? "0" : one(p.assists, 0), "A")}${stat(yet(p) ? "0" : one(p.saves, 0), "SV")}</div>
+        ${(() => { const c = seasonsLeft(p); return c ? `<div class="crp-line" title="${esc(c.title)}"><span>Seasons left on contract</span><span class="cr-sl ${c.cls}">${c.n}</span></div>` : ""; })()}
         ${p.rscId ? `<textarea rows="1" maxlength="4000" data-note="${esc(p.rscId)}" placeholder="add a note on ${esc(p.playerName)}…"
             aria-label="Note on ${esc(p.playerName)}">${esc(notes[p.rscId] ?? "")}</textarea>
           <button class="crp-go sq-open" data-rsc="${esc(p.rscId)}">Full profile ›</button>` : ""}

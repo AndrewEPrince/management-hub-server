@@ -24,10 +24,12 @@ public sealed class SyncService(ServerPaths paths, IGoogleAccess google, LiveUpd
 {
     private readonly object _gate = new();
     private Task<object>? _running;
+    private bool _queued;   // another sync is to follow the one running (see StartAfresh)
     private string? _label;
     private double _fraction;
     private IReadOnlyList<string> _warnings = [];
     private IReadOnlyList<string> _errors = [];
+    private DateTime _trackerFailedAt = DateTime.MinValue;
 
     public SyncStatus Status()
     {
@@ -57,6 +59,25 @@ public sealed class SyncService(ServerPaths paths, IGoogleAccess google, LiveUpd
     }
 
     /// <summary>
+    /// Starts a sync that reads the settings as they are now. Joining one already under way
+    /// would not do — it read them when it started — so another is run as soon as it ends.
+    /// </summary>
+    public void StartAfresh(string trigger)
+    {
+        lock (_gate)
+        {
+            if (_running is not { IsCompleted: false } running) { Start(trigger); return; }
+            if (_queued) return;
+            _queued = true;
+            running.ContinueWith(_ =>
+            {
+                lock (_gate) _queued = false;
+                Start(trigger);
+            }, TaskScheduler.Default);
+        }
+    }
+
+    /// <summary>
     /// Starts a sync, or joins the one already running, and answers when it has finished with
     /// what the hub's own pages expect to be told about a sync.
     /// </summary>
@@ -75,23 +96,45 @@ public sealed class SyncService(ServerPaths paths, IGoogleAccess google, LiveUpd
         try
         {
             var (sheets, folders) = google.Open(paths.GoogleKeyPath);
-            var orchestrator = new SyncOrchestrator(sheets, paths.ConnectionString, BuildOptions(), folders);
+            var options = BuildOptions();
+            var orchestrator = new SyncOrchestrator(sheets, paths.ConnectionString, options, folders);
 
             // Not Progress<T>: with no UI thread to marshal to it would report on the thread
             // pool, out of order.
             var progress = new ProgressTo(p =>
             {
+                // The off season, put back as soon as the pool has been rebuilt from Contracts
+                // (the next step starting means it has been), and again once the Tier Maker has
+                // said who is playing — rather than leaving the sheet's raw contracts on screen
+                // for the rest of the sync. Only once a baseline exists: taking one has to wait
+                // until the sync says Contracts was read.
+                if (p.Label is "Discord IDs" or "Draft picks" && p.SubTotal == 0 && !options.TierMakerOutdated)
+                {
+                    try { OffSeason.Apply(paths.ConnectionString, tierMakerOutdated: false, contractsJustRead: false); }
+                    catch (Exception ex) { logger.LogWarning(ex, "Off season could not be applied mid-sync"); }
+                }
                 lock (_gate) { _label = p.Label; _fraction = p.Fraction; }
                 live.Publish("sync.progress", new { step = p.Step, totalSteps = p.TotalSteps, label = p.Label, fraction = p.Fraction });
             });
             var result = await orchestrator.RunAsync(progress, CancellationToken.None);
+            var warnings = result.Warnings.ToList();
+            if (OffSeason.Apply(paths.ConnectionString, options.TierMakerOutdated, result.TabsSynced.Contains("Contracts")) is { } offSeasonProblem)
+                warnings.Add(offSeasonProblem);
+            // Anyone the draft page filed as a pick while the pool briefly showed them signed.
+            using (var connection = new SqliteConnection(paths.ConnectionString))
+            {
+                connection.Open();
+                if (SettingsRepository.Get(connection, Setup.FranchiseKey) is { Length: > 0 } own)
+                    OffSeason.DropFromPicks(connection, own);
+            }
+            if (await ReadTrackerSheetAsync(sheets, progress) is { } trackerProblem) warnings.Add(trackerProblem);
 
             SettingsRepository.SetNow(paths.ConnectionString, "last_sync_utc");
-            lock (_gate) { _warnings = result.Warnings; _errors = result.Errors; _label = null; _fraction = 1; }
+            lock (_gate) { _warnings = warnings; _errors = result.Errors; _label = null; _fraction = 1; }
             finished = new
             {
                 trigger, ran = true, skippedBecause = (string?)null,
-                tabsSynced = result.TabsSynced, warnings = result.Warnings, errors = result.Errors,
+                tabsSynced = result.TabsSynced, warnings, errors = result.Errors,
                 sbvSeason = result.SbvSeason, sbvNote = result.SbvNote, futuresNote = result.FuturesNote,
             };
         }
@@ -107,6 +150,36 @@ public sealed class SyncService(ServerPaths paths, IGoogleAccess google, LiveUpd
         live.Publish("sync.finished", finished);
         live.Changed();
         return finished;
+    }
+
+    /// <summary>
+    /// Reads RSC's tracker links sheet when it is due — once a day, not every sync. It is not
+    /// one of the GM's sheets, so failing to read it never fails the sync.
+    /// </summary>
+    /// <returns>What went wrong, to show with the sync's other warnings, or null.</returns>
+    private async Task<string?> ReadTrackerSheetAsync(ISheetsClient sheets, IProgress<SyncProgress> progress)
+    {
+        using (var connection = new SqliteConnection(paths.ConnectionString))
+        {
+            connection.Open();
+            if (!TrackerLinks.SheetDue(connection, DateTime.UtcNow)) return null;
+        }
+        // After a failure, try again in an hour rather than at every sync, and say so once.
+        if (DateTime.UtcNow - _trackerFailedAt < TimeSpan.FromHours(1)) return null;
+
+        progress.Report(new SyncProgress(1, 1, "Reading tracker links…", 1, 1));
+        try
+        {
+            var held = await TrackerLinks.ReadSheetAsync(sheets, paths.ConnectionString);
+            logger.LogInformation("Read {Count} tracker profiles from RSC's tracker links sheet", held);
+            return null;
+        }
+        catch (Exception ex)
+        {
+            _trackerFailedAt = DateTime.UtcNow;
+            logger.LogWarning(ex, "Could not read RSC's tracker links sheet");
+            return $"Tracker links could not be read from RSC's tracker links sheet: {ex.Message}";
+        }
     }
 
     private sealed class ProgressTo(Action<SyncProgress> report) : IProgress<SyncProgress>

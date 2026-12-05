@@ -5,9 +5,9 @@
 // seasons a player missed, whether the Discord ID and its copy button show, and a Tracker
 // Network link. A real player's profile, drawn by the hub's own code, is the preview.
 //
-// The layout is each person's own, kept on the server. Tracker links are the franchise's:
-// the league's sheets do not carry them, so one is pasted in for a player and is then there
-// for the GM and every AGM.
+// The layout is each person's own, kept on the server. Tracker links come from RSC's tracker
+// links sheet, which the server reads; a link the GM or an AGM adds is the franchise's and is
+// there for all of them.
 //
 // The profile itself is the hub's (players.js). This file only tells it what to show,
 // through the functions it exports for that.
@@ -18,8 +18,8 @@ let block = null;     // the Settings section to draw into, once it exists
 let prefs = { off: [], stats: {}, order: {}, bold: {}, fillSeasons: false, discord: true, tracker: false };
 let lastStat = null;   // the stat button last clicked, to tell a double-click from two clicks
 let fillTo = null;    // the league's current season number
-let links = {};       // player id -> Tracker Network link
 let sample = null;    // a real profile to preview with; "none" when there is nobody to show
+let expiring = new Map();   // player id -> their expiring contract, in the off season
 let sampleWanted = false, sampleAsked = false;
 let said = "", bad = false;
 
@@ -35,12 +35,11 @@ const send = (url, body) => fetch(url, {
 async function start() {
   // Fetched here rather than imported at the top: this file is loaded as part of the hub's
   // bridge, before the hub's own screens exist.
-  const [playersModule, bridgeModule, saved, held] = await Promise.all([
-    import("./players.js"), import("./bridge.js"), json("/api/prefs/player-profile"), json("/api/tracker-links"),
+  const [playersModule, bridgeModule, saved, ending] = await Promise.all([
+    import("./players.js"), import("./bridge.js"), json("/api/prefs/player-profile"), json("/api/expiring-contracts"),
   ]);
   hub = playersModule;
   bridge = bridgeModule;
-  links = held?.links ?? {};
 
   const v = saved?.value;
   if (v && typeof v === "object") {
@@ -55,7 +54,12 @@ async function start() {
     };
   }
 
-  hub.setProfileHeaderExtra(trackerPart);
+  // The off season: who was on the franchise with a contract that has now run out. Asked
+  // again after every sync, which is when it changes (checking or unchecking the box starts one).
+  takeExpiring(ending);
+  bridge.on?.("sync.finished", () => json("/api/expiring-contracts").then((d) => { if (d) { takeExpiring(d); apply(); } }));
+
+  hub.setProfileHeaderExtra((p) => expiringPart(p) + trackerPart(p));
   apply();
   draw();
 
@@ -81,35 +85,151 @@ function changed() {
   draw();
 }
 
-// ---- the Tracker Network link in a profile's header ----
+// ---- an expiring contract, in a profile's header ----
 
-/** The link, or a way to add one, for the profile being drawn. Empty when switched off. */
+/** In the off season, a player who was on the franchise and whose contract has run out. The
+ *  off season has already made them a free agent, so this is the only place that says where
+ *  they were. Always shown: it is not one of the header's options. */
+function takeExpiring(ending) {
+  expiring = new Map(ending?.offSeason ? (ending.players ?? []).map((x) => [x.rscId, x]) : []);
+}
+
+function expiringPart(p) {
+  const x = p?.rscId ? expiring.get(p.rscId) : null;
+  if (!x) return "";
+  const was = x.teamName ? ` · was on ${x.teamName}` : "";
+  const title = `Their contract runs out with the season just ended${x.formerStatus ? ` (was ${x.formerStatus})` : ""}. `
+    + (x.returning ? "A free agent next season." : "Not in the Tier Maker, so not playing next season.");
+  return `<span class="wp-exp" title="${esc(title)}">Contract expiring${esc(was)}</span>`;
+}
+
+// ---- the Tracker Network links in a profile's header ----
+//
+// Each player's profiles from RSC's tracker links sheet, plus the one link the GM or an AGM
+// may have saved. Asked for one player at a time, as their profile is drawn: the sheet holds
+// thousands of players and a profile needs only its own.
+
+const PLATFORMS = { steam: "Steam", epic: "Epic", psn: "PlayStation", xbl: "Xbox", switch: "Switch" };
+const trk = new Map();   // player id -> { saved, profiles }, "asking", or { failedAt }
+const RETRY_AFTER = 30_000;
+
+function askTracker(id) {
+  if (trk.has(id)) return;
+  trk.set(id, "asking");
+  json(`/api/tracker-links/${encodeURIComponent(id)}`).then((d) => {
+    // A failed answer is not "no links": it is asked again the next time the profile is drawn,
+    // once a little while has passed. Not redrawn now, which would ask again straight away.
+    if (!d) { trk.set(id, { failedAt: Date.now() }); return; }
+    trk.set(id, { saved: d.saved ?? null, profiles: Array.isArray(d.profiles) ? d.profiles : [] });
+    redrawTracker(id);
+  });
+}
+
+/** The player's links once they have been read, or null while they are being asked for. */
+function trackerHeld(id) {
+  const held = trk.get(id);
+  if (held?.failedAt && Date.now() - held.failedAt > RETRY_AFTER) trk.delete(id);
+  const now = trk.get(id);
+  if (!now) { askTracker(id); return null; }
+  return now === "asking" || now.failedAt ? null : now;
+}
+
+/** Wherever this player's profile is open: the Players page, an overlay, the preview. */
+function redrawTracker(id) {
+  document.querySelectorAll(`.wp-trk[data-trk-for="${CSS.escape(id)}"]`).forEach((el) => {
+    el.outerHTML = trackerPart({ rscId: id, playerName: el.dataset.name });
+  });
+}
+
+/** The sheet's profiles, then the saved link unless the sheet already has that profile. */
+function trackerList(held) {
+  const list = held.profiles.map((x) => ({ ...x, own: false }));
+  const s = held.saved;
+  const same = (x) => s.platform && x.platform === s.platform && x.handle.toLowerCase() === (s.handle ?? "").toLowerCase();
+  if (s && !list.some((x) => x.url === s.url || same(x))) list.push({ ...s, own: true });
+  return list;
+}
+
+const platformOf = (x) => PLATFORMS[x.platform] ?? "Tracker";
+
+/** The links, or a way to add one, for the profile being drawn. Empty when switched off. */
 function trackerPart(p) {
   if (!prefs.tracker || !p?.rscId) return "";
-  const url = links[p.rscId];
-  const who = `data-trk="${esc(p.rscId)}" data-name="${esc(p.playerName)}"`;
-  return `<span class="wp-trk" data-trk-for="${esc(p.rscId)}">${url
-    ? `<a class="wp-trk-open" href="${esc(url)}" target="_blank" rel="noopener noreferrer" title="Open their Tracker Network profile in a new tab">Tracker ↗</a><button class="wp-trk-edit" ${who} title="Change or remove the link">edit</button>`
-    : `<button class="wp-trk-add" ${who} title="Paste this player's Tracker Network profile link">+ Tracker link</button>`}</span>`;
+  const id = p.rscId;
+  const open = `<span class="wp-trk" data-trk-for="${esc(id)}" data-name="${esc(p.playerName)}">`;
+  const held = trackerHeld(id);
+  if (!held) return `${open}</span>`;
+
+  const list = trackerList(held);
+  const who = `data-trk="${esc(id)}" data-name="${esc(p.playerName)}"`;
+  const tool = held.saved
+    ? `<button class="wp-trk-edit" ${who} title="Change or remove the link you added">edit</button>`
+    : list.length
+      ? `<button class="wp-trk-edit" ${who} title="Add a Tracker Network link of your own for this player">+ add</button>`
+      : `<button class="wp-trk-add" ${who} title="Paste this player's Tracker Network profile link">+ Tracker link</button>`;
+  const go = (x) => `href="${esc(x.url)}" target="_blank" rel="noopener noreferrer"`;
+
+  if (list.length === 0) return `${open}${tool}</span>`;
+  if (list.length === 1) {
+    const x = list[0];
+    return `${open}<a class="wp-trk-open" ${go(x)} title="Open their ${esc(platformOf(x))} profile on Tracker Network${x.handle ? ` (${esc(x.handle)})` : ""}">Tracker · ${esc(platformOf(x))} ↗</a>${tool}</span>`;
+  }
+  return `${open}<span class="wp-trk-menu">
+      <button class="wp-trk-open wp-trk-pick" aria-haspopup="true" aria-expanded="false" title="Their Tracker Network profiles">Tracker (${list.length}) ▾</button>
+      <span class="wp-trk-list" role="menu" hidden>${list.map((x) => `
+        <a role="menuitem" ${go(x)}><b>${esc(platformOf(x))}</b><span>${esc(x.handle ?? x.url)}${x.own ? ` <i title="Added by you or an AGM">added</i>` : ""}</span><em>↗</em></a>`).join("")}
+      </span>
+    </span>${tool}</span>`;
+}
+
+function closeTrackerMenus(except) {
+  document.querySelectorAll(".wp-trk-menu").forEach((m) => {
+    if (m === except) return;
+    m.querySelector(".wp-trk-list").hidden = true;
+    m.querySelector(".wp-trk-pick").setAttribute("aria-expanded", "false");
+  });
 }
 
 document.addEventListener("click", async (e) => {
+  const pick = e.target.closest(".wp-trk-pick");
+  if (pick) {
+    const menu = pick.closest(".wp-trk-menu"), list = menu.querySelector(".wp-trk-list");
+    closeTrackerMenus(menu);
+    list.hidden = !list.hidden;
+    pick.setAttribute("aria-expanded", String(!list.hidden));
+    return;
+  }
+  // Choosing a profile opens it in a new tab and closes the list; a click anywhere else closes it too.
+  closeTrackerMenus(null);
+
   const b = e.target.closest("button[data-trk]");
   if (!b) return;
   const id = b.dataset.trk, name = b.dataset.name || "this player";
+  // Only once the links have been read: until then an empty box could mean "remove" for a link
+  // that is there but not yet shown.
+  const held = trk.get(id);
+  if (!held || held === "asking" || held.failedAt) return;
   const pasted = window.prompt(
-    `Paste the address of ${name}'s profile on rocketleague.tracker.network.\nLeave it empty to remove the link.`, links[id] ?? "");
+    `Paste the address of ${name}'s profile on rocketleague.tracker.network.\nLeave it empty to remove the link you added.`,
+    held.saved?.url || "");
   if (pasted === null) return;   // cancelled
 
   const res = await send("/api/tracker-link", { rscId: id, url: pasted.trim() });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) { window.alert(data.error ?? "That link could not be saved."); return; }
-  if (data.url) links[id] = data.url; else delete links[id];
 
-  // Shown wherever this player's profile is open: the Players page, an overlay, the preview.
-  const now = trackerPart({ rscId: id, playerName: name });
-  document.querySelectorAll(`.wp-trk[data-trk-for="${CSS.escape(id)}"]`).forEach((el) => { el.outerHTML = now; });
+  // Asked for again, so the saved link comes back with its platform worked out.
+  trk.delete(id);
+  askTracker(id);
 });
+
+// Escape closes an open list of profiles, and only that: the profile it is in stays open.
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape" || !document.querySelector(".wp-trk-list:not([hidden])")) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  closeTrackerMenus(null);
+}, true);
 
 // ---- the preview ----
 
@@ -171,7 +291,7 @@ function draw() {
           <span class="wp-lbl">Header</span>
           ${tick("data-flag=\"discord\"", prefs.discord, "Discord ID, with a copy button")}
           ${tick("data-flag=\"tracker\"", prefs.tracker, "Tracker Network link",
-            "The league's sheets hold no tracker links, so you paste one in per player. Once saved it is there for you and your AGMs.")}
+            "From RSC's tracker links sheet, as a list when a player has more than one. You can add a link yourself too; it is there for you and your AGMs.")}
         </div>
         <div class="wp-row"><button data-reset>Show everything</button><span class="wp-said ${bad ? "bad" : ""}" role="status">${esc(said)}</span></div>
       </div>
@@ -334,11 +454,26 @@ style.textContent = `
   .wp-preview { border: 1px solid var(--line); border-radius: 6px; max-height: 620px; overflow: auto; background: var(--bg); }
   .wp-preview .pv-main { overflow: visible; padding: 14px 16px 20px; }
   .wp-preview .wp-hint { padding: 18px 16px; }
+  .wp-exp { color: var(--warn); font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; border: 1px solid #6b5420;
+    background: #2a2212; border-radius: 3px; padding: 1px 7px; white-space: nowrap; }
   .wp-trk { display: inline-flex; align-items: baseline; gap: 6px; }
   .wp-trk-open { color: #bcd0f5; font-size: 12px; text-decoration: none; border: 1px solid #35507f; background: #1b2740; border-radius: 3px; padding: 1px 8px; }
   .wp-trk-open:hover { border-color: #bcd0f5; }
   .wp-trk-edit, .wp-trk-add { background: none; border: none; padding: 0; font-size: 11.5px; color: var(--faint); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
   .wp-trk-edit:hover, .wp-trk-add:hover { color: var(--text); }
+  .wp-trk-open { cursor: pointer; font-family: inherit; }
+  .wp-trk-menu { position: relative; display: inline-flex; }
+  .wp-trk-list { position: absolute; z-index: 20; top: calc(100% + 4px); left: 0; width: max-content; min-width: 220px; max-width: min(440px, 90vw);
+    display: flex; flex-direction: column; padding: 4px; border-radius: 5px; background: var(--raised); border: 1px solid var(--line);
+    max-height: 320px; overflow-y: auto; box-shadow: 0 10px 26px rgba(0, 0, 0, .5); }
+  .wp-trk-list[hidden] { display: none; }
+  .wp-trk-list a { display: grid; grid-template-columns: 84px minmax(0, 1fr) auto; align-items: baseline; gap: 8px;
+    padding: 6px 8px; border-radius: 3px; color: var(--text); text-decoration: none; font-size: 12.5px; }
+  .wp-trk-list a:hover, .wp-trk-list a:focus-visible { background: #1b2740; outline: none; }
+  .wp-trk-list b { font-weight: 600; color: #bcd0f5; }
+  .wp-trk-list span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dim); font-variant-numeric: tabular-nums; }
+  .wp-trk-list i { margin-left: 4px; font-style: normal; font-size: 10.5px; letter-spacing: .04em; color: var(--faint); border: 1px solid var(--line); border-radius: 3px; padding: 0 5px; }
+  .wp-trk-list em { font-style: normal; color: var(--faint); }
   @media (max-width: 900px) { .wp { grid-template-columns: 1fr; } }`;
 document.head.appendChild(style);
 

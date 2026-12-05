@@ -138,6 +138,11 @@ public sealed class HubOnWebTests : IDisposable
         Assert.Contains("ph-planner", await (await anyone.GetAsync(versioned + "scripts/web-lists.js")).Content.ReadAsStringAsync());
         Assert.Contains("po-bar", await (await anyone.GetAsync(versioned + "scripts/web-offseason.js")).Content.ReadAsStringAsync());
         Assert.Contains("pm-bar", await (await anyone.GetAsync(versioned + "scripts/web-more.js")).Content.ReadAsStringAsync());
+        // Tier colours: the hub's pages get them through the bridge, the Team page directly.
+        Assert.Contains("web-tiers.js", await (await anyone.GetAsync(versioned + "scripts/bridge.js")).Content.ReadAsStringAsync());
+        Assert.Contains("paintTiers", await (await anyone.GetAsync(versioned + "scripts/web-tiers.js")).Content.ReadAsStringAsync());
+        Assert.Contains("#3498DB", await (await anyone.GetAsync(versioned + "scripts/tier-colors.js")).Content.ReadAsStringAsync());
+        Assert.Contains("#3498DB", await (await anyone.GetAsync("/tier-colors.js")).Content.ReadAsStringAsync());
 
         // A browser must ask before reusing a saved copy, or a fixed script goes unseen.
         Assert.True(screen.Headers.CacheControl?.NoCache);
@@ -226,6 +231,8 @@ public sealed class HubOnWebTests : IDisposable
         // And the pages still carry the notice, the Settings button and the reload afterwards.
         var page = await (await _gm.GetAsync("/hub/")).Content.ReadAsStringAsync();
         Assert.Contains("update-notice", page);
+        // The Off season box says what the server does with it.
+        Assert.Contains("Permanent free agents become Draft Eligible", page);
         var bridge = await (await _gm.GetAsync("/hub/scripts/bridge.js")).Content.ReadAsStringAsync();
         Assert.Contains("/api/updates/check", bridge);
         Assert.Contains("updates.apply", bridge);
@@ -419,8 +426,8 @@ public sealed class HubOnWebTests : IDisposable
 
     // ---- Tracker Network links ----
 
-    private static async Task<JsonElement> TrackerLinksOf(HttpClient browser)
-        => (await Json(await browser.GetAsync("/api/tracker-links"))).GetProperty("links");
+    private static async Task<JsonElement> TrackerLinksOf(HttpClient browser, string rscId = "R1")
+        => await Json(await browser.GetAsync($"/api/tracker-links/{rscId}"));
 
     [Fact]
     public async Task ATrackerLinkIsSavedForThePlayer_SharedWithAgms_AndRemovedByEmptyingIt()
@@ -429,10 +436,32 @@ public sealed class HubOnWebTests : IDisposable
         const string link = "https://rocketleague.tracker.network/rocket-league/profile/steam/76561198000000000/overview";
 
         Assert.Equal(HttpStatusCode.OK, (await _gm.PostAsJsonAsync("/api/tracker-link", new { rscId = "R1", url = "  " + link + "  " })).StatusCode);
-        Assert.Equal(link, (await TrackerLinksOf(agm)).GetProperty("R1").GetString());
+        var saved = (await TrackerLinksOf(agm)).GetProperty("saved");
+        Assert.Equal(link, saved.GetProperty("url").GetString());
+        Assert.Equal("steam", saved.GetProperty("platform").GetString());
+        Assert.Equal("76561198000000000", saved.GetProperty("handle").GetString());
 
         await agm.PostAsJsonAsync("/api/tracker-link", new { rscId = "R1", url = "" });
-        Assert.False((await TrackerLinksOf(_gm)).TryGetProperty("R1", out _));
+        Assert.Equal(JsonValueKind.Null, (await TrackerLinksOf(_gm)).GetProperty("saved").ValueKind);
+    }
+
+    [Fact]
+    public async Task AProfileListsEveryLinkTheSheetHasForThePlayer_AndOnlyTheirs()
+    {
+        using (var db = Db())
+            db.Execute(
+                """
+                INSERT INTO server_tracker_profiles (rsc_id, platform, handle, url) VALUES
+                    ('R1', 'steam', '7656', 'https://rocketleague.tracker.network/rocket-league/profile/steam/7656/overview'),
+                    ('R1', 'epic', 'Kestrel RL', 'https://rocketleague.tracker.network/rocket-league/profile/epic/Kestrel%20RL/overview'),
+                    ('R2', 'xbl', 'Someone', 'https://rocketleague.tracker.network/rocket-league/profile/xbl/Someone/overview');
+                """);
+
+        var profiles = (await TrackerLinksOf(_gm)).GetProperty("profiles").EnumerateArray()
+            .Select(p => $"{p.GetProperty("platform").GetString()}:{p.GetProperty("handle").GetString()}").ToList();
+
+        Assert.Equal(["steam:7656", "epic:Kestrel RL"], profiles);
+        Assert.Empty((await TrackerLinksOf(_gm, "R9")).GetProperty("profiles").EnumerateArray());
     }
 
     /// <summary>The saved link becomes something to click in a page, so only real Tracker
@@ -449,7 +478,7 @@ public sealed class HubOnWebTests : IDisposable
         var refused = await _gm.PostAsJsonAsync("/api/tracker-link", new { rscId = "R1", url });
 
         Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
-        Assert.False((await TrackerLinksOf(_gm)).TryGetProperty("R1", out _));
+        Assert.Equal(JsonValueKind.Null, (await TrackerLinksOf(_gm)).GetProperty("saved").ValueKind);
     }
 
     [Fact]
@@ -457,8 +486,90 @@ public sealed class HubOnWebTests : IDisposable
     {
         var scout = await Joined(Dace, null, Elite);
 
-        Assert.Equal(HttpStatusCode.Forbidden, (await scout.GetAsync("/api/tracker-links")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await scout.GetAsync("/api/tracker-links/R1")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await scout.PostAsJsonAsync("/api/tracker-link", new { rscId = "R1", url = "https://tracker.gg/rocket-league/profile/steam/1" })).StatusCode);
+    }
+
+    // ---- expiring contracts (the off season) ----
+
+    private void Expired(string franchise, string rscId, string name, string team)
+    {
+        using var db = Db();
+        // On the franchise's roster with a last season when the off season began; a free agent now.
+        db.Execute(
+            """
+            INSERT INTO app_settings (key, value) VALUES ('current_season', 'S27') ON CONFLICT (key) DO UPDATE SET value = excluded.value;
+            INSERT INTO server_offseason_baseline (rsc_id, season, franchise_name, team_name, contract_status, contract_length, is_captain, player_name, mmr, taken_at)
+            VALUES (@rscId, 'S27', @franchise, @team, 'Rostered', 1, 0, @name, 1500, 'now');
+            UPDATE player_pool SET franchise_name = NULL, team_name = NULL, contract_status = 'Free Agent', contract_length = 0 WHERE rsc_id = @rscId;
+            """, new { franchise, rscId, name, team });
+    }
+
+    private void OffSeasonBox(bool on)
+    {
+        using var db = Db();
+        db.Execute("INSERT INTO app_settings (key, value) VALUES ('tiermaker_outdated', @value) ON CONFLICT (key) DO UPDATE SET value = excluded.value;",
+            new { value = on ? "false" : "true" });
+    }
+
+    [Fact]
+    public async Task InTheOffSeason_TheFranchisesExpiringContractsReachTheGmAndAgms_AndNobodyElses()
+    {
+        var agm = await Joined(Marlow, "agm");
+        Expired(Franchise, "R1", "Kestrel", "Kirin");
+        Expired("Art Club", "R2", "Someone Else", "Pixels");
+        OffSeasonBox(on: true);
+
+        var answer = await Json(await agm.GetAsync("/api/expiring-contracts"));
+
+        Assert.True(answer.GetProperty("offSeason").GetBoolean());
+        var player = Assert.Single(answer.GetProperty("players").EnumerateArray());
+        Assert.Equal("R1", player.GetProperty("rscId").GetString());
+        Assert.Equal("Kirin", player.GetProperty("teamName").GetString());
+        // Kestrel is still in the pool, so a free agent next season rather than leaving.
+        Assert.Equal(1, player.GetProperty("returning").GetInt64());
+    }
+
+    [Fact]
+    public async Task DuringTheSeason_NoContractIsShownAsExpiring()
+    {
+        Expired(Franchise, "R1", "Kestrel", "Kirin");
+        OffSeasonBox(on: false);
+
+        var answer = await Json(await _gm.GetAsync("/api/expiring-contracts"));
+
+        Assert.False(answer.GetProperty("offSeason").GetBoolean());
+        Assert.Empty(answer.GetProperty("players").EnumerateArray());
+    }
+
+    [Fact]
+    public async Task ExpiringContractsAreClosedToScouts()
+    {
+        var scout = await Joined(Dace, null, Elite);
+        Assert.Equal(HttpStatusCode.Forbidden, (await scout.GetAsync("/api/expiring-contracts")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await scout.GetAsync("/api/roster/contracts")).StatusCode);
+    }
+
+    [Fact]
+    public async Task TheGmAndAgmsSeeTheSeasonsLeftOnTheirOwnPlayersContracts_AndNobodyElses()
+    {
+        using (var db = Db())
+            db.Execute("""
+                INSERT INTO player_pool (rsc_id, player_name, franchise_name, team_name, contract_status, contract_length, synced_at) VALUES
+                    ('R7', 'Ours',      'The Shrine', 'Kirin',  'Rostered',         2, 'now'),
+                    ('R8', 'Ours Hurt', 'The Shrine', 'Kirin',  'Inactive Reserve', 1, 'now'),
+                    ('R9', 'Theirs',    'Art Club',   'Pixels', 'Rostered',         2, 'now');
+                """);
+        var agm = await Joined(Marlow, "agm");
+
+        var answer = await Json(await agm.GetAsync("/api/roster/contracts"));
+
+        Assert.False(answer.GetProperty("countedDown").GetBoolean());
+        var held = answer.GetProperty("contracts").EnumerateArray()
+            .ToDictionary(c => c.GetProperty("rscId").GetString()!, c => (c.GetProperty("seasonsLeft").GetInt64(), c.GetProperty("status").GetString()));
+        Assert.Equal(2, held.Count);
+        Assert.Equal((2L, "Rostered"), held["R7"]);
+        Assert.Equal((1L, "Inactive Reserve"), held["R8"]);
     }
 
     // ---- each person's own layout ----

@@ -12,6 +12,8 @@
  */
 
 import { scoutPage } from "./scout.js";
+// Each tier's button carries its tier's colour (see tier-colors.js).
+import { tierColor } from "./tier-colors.js";
 
 const ROLE = { gm: "GM", agm: "AGM", scout: "Scout" };
 
@@ -182,8 +184,8 @@ export async function home({ app, esc, get, post, reload }) {
             <button class="no" data-remove="${esc(m.id)}">${armed === m.id ? "Really remove?" : "Remove"}</button>`}
           ${m.role !== "scout" ? "" : `
             <div class="tiers"><span class="meta tl">Scouts</span>
-              ${data.tiers.map((t) => { const on = m.tiers.includes(t.id); return `<button class="tier ${on ? "on" : ""}"
-                  data-tier="${t.id}" data-who="${esc(m.id)}" data-on="${on ? "" : "1"}" aria-pressed="${on}"
+              ${data.tiers.map((t) => { const on = m.tiers.includes(t.id); const color = tierColor(t.name); return `<button class="tier ${on ? "on" : ""}"
+                  ${color ? `style="--tierc:${color}"` : ""} data-tier="${t.id}" data-who="${esc(m.id)}" data-on="${on ? "" : "1"}" aria-pressed="${on}"
                   title="${on ? "Stop" : "Let"} ${esc(m.name)} scout${on ? "ing" : ""} ${esc(t.name)}">${esc(t.name)}</button>`; }).join("")}
               ${data.tiers.length ? "" : `<span class="warn">Your franchise's tiers have not been read yet. Run a sync first.</span>`}
               ${data.tiers.length && !m.tiers.some((id) => data.tiers.some((t) => t.id === id))

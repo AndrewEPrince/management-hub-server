@@ -10,6 +10,8 @@
 // Settings becomes a menu of its sections, each opening on its own screen. Players and
 // Player profiles are not offered on a phone at all: those are set on a computer.
 
+import { colorTierAt } from "./tier-colors.js";
+
 const PHONE = window.matchMedia("(max-width: 720px)");
 
 const el = (tag, cls, text) => {
@@ -75,6 +77,8 @@ function watch(name, run) {
     const head = host.querySelector(".sn-head h1")?.textContent ?? "";
     const meta = [...host.querySelectorAll(".sn-head .sn-meta")].map((m) => m.textContent.trim()).filter(Boolean).join(" · ");
     say(title, view.classList.contains("pms-team") ? `${head}${meta ? ` · ${meta}` : ""}` : "");
+    // The tier, the part after the team's name, in its colour.
+    if (view.classList.contains("pms-team") && meta) colorTierAt(title, head.length + 3, meta.split(" · ")[0]);
     // With no schedule published the tab would be empty, so it is not offered.
     seg.querySelector('[data-tab="fx"]').hidden = !host.querySelector(".sn-fx");
     if (view.classList.contains("pms-team") && !host.querySelector(".sn-head")) say(title, "Pick a team");

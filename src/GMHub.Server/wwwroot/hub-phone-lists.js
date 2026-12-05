@@ -176,7 +176,7 @@ function planner() {
       <div class="ph-pin">
         <div class="ph-row"><button class="ph-dd" id="ph-tier"><span class="ph-tier">${esc(data.tierName)}</span><span class="ph-nm">${esc(t?.teamName ?? "")}</span><span class="ph-sp"></span><span class="ph-dim">⌄</span></button>
           <button class="ph-icon" id="ph-search" aria-label="Add a player to the shortlist">⌕</button></div>
-        ${cap ? `<div class="ph-cap ${state}"><i style="width:${Math.min(100, (100 * used) / cap).toFixed(1)}%"></i></div>` : ""}
+        ${cap ? `<div class="ph-capbar ${state}"><i style="width:${Math.min(100, (100 * used) / cap).toFixed(1)}%"></i></div>` : ""}
         <div class="ph-row ph-capline"><span><b>${num(used)}</b>/${cap ? num(cap) : "—"}</span><span class="ph-sp"></span>
           ${cap ? `<span class="ph-left ${state}">${left < 0 ? `${num(-left)} over` : `${num(left)} left`}</span>` : ""}</div>
         <div class="ph-row ph-picks"><span class="ph-dim">Picks</span>${picks}<span class="ph-sp"></span>
@@ -640,9 +640,9 @@ style.textContent = `
   button.ph-dd { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 8px 10px; background: var(--raised); border: 1px solid var(--line); border-radius: 6px; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
   button.ph-icon { width: 38px; height: 38px; flex: none; background: var(--raised); border: 1px solid var(--line); border-radius: 6px; color: var(--dim); font-size: 18px; cursor: pointer; }
   .ph-pin select { flex: 1; min-width: 0; font: inherit; padding: 8px 6px; background: var(--raised); color: var(--dim); border: 1px solid var(--line); border-radius: 6px; }
-  .ph-cap { height: 6px; border-radius: 3px; background: var(--raised); overflow: hidden; }
-  .ph-cap i { display: block; height: 100%; background: var(--ok); }
-  .ph-cap.tight i { background: var(--warn); } .ph-cap.over i { background: var(--crit); }
+  .ph-capbar { height: 6px; border-radius: 3px; background: var(--raised); overflow: hidden; }
+  .ph-capbar i { display: block; height: 100%; background: var(--ok); }
+  .ph-capbar.tight i { background: var(--warn); } .ph-capbar.over i { background: var(--crit); }
   .ph-capline { font-variant-numeric: tabular-nums; font-size: 13.5px; color: var(--dim); }
   .ph-capline b { color: var(--text); }
   .ph-left.ok { color: var(--ok); } .ph-left.tight { color: var(--warn); } .ph-left.over { color: var(--crit); }
