@@ -66,6 +66,13 @@ public sealed class ServerUpdater(
 
     private readonly SemaphoreSlim _installing = new(1, 1);
     private readonly object _lock = new();
+
+    // The release this process has installed and will restart into. Until it restarts, its own
+    // program is the one the update moved aside, which nothing can delete while it runs; so
+    // installing again (a second click, or the hourly check after a restart that failed) would
+    // only fail on it. It is answered as installed instead, and the restart tried again.
+    private static string? _installed;
+    private int _restarting;
     private UpdateCheck? _last;
     private DateTime _lastAt;
 
@@ -103,6 +110,7 @@ public sealed class ServerUpdater(
     public async Task<UpdateApplied> ApplyAsync(CancellationToken ct = default)
     {
         if (WhyNotHere() is { } why) return new UpdateApplied(false, why, null);
+        if (Volatile.Read(ref _installed) is { } done) return new UpdateApplied(true, null, done);
         if (!await _installing.WaitAsync(0, ct)) return new UpdateApplied(false, "An update is already being installed.", null);
 
         var work = Path.Combine(Path.GetTempPath(), $"gmhub-server-update-{Guid.NewGuid():N}");
@@ -142,9 +150,19 @@ public sealed class ServerUpdater(
             if (notOurs is not null) return new UpdateApplied(false, notOurs, null);
 
             Say("installing…");
+            ClearRetired(InstallFolder);
             if (PackageInstaller.Overlay(payload, InstallFolder, RunningExe) is { } problem)
-                return new UpdateApplied(false, problem, null);
+            {
+                // The installer's own words are the desktop app's ("Close GM Hub"); the log keeps them.
+                logger.LogWarning("The update could not be installed: {Problem}", problem);
+                return new UpdateApplied(false,
+                    $"{problem.Split(". Close GM Hub")[0].TrimEnd('.')}. "
+                    + "Close the server's window, end any GMHub.Server.exe still listed in Task Manager, and start the server again: "
+                    + "it then clears what is in the way, and the update can be installed. "
+                    + "If the server is in a folder under Program Files, move it to a folder of your own.", null);
+            }
 
+            Volatile.Write(ref _installed, check.Latest);
             logger.LogInformation("Installed v{Version}; restarting into it", check.Latest);
             return new UpdateApplied(true, null, check.Latest);
         }
@@ -166,6 +184,8 @@ public sealed class ServerUpdater(
     /// </summary>
     public void RestartSoon(string version)
     {
+        // Once: a second click while it is restarting would start the new build twice.
+        if (Interlocked.Exchange(ref _restarting, 1) == 1) return;
         // Every open staff page waits for the server to come back, then reloads itself.
         live.Publish("server.restarting", new { version });
         _ = Task.Run(async () =>
@@ -187,29 +207,83 @@ public sealed class ServerUpdater(
             {
                 // The new files are in place either way; starting the server by hand runs them.
                 logger.LogError(ex, "The new build is installed but could not be started. Start the server again by hand.");
+                Say("installed, but the server could not restart itself: close it and start GMHub.Server.exe again");
+                Interlocked.Exchange(ref _restarting, 0);   // a later click tries again
                 return;
             }
             lifetime.StopApplication();
+
+            // A server that does not finish stopping would go on running from the program the
+            // update moved aside, and keep it from being cleared, so the next update could not
+            // move this one there. The new build waits 30 seconds for this one; this one is gone
+            // by then.
+            await Task.Delay(TimeSpan.FromSeconds(25));
+            logger.LogWarning("The server had not stopped 25 seconds after restarting into v{Version}; ending it.", version);
+            Environment.Exit(0);
         });
+    }
+
+    /// <summary>
+    /// Clears the program a previous update moved aside, so that this update can move the
+    /// running one there. That is normally done at start-up. When it could not be — a server
+    /// from before that update still running from it, or a virus scanner holding it — it is
+    /// renamed out of the way instead: Windows lets a running program be renamed, though not
+    /// deleted. The renamed file still ends in ".old", so a later start clears it.
+    /// </summary>
+    public static void ClearRetired(string folder)
+    {
+        var retired = Path.Combine(folder, ExeName + PackageInstaller.RetiredSuffix);
+        if (!File.Exists(retired)) return;
+        try { File.Delete(retired); return; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* renamed below */ }
+        try { File.Move(retired, Path.Combine(folder, $"{ExeName}.{Guid.NewGuid():N}{PackageInstaller.RetiredSuffix}")); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* the install says what is in the way */ }
     }
 
     /// <summary>
     /// Run first thing at start-up. A build started by an update waits here for the one it is
     /// replacing to stop, so that it finds the same port free; and the executable the update
-    /// moved aside is cleared away.
+    /// moved aside is cleared away. One that has still not stopped after 30 seconds is ended,
+    /// if it is the server from this folder: left running, it would hold the port and the
+    /// program the update moved aside, and the next update could not be installed. (Builds
+    /// before v0.0.6 never ended themselves, so this is what covers an update from one of them.)
     /// </summary>
     public static void BeforeStarting(string[] args)
     {
         var at = Array.IndexOf(args, AfterUpdateFlag);
         if (at >= 0 && at + 1 < args.Length && int.TryParse(args[at + 1], out var pid))
         {
-            try { using var old = Process.GetProcessById(pid); old.WaitForExit(30_000); }
-            catch { /* already gone */ }
+            try
+            {
+                using var old = Process.GetProcessById(pid);
+                if (!old.WaitForExit(30_000) && WhyNotHere() is null && RunsFrom(old, InstallFolder))
+                {
+                    old.Kill();
+                    old.WaitForExit(10_000);
+                }
+            }
+            catch { /* already gone, or not ours to end */ }
         }
         if (WhyNotHere() is null)
         {
             try { PackageInstaller.CleanUpRetired(InstallFolder); } catch { /* next start will */ }
         }
+    }
+
+    /// <summary>Whether a process runs a program in this folder: the one an update replaced runs
+    /// from the file it was moved to there. Checked so that a process number Windows has since
+    /// given to something else is never ended.</summary>
+    public static bool RunsFrom(Process process, string folder)
+    {
+        try
+        {
+            var file = process.MainModule?.FileName;
+            return file is not null && string.Equals(
+                Path.GetFullPath(Path.GetDirectoryName(file)!).TrimEnd(Path.DirectorySeparatorChar),
+                Path.GetFullPath(folder).TrimEnd(Path.DirectorySeparatorChar),
+                StringComparison.OrdinalIgnoreCase);
+        }
+        catch { return false; }
     }
 
     /// <summary>Asks a packaged build whether it will be able to update itself. See <see cref="SelfCheck"/>.</summary>
@@ -272,8 +346,10 @@ public sealed class AutoUpdate(ServerUpdater updater, ILogger<AutoUpdate> logger
                         if (check.Available && check.DownloadUrl is not null)
                         {
                             var applied = await updater.ApplyAsync(stopping);
-                            if (applied.Ok) { updater.RestartSoon(applied.Version ?? ""); return; }
-                            logger.LogWarning("Automatic update not installed: {Problem}", applied.Problem);
+                            // Not the end of the loop: if the restart fails, the next check tries
+                            // it again (the release is installed already, so only the restart).
+                            if (applied.Ok) updater.RestartSoon(applied.Version ?? "");
+                            else logger.LogWarning("Automatic update not installed: {Problem}", applied.Problem);
                         }
                     }
                 }
