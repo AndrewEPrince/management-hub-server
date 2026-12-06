@@ -128,7 +128,7 @@ app.Use(async (context, next) =>
 });
 
 var startedStamp = DateTime.UtcNow.Ticks.ToString();   // changes each time the server starts
-var prefKeys = new HashSet<string> { "players-columns", "player-profile" };   // the preferences a page may keep
+var prefKeys = new HashSet<string> { "players-columns", "player-profile", "scheduler" };   // the preferences a page may keep
 // Pages, scripts and styles are always checked with the server before a browser reuses its
 // saved copy. Without this a browser can go on running an old script for hours after the
 // server has a newer one — a fix is made here and the person looking at the page still sees
@@ -222,6 +222,9 @@ if (Directory.Exists(hubPages))
             : path.Equals("/hub/scripts/web-more.js", StringComparison.OrdinalIgnoreCase) ? "hub-phone-more.js"
             : path.Equals("/hub/scripts/web-tiers.js", StringComparison.OrdinalIgnoreCase) ? "hub-tiers.js"
             : path.Equals("/hub/scripts/tier-colors.js", StringComparison.OrdinalIgnoreCase) ? "tier-colors.js"
+            : path.Equals("/hub/scripts/web-scheduler.js", StringComparison.OrdinalIgnoreCase) ? "hub-scheduler.js"
+            : path.Equals("/hub/scripts/web-tryouts.js", StringComparison.OrdinalIgnoreCase) ? "hub-tryout-times.js"
+            : path.Equals("/hub/scripts/web-dnd.js", StringComparison.OrdinalIgnoreCase) ? "hub-dnd.js"
             : null;
         if (own is not null)
         {
@@ -943,10 +946,49 @@ app.MapPost("/api/rpc", async (HttpContext http, RpcRequest body, LiveUpdates li
             (draftFranchise, followedBefore) = (own, OffSeason.TrackedInvites(before, own));
     }
 
+    // A tryout session made in Tryouts is given its day and times there, and goes on the
+    // Scheduler (see Schedule). They are checked before the session is made, so a bad time
+    // never leaves a session behind.
+    (string? Date, string? Start, string? End)? tryoutTime = null;
+    if (method == "tryout.createSession" && args.ValueKind == System.Text.Json.JsonValueKind.Object
+        && args.TryGetProperty("date", out var tryDate) && tryDate.ValueKind == System.Text.Json.JsonValueKind.String)
+    {
+        string? Text(string name) => args.TryGetProperty(name, out var v) && v.ValueKind == System.Text.Json.JsonValueKind.String ? v.GetString() : null;
+        tryoutTime = (tryDate.GetString(), Text("start"), Text("end"));
+        using var checking = Open();
+        var franchise = SettingsRepository.Get(checking, Setup.FranchiseKey) ?? "";
+        var (_, problem) = Schedule.Check(checking, franchise,
+            new ScheduleInput(null, "tryout", null, null, null, "all", null, tryoutTime.Value.Date, null, null, tryoutTime.Value.Start, tryoutTime.Value.End, null, null),
+            linkedTryout: true);
+        if (problem is not null) return Results.BadRequest(new { error = problem });
+    }
+    // The session a Tryouts request is about: one deleted leaves the Scheduler, one renamed
+    // changes its entry there.
+    long? namedSession = method.StartsWith("tryout.", StringComparison.Ordinal) && args.ValueKind == System.Text.Json.JsonValueKind.Object
+        && args.TryGetProperty("sessionId", out var sessionArg) && sessionArg.ValueKind == System.Text.Json.JsonValueKind.Number
+        && sessionArg.TryGetInt64(out var sessionNum) ? sessionNum : null;
+
+    // The DND list (see Dnd): marking someone DND needs a reason and puts them on it, and a
+    // DND player is not put back on the longlist from anywhere but the list itself.
+    var (dndRefused, dndAfter) = DndAround(method, args, me);
+    if (dndRefused is not null) return dndRefused;
+
     HubApi.Caller.Value = (me.DiscordId, me.DisplayName);
     try
     {
         var result = await hub.Router.InvokeAsync(method, args);
+        if (dndAfter is not null)
+        {
+            using var marking = Open();
+            dndAfter(marking);
+            live.Publish("dnd.saved", new { });
+            live.Changed();   // scouts' pages: the player leaves them, or comes back
+        }
+        // A DND player's longlist card is kept, out of sight, until they are taken off the list.
+        if (method.StartsWith("longlist.", StringComparison.Ordinal))
+            result = WithoutDnd(result);
+        if (method.StartsWith("tryout.", StringComparison.Ordinal))
+            result = TryoutsAndSchedule(method, result, tryoutTime, namedSession, me, live);
         if (draftFranchise is not null && followedBefore is not null)
             result = await AfterDraftPoll(result, args, draftFranchise, followedBefore);
         // Asked for in the moment a sync has the pool showing the sheet's own contracts, the
@@ -1045,6 +1087,243 @@ app.MapPost("/api/roster/note", (HttpContext http, RosterNoteRequest body, LiveU
     // Everyone else with the roster open sees the new text without reloading.
     live.Publish("note.saved", new { key = $"roster:{rscId}", note = (body.Note ?? "").Trim(), by = me.DiscordId });
     return Results.Ok(new { ok = true });
+});
+
+// ---- the Scheduler ----
+//
+// Scrims, tryouts, combines and anything else, beside the franchise's match days. For the GM
+// and AGMs, who may each add, change and delete anything on it; a scout neither sees nor
+// changes it. Every time is Eastern. See Schedule.
+
+app.MapGet("/api/schedule", (HttpContext http, string? from, string? to) =>
+{
+    using var connection = Open();
+    if (Caller(http, connection) is not { IsActive: true } me) return Results.Unauthorized();
+    if (me.Role == Members.Scout) return Results.Json(new { error = "The Scheduler is for the GM and AGMs." }, statusCode: 403);
+    if (!Schedule.IsDay(from) || !Schedule.IsDay(to)) return Results.BadRequest(new { error = "Give the days to show." });
+    var days = DateOnly.Parse(to!).DayNumber - DateOnly.Parse(from!).DayNumber;
+    if (days < 0 || days > Schedule.MaxRange) return Results.BadRequest(new { error = "That is too many days to show at once." });
+
+    var franchise = SettingsRepository.Get(connection, Setup.FranchiseKey);
+    var today = Schedule.TodayEastern();
+    if (string.IsNullOrWhiteSpace(franchise))
+        return Results.Ok(new { franchise = (string?)null, today, tiers = Array.Empty<object>(), teams = Array.Empty<object>(), matchDays = Array.Empty<object>(), events = Array.Empty<object>() });
+    return Results.Ok(new
+    {
+        franchise, today,
+        tiers = Team.FranchiseTiers(connection),
+        teams = Schedule.Teams(connection, franchise),
+        matchDays = Schedule.MatchDays(connection, franchise, from!, to!),
+        events = Schedule.Range(connection, franchise, from!, to!),
+    });
+});
+
+app.MapPost("/api/schedule", async (HttpContext http, ScheduleInput body, LiveUpdates live) =>
+{
+    Member? me;
+    string? franchise;
+    using (var connection = Open())
+    {
+        me = Caller(http, connection);
+        franchise = SettingsRepository.Get(connection, Setup.FranchiseKey);
+    }
+    if (me is not { IsActive: true }) return Results.Unauthorized();
+    if (me.Role == Members.Scout) return Results.Json(new { error = "The Scheduler is for the GM and AGMs." }, statusCode: 403);
+    if (string.IsNullOrWhiteSpace(franchise)) return Results.BadRequest(new { error = "Pick your franchise in Settings first." });
+
+    using var db = Open();
+    long id;
+    var kind = (body.Kind ?? "").Trim().ToLowerInvariant();
+    if (body.Id is { } editing)
+    {
+        if (Schedule.Find(db, franchise, editing) is not { } stored || stored.SessionGone != 0)
+            return NotFound("That entry is no longer on the Scheduler.");
+        // Someone else saved it after this page was sent it: theirs is not overwritten.
+        if (body.Seen is not null && body.Seen != stored.Stamp)
+            return Results.Json(new { error = Schedule.ChangedSince(stored.ChangedBy) }, statusCode: 409);
+        var session = stored.TryoutSessionId;
+        // A tryout is always a Tryouts session, and scrims can't be added any more, so an entry
+        // can't become either, and an unlinked one can't stop being a tryout.
+        if (session is null && kind != stored.Kind && Schedule.Kinds.Contains(kind)
+            && (kind is "tryout" or "scrim" || stored.Kind == "tryout"))
+            return Results.BadRequest(new { error = "An entry can't be changed into a different kind like that. Delete it and add a new one instead." });
+        var (ok, problem) = Schedule.Check(db, franchise, session is null ? body : body with { Kind = "tryout" }, linkedTryout: session is not null);
+        if (ok is null) return Results.BadRequest(new { error = problem });
+        if (!Schedule.Update(db, franchise, editing, ok, me, body.Seen))
+        {
+            // Deleted, or changed by someone else, in the moment since it was checked.
+            if (Schedule.Find(db, franchise, editing) is { } changed)
+                return Results.Json(new { error = Schedule.ChangedSince(changed.ChangedBy) }, statusCode: 409);
+            return NotFound("That entry is no longer on the Scheduler.");
+        }
+        if (session is { } sid && ok.Title is { } renamed)
+        {
+            // The session's name is the entry's title, so a new title renames it in Tryouts. Done
+            // once the entry is saved, so an edit refused above never half-renames the session.
+            // (Straight to the hub, not through /api/rpc, so this edit doesn't count as someone
+            // else's change to the entry.)
+            HubApi.Caller.Value = (me.DiscordId, me.DisplayName);
+            try { await hub.Router.InvokeAsync("tryout.renameSession", System.Text.Json.JsonSerializer.SerializeToElement(new { sessionId = sid, name = renamed })); }
+            catch (Exception ex)
+            {
+                live.Publish("schedule.saved", new { });
+                return Results.BadRequest(new { error = $"The rest was saved, but the session could not be renamed: {ex.Message}" });
+            }
+            finally { HubApi.Caller.Value = null; }
+        }
+        id = editing;
+    }
+    else
+    {
+        if (kind == "scrim") return Results.BadRequest(new { error = "Scrims can no longer be added. Add an event instead." });
+        var (ok, problem) = Schedule.Check(db, franchise, body);
+        if (ok is null) return Results.BadRequest(new { error = problem });
+        long? session = null;
+        if (ok.Kind == "tryout")
+        {
+            // A tryout added here is a Tryouts session too, ready for players: one list of tryouts.
+            var tierId = Team.FranchiseTiers(db).FirstOrDefault(t => string.Equals(t.Name, ok.Tiers, StringComparison.OrdinalIgnoreCase))?.Id;
+            // Left unnamed, it is named after its tier and its own day (the hub would use today's).
+            var name = ok.Title ?? $"{ok.Tiers} {DateOnly.ParseExact(ok.FirstDay, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture).ToString("d MMM", System.Globalization.CultureInfo.InvariantCulture)}";
+            HubApi.Caller.Value = (me.DiscordId, me.DisplayName);
+            try
+            {
+                var made = await hub.Router.InvokeAsync("tryout.createSession", System.Text.Json.JsonSerializer.SerializeToElement(new { tierId, name }));
+                session = System.Text.Json.JsonSerializer.SerializeToNode(made, HubJson)?["sessionId"]?.GetValue<long>();
+            }
+            catch (Exception ex) { return Results.BadRequest(new { error = ex.Message }); }
+            finally { HubApi.Caller.Value = null; }
+            if (session is null) return Results.BadRequest(new { error = "The tryout session could not be made." });
+        }
+        id = Schedule.Add(db, franchise, ok, me, session);
+    }
+    live.Publish("schedule.saved", new { });
+    return Results.Ok(new { ok = true, @event = Schedule.Get(db, franchise, id) });
+});
+
+app.MapPost("/api/schedule/{id:long}/delete", (HttpContext http, long id, LiveUpdates live) =>
+{
+    using var connection = Open();
+    if (Caller(http, connection) is not { IsActive: true } me) return Results.Unauthorized();
+    if (me.Role == Members.Scout) return Results.Json(new { error = "The Scheduler is for the GM and AGMs." }, statusCode: 403);
+    var franchise = SettingsRepository.Get(connection, Setup.FranchiseKey) ?? "";
+    if (!Schedule.Exists(connection, franchise, id, deleted: false)) return NotFound("That entry is no longer on the Scheduler.");
+    // A session holds its players and scores, so it is deleted in Tryouts, and leaves here with it.
+    if (Schedule.LinkedSession(connection, franchise, id) is not null)
+        return Results.Json(new { error = "This tryout is a session in Tryouts. Delete it there, and it leaves the Scheduler too." }, statusCode: 409);
+    Schedule.Delete(connection, franchise, id);
+    live.Publish("schedule.saved", new { });
+    return Results.Ok(new { ok = true });
+});
+
+app.MapPost("/api/schedule/{id:long}/restore", (HttpContext http, long id, LiveUpdates live) =>
+{
+    using var connection = Open();
+    if (Caller(http, connection) is not { IsActive: true } me) return Results.Unauthorized();
+    if (me.Role == Members.Scout) return Results.Json(new { error = "The Scheduler is for the GM and AGMs." }, statusCode: 403);
+    var franchise = SettingsRepository.Get(connection, Setup.FranchiseKey) ?? "";
+    if (!Schedule.Restore(connection, franchise, id)) return NotFound("There is nothing to bring back.");
+    live.Publish("schedule.saved", new { });
+    return Results.Ok(new { ok = true, @event = Schedule.Get(connection, franchise, id) });
+});
+
+// A Tryouts session's day and times: set from Tryouts ("Change") or from the Scheduler.
+app.MapPost("/api/schedule/tryout-time", (HttpContext http, TryoutTimeRequest body, LiveUpdates live) =>
+{
+    using var connection = Open();
+    if (Caller(http, connection) is not { IsActive: true } me) return Results.Unauthorized();
+    if (me.Role == Members.Scout) return Results.Json(new { error = "The Scheduler is for the GM and AGMs." }, statusCode: 403);
+    var franchise = SettingsRepository.Get(connection, Setup.FranchiseKey) ?? "";
+    var (id, problem) = Schedule.SetTryoutTime(connection, franchise, body.SessionId, body.Date, body.Start, body.End, me);
+    if (id is null) return Results.BadRequest(new { error = problem });
+    live.Publish("schedule.saved", new { });
+    return Results.Ok(new { ok = true, @event = Schedule.Get(connection, franchise, id.Value) });
+});
+
+// ---- the DND list (Longlist > Show > DND) ----
+//
+// Players the franchise will not draft, each with the reason. For the GM and AGMs; a scout
+// never sees it, and to a scout a DND player is simply outside their tiers. See Dnd.
+
+app.MapGet("/api/dnd", (HttpContext http) =>
+{
+    using var connection = Open();
+    if (Caller(http, connection) is not { IsActive: true } me) return Results.Unauthorized();
+    if (me.Role == Members.Scout) return Results.Json(new { error = "The DND list is for the GM and AGMs." }, statusCode: 403);
+    var franchise = SettingsRepository.Get(connection, Setup.FranchiseKey);
+    if (string.IsNullOrWhiteSpace(franchise)) return Results.Ok(new { franchise = (string?)null, players = Array.Empty<object>() });
+    return Results.Ok(new { franchise, players = Dnd.List(connection, franchise).Select(DndView) });
+});
+
+app.MapPost("/api/dnd", (HttpContext http, DndRequest body, LiveUpdates live) =>
+{
+    using var connection = Open();
+    if (Caller(http, connection) is not { IsActive: true } me) return Results.Unauthorized();
+    if (me.Role == Members.Scout) return Results.Json(new { error = "The DND list is for the GM and AGMs." }, statusCode: 403);
+    var franchise = SettingsRepository.Get(connection, Setup.FranchiseKey);
+    if (string.IsNullOrWhiteSpace(franchise)) return Results.BadRequest(new { error = "Pick your franchise in Settings first." });
+
+    var rscId = string.IsNullOrWhiteSpace(body.RscId) ? null : body.RscId.Trim();
+    var name = (body.Name ?? "").Trim();
+    // A pool player is named as the pool names them, whatever was sent.
+    if (rscId is not null)
+    {
+        var pooled = connection.ExecuteScalar<string?>("SELECT player_name FROM player_pool WHERE rsc_id = @rscId;", new { rscId });
+        if (pooled is null) return Results.BadRequest(new { error = "That player is not in the player pool." });
+        name = pooled;
+    }
+    if (name.Length == 0) return Results.BadRequest(new { error = "Pick a player." });
+    if (name.Length > 80) return Results.BadRequest(new { error = "That name is too long." });
+    // A typed name that two pool players share would rule out both; one of them is picked instead.
+    if (rscId is null && Dnd.PoolNamed(connection, name) > 1)
+        return Results.Json(new { error = $"More than one player is called {name}. Pick the one you mean from the search." }, statusCode: 409);
+    rscId ??= Dnd.PoolId(connection, name);
+    if (Dnd.IsDnd(connection, franchise, rscId, name))
+        return Results.Json(new { error = $"{name} is already on the DND list." }, statusCode: 409);
+    var (reason, problem) = Dnd.CheckReason(body.Reason);
+    if (reason is null) return Results.BadRequest(new { error = problem });
+
+    var id = Dnd.Mark(connection, franchise, rscId, name, reason, "dnd", null, me);
+    live.Publish("dnd.saved", new { });
+    live.Changed();
+    return Results.Ok(new { ok = true, player = DndView(Dnd.Get(connection, franchise, id)!) });
+});
+
+app.MapPost("/api/dnd/{id:long}/reason", (HttpContext http, long id, DndReasonRequest body, LiveUpdates live) =>
+{
+    using var connection = Open();
+    if (Caller(http, connection) is not { IsActive: true } me) return Results.Unauthorized();
+    if (me.Role == Members.Scout) return Results.Json(new { error = "The DND list is for the GM and AGMs." }, statusCode: 403);
+    var franchise = SettingsRepository.Get(connection, Setup.FranchiseKey) ?? "";
+    var (reason, problem) = Dnd.CheckReason(body.Reason);
+    if (reason is null) return Results.BadRequest(new { error = problem });
+    if (!Dnd.SetReason(connection, franchise, id, reason, me)) return NotFound("That player is no longer on the DND list.");
+    live.Publish("dnd.saved", new { });
+    return Results.Ok(new { ok = true, player = DndView(Dnd.Get(connection, franchise, id)!) });
+});
+
+app.MapPost("/api/dnd/{id:long}/remove", (HttpContext http, long id, LiveUpdates live) =>
+{
+    using var connection = Open();
+    if (Caller(http, connection) is not { IsActive: true } me) return Results.Unauthorized();
+    if (me.Role == Members.Scout) return Results.Json(new { error = "The DND list is for the GM and AGMs." }, statusCode: 403);
+    var franchise = SettingsRepository.Get(connection, Setup.FranchiseKey) ?? "";
+    if (!Dnd.Remove(connection, franchise, id)) return NotFound("That player is no longer on the DND list.");
+    live.Publish("dnd.saved", new { });
+    live.Changed();
+    return Results.Ok(new { ok = true });
+});
+
+app.MapPost("/api/dnd/{id:long}/restore", (HttpContext http, long id, LiveUpdates live) =>
+{
+    using var connection = Open();
+    if (Caller(http, connection) is not { IsActive: true } me) return Results.Unauthorized();
+    if (me.Role == Members.Scout) return Results.Json(new { error = "The DND list is for the GM and AGMs." }, statusCode: 403);
+    var franchise = SettingsRepository.Get(connection, Setup.FranchiseKey) ?? "";
+    if (!Dnd.Restore(connection, franchise, id)) return NotFound("There is nothing to put back.");
+    live.Publish("dnd.saved", new { });
+    live.Changed();
+    return Results.Ok(new { ok = true, player = DndView(Dnd.Get(connection, franchise, id)!) });
 });
 
 // ---- how each person likes their screens ----
@@ -1270,6 +1549,149 @@ async Task<object?> AfterDraftPoll(object? polled, System.Text.Json.JsonElement 
     return reply;
 }
 
+// Tryouts and the Scheduler kept in step: a new session given a day goes on the Scheduler, a
+// deleted one leaves it, a renamed one counts as a change to its entry, and each session in
+// Tryouts is sent with its day and times.
+object? TryoutsAndSchedule(string method, object? result, (string? Date, string? Start, string? End)? time, long? sessionId, Member me, LiveUpdates live)
+{
+    using var connection = Open();
+    var franchise = SettingsRepository.Get(connection, Setup.FranchiseKey) ?? "";
+    switch (method)
+    {
+        case "tryout.createSession" when time is { } t:
+            if (System.Text.Json.JsonSerializer.SerializeToNode(result, HubJson)?["sessionId"]?.GetValue<long>() is { } made)
+                Schedule.SetTryoutTime(connection, franchise, made, t.Date, t.Start, t.End, me);
+            live.Publish("schedule.saved", new { });
+            return result;
+        case "tryout.deleteSession":
+            if (sessionId is { } id) Schedule.ForgetSession(connection, id);
+            live.Publish("schedule.saved", new { });
+            return result;
+        case "tryout.renameSession":
+            if (sessionId is { } renamed) Schedule.SessionRenamed(connection, renamed, me);
+            live.Publish("schedule.saved", new { });
+            return result;
+        case "tryout.createSession":
+            live.Publish("schedule.saved", new { });
+            return result;
+        case "tryout.get":
+            if (System.Text.Json.JsonSerializer.SerializeToNode(result, HubJson) is not System.Text.Json.Nodes.JsonObject reply
+                || reply["sessions"] is not System.Text.Json.Nodes.JsonArray sessions)
+                return result;
+            var times = Schedule.SessionTimes(connection, franchise);
+            foreach (var node in sessions)
+            {
+                if (node is not System.Text.Json.Nodes.JsonObject session) continue;
+                var known = session["sessionId"]?.GetValue<long>() is { } sid && times.TryGetValue(sid, out var when) ? when : default((long EventId, string Date, string? Start, string? End)?);
+                session["date"] = known?.Date;
+                session["start"] = known?.Start;
+                session["end"] = known?.End;
+                session["eventId"] = known?.EventId;
+            }
+            return reply;
+        default:
+            return result;
+    }
+}
+
+// The DND list's part in the hub's own requests. Checked before the hub is asked: a refusal
+// to send back, or what to do to the list once the hub has done its part.
+(IResult? Refused, Action<SqliteConnection>? After) DndAround(string method, System.Text.Json.JsonElement args, Member me)
+{
+    if (method is not ("longlist.setDesignation" or "tryout.setVerdict" or "longlist.add" or "tryout.toLonglist"
+            or "longlist.toShortlist" or "longlist.setRound" or "longlist.setPriority")
+        || args.ValueKind != System.Text.Json.JsonValueKind.Object)
+        return (null, null);
+    string? Text(string name) => args.TryGetProperty(name, out var v) && v.ValueKind == System.Text.Json.JsonValueKind.String ? v.GetString() : null;
+    long? Number(string name) => args.TryGetProperty(name, out var v) && v.ValueKind == System.Text.Json.JsonValueKind.Number && v.TryGetInt64(out var n) ? n : null;
+
+    using var connection = Open();
+    var franchise = SettingsRepository.Get(connection, Setup.FranchiseKey) ?? "";
+
+    // A DND player's card is out of sight, but a page that has not caught up yet could still
+    // show it. Nothing else is decided on it, and it never goes onto a shortlist.
+    if (method is "longlist.toShortlist" or "longlist.setRound" or "longlist.setPriority"
+        || (method == "longlist.setDesignation" && Text("designation") != LonglistRepository.DoNotDraft))
+    {
+        if (Number("entryId") is not { } hiddenId || !Dnd.HiddenCards(connection, franchise).Contains(hiddenId)) return (null, null);
+        var who = Dnd.Card(connection, franchise, hiddenId)?.PlayerName ?? "That player";
+        return method == "longlist.toShortlist"
+            ? (HubReply(new { ok = false, reason = "on the DND list" }), null)
+            : (Results.Json(new { error = $"{who} is on the DND list. Take them off it to decide anything else." }, statusCode: 409), null);
+    }
+
+    switch (method)
+    {
+        // Marked DND on the longlist: why, then onto the list (and so off the longlist).
+        case "longlist.setDesignation" when Text("designation") == LonglistRepository.DoNotDraft:
+        {
+            if (Number("entryId") is not { } entryId || Dnd.Card(connection, franchise, entryId) is not { } card) return (null, null);
+            var (reason, problem) = Dnd.CheckReason(Text("reason"));
+            if (reason is null) return (Results.BadRequest(new { error = problem }), null);
+            var before = Dnd.CardState(connection, franchise, card.RscId, card.PlayerName);
+            return (null, db => Dnd.Mark(db, franchise, card.RscId, card.PlayerName, reason, "longlist", null, me, before));
+        }
+        // A tryout's DND call does the same; taking the call back takes them off the list.
+        case "tryout.setVerdict":
+        {
+            if (Number("sessionId") is not { } sessionId || Number("seat") is not { } seat
+                || Dnd.Seat(connection, franchise, sessionId, seat) is not { } who)
+                return (null, null);
+            if (Text("verdict") == LonglistRepository.DoNotDraft)
+            {
+                var (reason, problem) = Dnd.CheckReason(Text("reason"));
+                if (reason is null) return (Results.BadRequest(new { error = problem }), null);
+                var before = Dnd.CardState(connection, franchise, who.RscId, who.PlayerName);
+                return (null, db => Dnd.Mark(db, franchise, who.RscId, who.PlayerName, reason, "tryout", who.Session, me, before));
+            }
+            // Only a DND that a tryout call made is undone by changing the call; one made on the
+            // longlist or the list itself stays until it is taken off there.
+            if (who.Verdict == LonglistRepository.DoNotDraft)
+                return (null, db =>
+                {
+                    if (Dnd.Find(db, franchise, who.RscId, who.PlayerName) is { } on && Dnd.AddedFrom(db, on) == "tryout")
+                        Dnd.Remove(db, franchise, on);
+                });
+            return (null, null);
+        }
+        case "longlist.add":
+        {
+            var name = (Text("playerName") ?? "").Trim();
+            if (name.Length == 0) return (null, null);
+            var rscId = Text("rscId") ?? Dnd.PoolId(connection, name);
+            return Dnd.IsDnd(connection, franchise, rscId, name)
+                ? (Results.Json(new { error = $"{name} is on the DND list. Take them off it there to put them back on the longlist." }, statusCode: 409), null)
+                : (null, null);
+        }
+        case "tryout.toLonglist":
+        {
+            if (Number("sessionId") is not { } sessionId || Number("seat") is not { } seat
+                || Dnd.Seat(connection, franchise, sessionId, seat) is not { } who)
+                return (null, null);
+            return Dnd.IsDnd(connection, franchise, who.RscId, who.PlayerName)
+                ? (HubReply(new { ok = false, reason = "on the DND list" }), null)
+                : (null, null);
+        }
+        default:
+            return (null, null);
+    }
+}
+
+// The longlist as the hub hands it back, less the cards of DND players.
+object? WithoutDnd(object? result)
+{
+    if (System.Text.Json.JsonSerializer.SerializeToNode(result, HubJson) is not System.Text.Json.Nodes.JsonObject reply) return result;
+    var list = (reply["entries"] ?? reply["state"]?["entries"]) as System.Text.Json.Nodes.JsonArray;
+    if (list is null || list.Count == 0) return result;
+
+    using var connection = Open();
+    var hidden = Dnd.HiddenCards(connection, SettingsRepository.Get(connection, Setup.FranchiseKey) ?? "");
+    if (hidden.Count == 0) return result;
+    foreach (var card in list.Where(c => c?["entryId"]?.GetValue<long>() is { } id && hidden.Contains(id)).ToList())
+        list.Remove(card);
+    return reply;
+}
+
 IResult GmOnly() =>Results.Json(new { error = "Only the GM can do this." }, statusCode: 403);
 
 // What a scout is sent about a player: who they are and this scout's own entries. Built by
@@ -1287,6 +1709,16 @@ object SeasonView(PastSeason s) => new
     winPct = s.WinPct, sbv = s.Sbv, goals = s.GoalsPg, assists = s.AssistsPg, saves = s.SavesPg,
 };
 IResult NotFound(string message) => Results.Json(new { error = message }, statusCode: 404);
+
+// A DND list entry for the GM's and AGMs' page: names, never Discord ids.
+object DndView(DndPlayer p) => new
+{
+    id = p.Id, rscId = p.RscId, name = p.PlayerName, reason = p.Reason,
+    from = p.AddedFrom, fromDetail = p.FromDetail,
+    tier = p.Tier, tierRank = p.TierRank, mmr = p.Mmr, contractStatus = p.ContractStatus,
+    addedBy = p.CreatedByName, addedAt = p.CreatedAt, editedBy = p.UpdatedByName, editedAt = p.UpdatedAt,
+    onLonglist = p.EntryId is not null, scouts = p.ScoutCount,
+};
 
 // The address other people reach this server at: the one the GM gave during setup when there
 // is one, otherwise whatever address this request came in on.
@@ -1337,5 +1769,8 @@ internal sealed record RpcRequest(string? Method, System.Text.Json.JsonElement P
 internal sealed record RosterNoteRequest(string? RscId, string? Note);
 internal sealed record TrackerLinkRequest(string? RscId, string? Url);
 internal sealed record NoteLockRequest(string? Key);
+internal sealed record TryoutTimeRequest(long SessionId, string? Date, string? Start, string? End);
+internal sealed record DndRequest(string? RscId, string? Name, string? Reason);
+internal sealed record DndReasonRequest(string? Reason);
 
 public partial class Program;

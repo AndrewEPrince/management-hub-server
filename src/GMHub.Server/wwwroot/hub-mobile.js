@@ -26,6 +26,7 @@ const PAGES = [
   { view: "invites", label: "Invites", group: "Off Season" },
   { view: "players", label: "Players" },
   { view: "season", label: "Season" },
+  { view: "scheduler", label: "Scheduler" },
   { view: "settings", label: "Settings" },
 ];
 

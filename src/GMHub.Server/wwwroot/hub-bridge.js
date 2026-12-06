@@ -13,6 +13,14 @@ import "./web-notelocks.js";
 import "./web-mobile.js";
 // Each tier's name in its own colour.
 import "./web-tiers.js";
+// The Scheduler: a top tab, so imported before the hub wires the top row, like Current Rosters.
+import "./web-scheduler.js";
+// The DND list: players the franchise will not draft, with why. It is a choice under Show on
+// the Longlist (see hub-dnd.js).
+import "./web-dnd.js";
+
+// Tryouts asks for a day and times for a new session, and shows them (see hub-tryout-times.js).
+setTimeout(() => import("./web-tryouts.js").catch(() => {}), 0);
 
 // Tryout player cards are pared down here: no "Take at" rounds, no Priority or Offer, and
 // the add button files someone on the longlist rather than the shortlist. Asked for after
@@ -24,14 +32,36 @@ setTimeout(() => import("./tryout.js")
 
 const listeners = new Map();
 let source = null;
+// The live connection. The browser tries again by itself after a dropped connection, but it
+// gives up for good on a refused one (a tunnel's error page while the server restarts, say),
+// so then it is made again here, after a wait that grows to half a minute. Whatever was sent
+// while it was down is missed, so each time it opens again after the first, the pages are
+// told ("live.reconnected") and read again what they show.
+let openedOnce = false;
+let retryIn = 3000;
+let retryTimer = null;
+
+const tell = (name, payload) => { for (const fn of listeners.get(name) ?? []) fn(payload); };
 
 function listen() {
-  if (source || typeof EventSource === "undefined") return;
-  source = new EventSource("/api/events");
+  if (source || retryTimer || typeof EventSource === "undefined") return;
+  const mine = source = new EventSource("/api/events");
+  mine.addEventListener("open", () => {
+    retryIn = 3000;
+    if (openedOnce) tell("live.reconnected", {});
+    openedOnce = true;
+  });
+  mine.addEventListener("error", () => {
+    if (mine.readyState !== EventSource.CLOSED || source !== mine) return;   // still trying by itself
+    mine.close();
+    source = null;
+    retryTimer = setTimeout(() => { retryTimer = null; listen(); }, retryIn);
+    retryIn = Math.min(retryIn * 2, 30000);
+  });
   // The hub's own events: a sync starting, moving along, finishing.
-  source.addEventListener("hub", (e) => {
+  mine.addEventListener("hub", (e) => {
     const { event: name, payload } = JSON.parse(e.data);
-    for (const fn of listeners.get(name) ?? []) fn(payload);
+    tell(name, payload);
   });
 }
 
@@ -44,7 +74,52 @@ export function on(name, fn) {
   return () => set.delete(fn);
 }
 
+// A session to open the next time Tryouts loads, set by openTryoutSession.
+let nextTryoutSession = null;
+
+/** Opens Off Season > Tryouts on one session (from the Scheduler). */
+export function openTryoutSession(sessionId) {
+  nextTryoutSession = Number(sessionId);
+  document.querySelector(`#sub-nav button[data-view="tryout"]`)?.click();
+}
+
+// Players' names by longlist card ("l:<entryId>") and tryout seat ("t:<session>:<seat>"),
+// from what the hub was last sent, so the DND question can name who it is about.
+const dndNames = new Map();
+
 export async function call(method, params = {}) {
+  // Marking someone DND (on the longlist or at a tryout) asks why first, and the reason goes
+  // with the request: the server puts them on the DND list with it. Cancelling changes
+  // nothing, and the page simply draws itself as it was.
+  const markingDnd = (method === "longlist.setDesignation" && params?.designation === "dnd")
+    || (method === "tryout.setVerdict" && params?.verdict === "dnd");
+  const dndName = markingDnd
+    ? dndNames.get(method === "longlist.setDesignation" ? `l:${params.entryId}` : `t:${params.sessionId}:${params.seat}`)
+    : null;
+  if (markingDnd && params.reason == null) {
+    const { askDndReason } = await import("./web-dnd.js");
+    const reason = await askDndReason({ name: dndName });
+    if (reason == null) return {};
+    params = { ...params, reason };
+  }
+  // A new tryout session is given its day and times before it is made, so it goes straight
+  // onto the Scheduler. The dialog stays open while it is made, so a refusal is shown there
+  // with what was typed; the hub is given the made session as usual. Cancelling the dialog
+  // makes nothing; Tryouts simply goes on waiting.
+  if (method === "tryout.createSession" && params?.date == null) {
+    const { askTryoutTime } = await import("./web-tryouts.js");
+    let made = null;
+    const picked = await askTryoutTime({
+      tierId: params?.tierId ?? null,
+      submit: async (time) => { made = await call(method, { ...params, ...time }); },
+    });
+    if (!picked) return new Promise(() => {});
+    return made;
+  }
+  if (method === "tryout.get" && nextTryoutSession != null) {
+    params = { ...params, sessionId: nextTryoutSession };
+    nextTryoutSession = null;
+  }
   // Opening someone's Discord profile is the browser's own job here: a new tab. Only an id
   // made of digits is turned into a link.
   if (method === "shell.openDiscordUser") {
@@ -80,6 +155,21 @@ export async function call(method, params = {}) {
   if (!res.ok) throw new Error(data.error ?? `The server said no (${res.status}).`);
 
   if (method === "auth.logout") window.location.replace("/");
+  // The sessions with their days and times, for the Tryouts page to show beside each.
+  if (method === "tryout.get") window.dispatchEvent(new CustomEvent("gmhub:tryouts", { detail: data.result }));
+
+  // Who is who, for the DND question; and word that a player marked DND has moved.
+  const cards = data.result?.entries ?? data.result?.state?.entries;
+  if (method.startsWith("longlist.") && Array.isArray(cards)) for (const e of cards) dndNames.set(`l:${e.entryId}`, e.playerName);
+  if (method === "tryout.get") for (const p of data.result?.participants ?? []) dndNames.set(`t:${data.result.sessionId}:${p.seat}`, p.playerName);
+  // A tryout's DND call can put someone on the list or take them off, so the list is read again.
+  if (markingDnd || method === "tryout.setVerdict") {
+    import("./web-dnd.js").then((m) => {
+      if (markingDnd) m.toast(`${dndName ?? "They are"}${dndName ? " is" : ""} on the DND list now (Longlist › Show › DND).`);
+      // This page drew its longlist from the reply already, so it need not read it again.
+      m.refreshDnd({ fresh: true });
+    }).catch(() => {});
+  }
 
   // Sheets are shown, and given, as their Google links here rather than the id inside one.
   // The server keeps the id; a link is rebuilt around it for the box.

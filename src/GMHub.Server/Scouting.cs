@@ -32,6 +32,7 @@ public sealed class PoolHit
     public string? Tier { get; set; }
     public double? Mmr { get; set; }
     public long Listed { get; set; }
+    public long Dnd { get; set; }
 }
 
 /// <summary>
@@ -61,14 +62,16 @@ public static class Scouting
         """;
 
     // A longlist player belongs to a tier through the league's own player pool. Someone typed
-    // in by hand who is not in the pool has no tier, so no scout is shown them.
+    // in by hand who is not in the pool has no tier, so no scout is shown them. Nor is anyone
+    // on the DND list (see Dnd): to every scout they are outside their tiers.
     private const string PlayerFrom =
-        """
+        $"""
         FROM longlist_entries le
         JOIN player_pool pp ON pp.rsc_id = le.rsc_id
         JOIN tiers t ON t.tier_id = pp.tier_id
         LEFT JOIN scout_ratings sr ON sr.entry_id = le.entry_id AND sr.scout = @scout
         WHERE le.franchise_name = @franchise COLLATE NOCASE AND pp.tier_id IN @tiers
+          AND NOT {Dnd.OnList}
         """;
 
     public static IReadOnlyList<ScoutPlayer> Players(SqliteConnection connection, Member member)
@@ -111,7 +114,8 @@ public static class Scouting
     /// <summary>
     /// Players in the league's pool whose name contains the text. Each says whether this
     /// person could add them. A player outside their tiers is reported as that and nothing
-    /// more — not whether the franchise is already looking at them.
+    /// more — not whether the franchise is already looking at them. A DND player is reported
+    /// the same way, so the search gives away neither the decision nor the list.
     /// </summary>
     public static IReadOnlyList<(PoolHit Hit, string State)> Search(SqliteConnection connection, Member member, string text)
     {
@@ -120,11 +124,12 @@ public static class Scouting
         var mine = TiersOf(connection, member).Select(t => t.Id).ToHashSet();
 
         var hits = connection.Query<PoolHit>(
-            """
+            $"""
             SELECT pp.rsc_id AS RscId, pp.player_name AS PlayerName, pp.tier_id AS TierId, t.name AS Tier,
                    pp.current_mmr AS Mmr,
                    EXISTS (SELECT 1 FROM longlist_entries le
-                           WHERE le.franchise_name = @franchise COLLATE NOCASE AND le.rsc_id = pp.rsc_id) AS Listed
+                           WHERE le.franchise_name = @franchise COLLATE NOCASE AND le.rsc_id = pp.rsc_id) AS Listed,
+                   {Dnd.PoolPlayerOnList} AS Dnd
             FROM player_pool pp
             LEFT JOIN tiers t ON t.tier_id = pp.tier_id
             WHERE instr(lower(pp.player_name), lower(@text)) > 0
@@ -135,7 +140,7 @@ public static class Scouting
         return hits.Select(h => (h, State(h))).ToList();
 
         string State(PoolHit h) =>
-            h.TierId is not { } tier || !mine.Contains(tier) ? "notyours"
+            h.TierId is not { } tier || !mine.Contains(tier) || h.Dnd != 0 ? "notyours"
             : h.Listed != 0 ? "listed"
             : "ok";
     }
@@ -150,6 +155,8 @@ public static class Scouting
             "SELECT rsc_id AS RscId, player_name AS PlayerName, tier_id AS TierId FROM player_pool WHERE rsc_id = @rscId;",
             new { rscId });
         if (player?.TierId is not { } tier || !mine.Contains(tier)) return AddResult.NotYourTier;
+        // DND: refused exactly as a player outside their tiers is.
+        if (Dnd.IsDnd(connection, Franchise(connection), player.RscId, player.PlayerName)) return AddResult.NotYourTier;
 
         return LonglistRepository.Add(connection, Franchise(connection), player.RscId, player.PlayerName)
             ? AddResult.Added

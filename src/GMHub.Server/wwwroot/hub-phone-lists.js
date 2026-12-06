@@ -18,6 +18,7 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 const fmt = (v, d = 0) => (v == null ? "–" : Number(v).toFixed(d));
 const num = (v) => (v == null ? "–" : Math.round(v).toLocaleString("en-US"));
 let call = null;   // the hub's own way of asking the server, fetched when first needed
+let dnd = null;    // the DND list (hub-dnd.js), a choice under Show on the longlist
 
 /** A page of this file's, mounted beside the hub's own inside one of its views. */
 function mount(viewId, hubId, cls) {
@@ -406,6 +407,7 @@ function longlist() {
   if (!page) return;
   const { root } = page;
   let state = null, tier = "", sort = 0, flash = "", loading = false;
+  let dndSort = "new", dndWaiting = false;   // tier "dnd" shows the DND list in place of the cards
 
   const SORTS = [
     ["Highest overall", (a, b) => (b.adjustedOverall ?? -Infinity) - (a.adjustedOverall ?? -Infinity)],
@@ -453,16 +455,28 @@ function longlist() {
     </div>`;
   }
 
+  const dndOk = () => Boolean(dnd) && !dnd.dndRefused();
+  const dndLabel = () => { const n = dnd?.dndPlayers()?.length; return n == null ? "DND" : `DND (${n})`; };
+
+  // The usual choices, each tier, then the DND list set apart at the end.
+  function showOptions(tiers) {
+    return FILTERS.map(([k, l]) => `<option value="${k}" ${tier === k ? "selected" : ""}>${l}</option>`).join("")
+      + tiers.map((t) => `<option value="${esc(t)}" ${tier === t ? "selected" : ""}>${esc(t)}</option>`).join("")
+      + (dndOk() ? `<option disabled>──────────</option><option value="dnd" ${tier === "dnd" ? "selected" : ""}>${dndLabel()}</option>` : "");
+  }
+
   function draw() {
     if (!state?.franchiseName) { root.innerHTML = `<p class="ph-empty">Set your franchise in Settings to use the longlist.</p>`; return; }
     const tiers = [...new Set(state.entries.map((e) => e.tier).filter(Boolean))];
-    if (tier && !FILTERS.some(([k]) => k === tier) && !tiers.includes(tier)) tier = "";
+    if (tier === "dnd" && !dndOk()) tier = "";
+    if (tier && tier !== "dnd" && !FILTERS.some(([k]) => k === tier) && !tiers.includes(tier)) tier = "";
+    if (tier === "dnd") { drawDnd(tiers); return; }
     const list = shown();
     const at = root.querySelector(".ph-scroll")?.scrollTop ?? 0;
     root.innerHTML = `
       <div class="ph-pin">
         <div class="ph-row">
-          <select id="ph-ll-show" aria-label="Show">${FILTERS.map(([k, l]) => `<option value="${k}" ${tier === k ? "selected" : ""}>${l}</option>`).join("")}${tiers.map((t) => `<option value="${esc(t)}" ${tier === t ? "selected" : ""}>${esc(t)}</option>`).join("")}</select>
+          <select id="ph-ll-show" aria-label="Show">${showOptions(tiers)}</select>
           <select id="ph-ll-sort" aria-label="Sort">${SORTS.map(([l], i) => `<option value="${i}" ${sort === i ? "selected" : ""}>${l}</option>`).join("")}</select>
           <button class="ph-icon" id="ph-ll-add" aria-label="Add a player to the longlist">⌕</button></div>
         <span class="ph-dim">${list.length} of ${state.entries.length} on the longlist</span>
@@ -493,6 +507,61 @@ function longlist() {
       if (ev.target.closest("button, select, label, .ph-cm")) return;
       openMore(entry(Number(c.dataset.card)));
     }));
+  }
+
+  /** DND picked under Show: the DND list in place of the cards, with its own orders and search. */
+  function drawDnd(tiers) {
+    const n = dnd.dndPlayers()?.length;
+    const at = root.querySelector(".ph-scroll")?.scrollTop ?? 0;
+    root.innerHTML = `
+      <div class="ph-pin">
+        <div class="ph-row">
+          <select id="ph-ll-show" aria-label="Show">${showOptions(tiers)}</select>
+          <select id="ph-ll-sort" aria-label="Sort">${dnd.DND_SORTS.map(([k, l]) => `<option value="${k}" ${dndSort === k ? "selected" : ""}>${l}</option>`).join("")}</select>
+          <button class="ph-icon ph-dndq" id="ph-ll-add" aria-label="Add a player to the DND list">⌕</button></div>
+        <span class="ph-dim">${n == null ? "&nbsp;" : `${n} ${n === 1 ? "player" : "players"} the franchise will not draft`}</span>
+      </div>
+      <div class="ph-scroll"><div class="ph-dnd"></div></div>
+      <p class="ph-flash" role="status">${esc(flash)}</p>`;
+    dnd.drawDndList(root.querySelector(".ph-dnd"), { sort: dndSort, phone: true });
+    root.querySelector(".ph-scroll").scrollTop = at;
+    root.querySelector("#ph-ll-show").addEventListener("change", (e) => { tier = e.target.value; draw(); });
+    root.querySelector("#ph-ll-sort").addEventListener("change", (e) => { dndSort = e.target.value; draw(); });
+    root.querySelector("#ph-ll-add").addEventListener("click", openDndAdd);
+  }
+
+  function openDndAdd() {
+    sheet(`<p class="ph-lbl">Add to the DND list</p>
+      <input type="text" id="ph-q" placeholder="search players, or type a name…" autocomplete="off" spellcheck="false">
+      <div class="ph-results"></div>`, (panel, close) => {
+      const q = panel.querySelector("#ph-q"), out = panel.querySelector(".ph-results");
+      let timer = null;
+      q.focus();
+      const onList = () => new Set((dnd.dndPlayers() ?? []).map((p) => p.rscId).filter(Boolean));
+      q.addEventListener("input", () => {
+        clearTimeout(timer);
+        const text = q.value.trim();
+        if (text.length < 2) { out.innerHTML = ""; return; }
+        timer = setTimeout(async () => {
+          try {
+            const { results } = await call("tryout.search", { query: text });
+            if (q.value.trim() !== text) return;
+            const on = onList();
+            const exact = (results ?? []).some((p) => p.playerName.toLowerCase() === text.toLowerCase());
+            // Someone not in the pool yet can be added by the name typed.
+            out.innerHTML = (results ?? []).map((p) => `<button class="ph-act" data-rsc="${esc(p.rscId)}" data-name="${esc(p.playerName)}" ${on.has(p.rscId) ? "disabled" : ""}>
+              <span>${esc(p.playerName)}</span><small>${on.has(p.rscId) ? "on the list" : `${esc(p.tier ?? "—")} · ${num(p.mmr)}`}</small></button>`).join("")
+              + (exact ? "" : `<button class="ph-act" data-rsc="" data-name="${esc(text)}"><span>Add “${esc(text)}” by name</span><small>not in the pool</small></button>`);
+          } catch { /* the next keystroke tries again */ }
+        }, 220);
+      });
+      out.addEventListener("click", (ev) => {
+        const b = ev.target.closest("button[data-name]");
+        if (!b || b.disabled) return;
+        close();
+        dnd.addToDnd({ rscId: b.dataset.rsc || null, name: b.dataset.name });
+      });
+    });
   }
 
   function openMore(e) {
@@ -613,6 +682,32 @@ function longlist() {
   new MutationObserver(show).observe(page.view, { attributes: true, attributeFilter: ["class"] });
   PHONE.addEventListener("change", show);
   show();
+
+  // The DND list was read again and is different. When someone came onto it or went off it,
+  // their card left the longlist or came back, so the longlist is read again too; otherwise
+  // only the list (or its count in the Show list) is drawn again. While a reason is being
+  // typed, that waits until the box is left.
+  let dndMembers = false;
+  const dndCatchUp = (members) => {
+    if (members) load(); else draw();
+  };
+  dnd?.onDndChange(({ members } = {}) => {
+    if (!page.active() || !state) return;
+    if (tier !== "dnd") {
+      if (members) { load(); return; }
+      const opt = root.querySelector('#ph-ll-show option[value="dnd"]');
+      if (opt) opt.textContent = dndLabel(); else if (dndOk()) draw();
+      return;
+    }
+    if (dnd.dndEditing(root.querySelector(".ph-dnd"))) { dndWaiting = true; dndMembers ||= members; return; }
+    dndCatchUp(members);
+  });
+  root.addEventListener("focusout", () => setTimeout(() => {
+    if (!dndWaiting || dnd?.dndEditing(root.querySelector(".ph-dnd"))) return;
+    const members = dndMembers;
+    dndWaiting = false; dndMembers = false;
+    dndCatchUp(members);
+  }, 0));
 }
 
 // ---- styles ----
@@ -639,6 +734,7 @@ style.textContent = `
   .ph-rk { width: 18px; flex: none; text-align: center; color: var(--faint); font-variant-numeric: tabular-nums; }
   button.ph-dd { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 8px 10px; background: var(--raised); border: 1px solid var(--line); border-radius: 6px; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
   button.ph-icon { width: 38px; height: 38px; flex: none; background: var(--raised); border: 1px solid var(--line); border-radius: 6px; color: var(--dim); font-size: 18px; cursor: pointer; }
+  button.ph-icon.ph-dndq { border-color: #5a2f33; color: #c98a8f; }
   .ph-pin select { flex: 1; min-width: 0; font: inherit; padding: 8px 6px; background: var(--raised); color: var(--dim); border: 1px solid var(--line); border-radius: 6px; }
   .ph-capbar { height: 6px; border-radius: 3px; background: var(--raised); overflow: hidden; }
   .ph-capbar i { display: block; height: 100%; background: var(--ok); }
@@ -719,6 +815,7 @@ document.head.appendChild(style);
 
 (async () => {
   ({ call } = await import("./bridge.js"));
+  dnd = await import("./web-dnd.js").catch(() => null);
   planner();
   longlist();
 })().catch(() => {});
