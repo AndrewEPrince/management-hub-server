@@ -396,28 +396,162 @@ async function mountUpdateSetting() {
   sync.after(block);
 }
 
+// ---- the update bar ----
+//
+// While the server installs a release, a bar across the top of every staff page says how far
+// it has got: the download filling up, then unpacking, checking the signature, installing,
+// restarting. When the server is back the page reloads onto the new release and says so for
+// a moment. If an update fails, the bar turns red and says why until it is closed.
+
+const UPDATED_KEY = "gmhub.updatedTo";
+// How far along the bar is at each step. The download is most of the wait.
+const STEP_AT = { downloading: 0, unpacking: 0.72, verifying: 0.82, installing: 0.9, restarting: 1 };
+const STEP_SAYS = {
+  downloading: "Downloading",
+  unpacking: "Unpacking",
+  verifying: "Checking the signature",
+  installing: "Installing",
+  restarting: "Restarting — this page reloads when the server is back",
+};
+
+let bar = null;
+function updateBar() {
+  if (bar) return bar;
+  const style = document.createElement("style");
+  style.textContent = `
+    .web-update { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px;
+      padding: 6px 14px 8px; font-size: 13px; color: var(--text); background: var(--raised, #191e24);
+      border-bottom: 1px solid var(--line); }
+    .web-update[hidden] { display: none; }
+    .web-update .web-update-said { flex: 1 1 auto; min-width: 0; }
+    .web-update .web-update-pct { font-variant-numeric: tabular-nums; color: var(--dim); }
+    .web-update .web-update-pct:empty { display: none; }
+    .web-update .web-update-track { position: absolute; left: 0; right: 0; bottom: 0; height: 3px;
+      background: var(--line-soft, #1c2228); overflow: hidden; }
+    .web-update .web-update-fill { height: 100%; width: 0; background: var(--accent); transition: width .3s ease; }
+    .web-update.waiting .web-update-fill { width: 30% !important; animation: web-update-slide 1.3s ease-in-out infinite; }
+    .web-update.done { color: var(--ok); }
+    .web-update.done .web-update-fill { background: var(--ok); }
+    .web-update.failed { color: var(--crit); background: color-mix(in srgb, var(--crit) 10%, var(--surface, #14181d)); }
+    .web-update.failed .web-update-track { display: none; }
+    .web-update button { font: inherit; font-size: 12.5px; cursor: pointer; background: none; color: inherit;
+      border: 1px solid currentColor; border-radius: 3px; padding: 2px 10px; opacity: .85; }
+    .web-update button:hover, .web-update button:focus-visible { opacity: 1; }
+    @keyframes web-update-slide { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
+    @media (prefers-reduced-motion: reduce) {
+      .web-update.waiting .web-update-fill { animation: none; width: 100% !important; opacity: .5; }
+      .web-update .web-update-fill { transition: none; }
+    }
+    @media (max-width: 640px) { .web-update { font-size: 12px; padding: 5px 10px 7px; } }`;
+  document.head.appendChild(style);
+
+  bar = document.createElement("div");
+  bar.className = "web-update";
+  bar.hidden = true;
+  bar.setAttribute("role", "status");
+  const said = document.createElement("span");
+  said.className = "web-update-said";
+  const pct = document.createElement("span");
+  pct.className = "web-update-pct";
+  const close = document.createElement("button");
+  close.type = "button";
+  close.textContent = "Close";
+  close.hidden = true;
+  close.addEventListener("click", () => { bar.hidden = true; });
+  const track = document.createElement("div");
+  track.className = "web-update-track";
+  const fill = document.createElement("div");
+  fill.className = "web-update-fill";
+  track.appendChild(fill);
+  bar.append(said, pct, close, track);
+  bar.parts = { said, pct, close, fill };
+  (document.getElementById("app-shell") ?? document.body).prepend(bar);
+  return bar;
+}
+
+/** Shows where an update has got to: { step, fraction, version, problem }. */
+function showUpdate({ step, fraction, version, problem }) {
+  const b = updateBar();
+  const { said, pct, close, fill } = b.parts;
+  const to = version ? ` v${version}` : "";
+  b.hidden = false;
+  b.classList.toggle("failed", step === "failed");
+  b.classList.toggle("done", step === "done");
+  b.classList.toggle("waiting", step === "restarting" || (step === "downloading" && fraction == null));
+  close.hidden = step !== "failed" && step !== "done";
+  pct.textContent = "";
+
+  if (step === "failed") {
+    // A restart that failed ends the wait for the server to come back: it is not going away.
+    if (waitingForRestart) {
+      waitingForRestart = false;
+      restartTry++;
+      const notice = document.getElementById("update-notice");
+      if (notice?.textContent.includes("restarting")) notice.textContent = "update failed";
+    }
+    said.textContent = `${version ? `The update to v${version}` : "The update"} did not finish. ${problem ?? "Check for updates in Settings to try again."}`;
+    return;
+  }
+  if (step === "done") {
+    said.textContent = `Updated to${to}.`;
+    fill.style.width = "100%";
+    setTimeout(() => { if (b.classList.contains("done")) b.hidden = true; }, 6000);
+    return;
+  }
+  const at = step === "downloading" && fraction != null ? fraction * STEP_AT.unpacking : STEP_AT[step] ?? 0;
+  fill.style.width = `${Math.round(at * 100)}%`;
+  if (step === "downloading" && fraction != null) pct.textContent = `${Math.round(fraction * 100)}%`;
+  said.textContent = `Updating the server to${to || " a new release"}: ${STEP_SAYS[step] ?? step}…`;
+  if (step === "restarting") reloadWhenBack(version);
+}
+
 /**
  * The server is about to restart into a new release. Waits until it has gone away and come
  * back, then reloads so the page is the new release's too. Asked of every open staff page.
  */
 let waitingForRestart = false;
+let restartTry = 0;   // moved on when a wait is given up, which stops that wait's timer
 function reloadWhenBack(version) {
   if (waitingForRestart) return;
   waitingForRestart = true;
+  const mine = ++restartTry;
+  if (!bar || bar.hidden || !bar.classList.contains("waiting")) showUpdate({ step: "restarting", version });
   const notice = document.getElementById("update-notice");
   if (notice) { notice.hidden = false; notice.onclick = null; notice.textContent = `updating${version ? ` to v${version}` : ""} — restarting…`; }
   const startedAt = Date.now();
   let wentAway = false;
   const look = async () => {
+    if (mine !== restartTry) return;
     let status = null;
     try { const r = await fetch("/api/status", { cache: "no-store" }); if (r.ok) status = await r.json(); } catch { /* down */ }
+    if (mine !== restartTry) return;
     if (!status) wentAway = true;
     // Back after being away, or already answering as the new release.
     const back = status && (wentAway || (version && status.version === version));
     // Given up on after two minutes: the page is reloaded anyway, and shows whatever is true.
-    if (back || Date.now() - startedAt > 120000) { window.location.reload(); return; }
+    if (back || Date.now() - startedAt > 120000) {
+      try { if (version) sessionStorage.setItem(UPDATED_KEY, version); } catch { /* private mode */ }
+      window.location.reload();
+      return;
+    }
     setTimeout(look, 1500);
   };
   setTimeout(look, 2500);
 }
 on("server.restarting", ({ version }) => reloadWhenBack(version));
+on("updates.progress", (p) => showUpdate(p));
+
+// On opening a page: an update already under way (or one that just failed) is shown, and a
+// page reloaded after an update says that it worked, or that the server is still on the old
+// release if it came back without it.
+(async () => {
+  let wanted = null;
+  try { wanted = sessionStorage.getItem(UPDATED_KEY); sessionStorage.removeItem(UPDATED_KEY); } catch { /* private mode */ }
+  let status = null;
+  try { const r = await fetch("/api/status", { cache: "no-store" }); if (r.ok) status = await r.json(); } catch { /* down */ }
+  if (!status) return;
+  if (status.updating) { showUpdate(status.updating); return; }
+  if (wanted && status.version === wanted) showUpdate({ step: "done", version: wanted });
+  else if (wanted) showUpdate({ step: "failed", version: wanted,
+    problem: `The server came back on v${status.version}. Check for updates in Settings to try again.` });
+})();

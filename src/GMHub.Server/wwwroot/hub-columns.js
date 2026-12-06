@@ -19,8 +19,9 @@ const FIXED = 2;   // the pin and the name: always first, never moved
 
 let table = null;                  // the hub's playertable module, once loaded
 let block = null;                  // the Settings section to draw into, once it exists
-let prefs = { active: DEFAULT, columns: null, presets: [] };
+let prefs = { active: DEFAULT, columns: null, presets: [], widths: {} };
 let said = "", bad = false;
+let loaded = false;                // the saved choices were read from the server (or it has none)
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) =>
   ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -33,7 +34,7 @@ async function start() {
   // bridge, before the hub's own screens exist.
   const [module, saved] = await Promise.all([
     import("./playertable.js"),
-    fetch("/api/prefs/players-columns").then((r) => (r.ok ? r.json() : null)).catch(() => null),
+    fetch("/api/prefs/players-columns").then((r) => { if (!r.ok) return null; loaded = true; return r.json(); }).catch(() => null),
   ]);
   table = module;
 
@@ -45,20 +46,30 @@ async function start() {
       presets: (Array.isArray(v.presets) ? v.presets : [])
         .filter((p) => p && typeof p.name === "string" && Array.isArray(p.columns))
         .slice(0, MAX_PRESETS),
+      widths: cleanWidths(v.widths),
     };
   }
   if (prefs.columns) table.setTableColumns(prefs.columns);
   if (sampleWanted) loadSample();
 
-  // The Players page redraws its bar whenever it redraws the table, so the picker is put
-  // back each time.
+  // The Players page redraws its bar and table often (a sort, a search, a pin), so the picker
+  // and the column widths are put back each time.
   const players = document.getElementById("players-content");
-  if (players) new MutationObserver(showPicker).observe(players, { childList: true, subtree: true });
+  if (players) new MutationObserver(() => { showPicker(); sizeColumns(players); }).observe(players, { childList: true, subtree: true });
   showPicker();
+  sizeColumns(players);
   draw();
 }
 
 function save() {
+  // Saving is the whole set — presets, columns and widths — so it is never done over what is
+  // stored without having read it first (a page opened while the server was restarting).
+  if (!loaded) {
+    said = "Your saved columns could not be loaded, so this change is not saved. Reload the page to try again.";
+    bad = true;
+    draw();
+    return;
+  }
   fetch("/api/prefs/players-columns", {
     method: "POST",
     headers: { "X-GMHub-Request": "1", "Content-Type": "application/json" },
@@ -152,7 +163,9 @@ function draw() {
         <button data-savenew>Save as a new preset</button>
       </div>
 
-      <h3 class="wc-h">Preview <span>what your Players table will look like · drag a heading left or right to move its column</span></h3>
+      <h3 class="wc-h">Preview <span>what your Players table will look like · drag a heading left or right to move its column ·
+        drag a heading's right edge to make it wider or narrower${Object.keys(prefs.widths).length
+          ? ` <button class="wc-link" data-widths>Put every column back to its own width</button>` : ""}</span></h3>
       <div class="wc-preview">${preview()}</div>
 
       <h3 class="wc-h">Stats shown <span>${shown.length} of ${choices.length}</span></h3>
@@ -163,6 +176,7 @@ function draw() {
       <p class="wc-said ${bad ? "bad" : ""}" role="status">${esc(said)}</p>
     </div>`;
 
+  sizeColumns(block);
   const now = block.querySelector(".wc-preview .tb-scroll");
   if (now) now.scrollLeft = scrolled;
 }
@@ -200,6 +214,13 @@ document.addEventListener("click", (e) => {
       said = `Saved as ${name}.`;
       save();
     }
+    draw();
+  }
+  else if ("widths" in d) {
+    prefs.widths = {};
+    said = "Every column is back to its own width.";
+    save();
+    sizeColumns(document);
     draw();
   }
   else if (d.delete) {
@@ -262,7 +283,7 @@ document.addEventListener("pointerdown", (e) => {
   // Only in the Settings preview. On the Players page itself a heading is for sorting, and a
   // slip of the mouse there should not rearrange the table.
   const th = e.target.closest(".wc-preview .tb-grid > button.tb-th");
-  if (!th) return;
+  if (!th || e.target.closest(".wc-size")) return;   // its right edge resizes it instead
   const grid = th.parentElement;
   if (headings(grid).indexOf(th) < FIXED) return;   // the pin and the name stay put
   drag = { th, grid, x: e.clientX, y: e.clientY, live: false, at: null, line: null, ghost: null };
@@ -341,6 +362,149 @@ document.addEventListener("pointerup", () => finish(true));
 document.addEventListener("pointercancel", () => finish(false));
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") finish(false); });
 
+// ---- column widths ----
+//
+// Each column's right edge, in its heading, is dragged to make it wider or narrower, on the
+// Players page and in the preview. A double-click on the edge puts it back to its own width.
+// Widths belong to the column, not to a preset: a column is as wide in every layout. They
+// are kept with the rest of the column choices, so they follow the person to another browser.
+//
+// The table is the hub's, a grid whose column widths it writes on the grid itself; that is
+// put back each time the hub redraws, with the widths chosen here in place of its own.
+
+const MIN_W = 32, MAX_W = 700;
+
+function cleanWidths(w) {
+  const out = {};
+  if (w && typeof w === "object") {
+    for (const [k, v] of Object.entries(w)) {
+      if (k.length <= 40 && Number.isFinite(v)) out[k] = Math.round(Math.min(MAX_W, Math.max(MIN_W, v)));
+    }
+  }
+  return out;
+}
+
+/** The hub's own column widths, one per column: "26px minmax(130px, 1.4fr) …" split at the top level. */
+function tracks(template) {
+  const out = [];
+  let depth = 0, at = "";
+  for (const ch of template.trim()) {
+    if (ch === "(") depth++;
+    if (ch === ")") depth--;
+    if (/\s/.test(ch) && depth === 0) { if (at) out.push(at); at = ""; }
+    else at += ch;
+  }
+  if (at) out.push(at);
+  return out;
+}
+
+/** Applies the chosen widths to every player table inside root, and gives its headings an edge to drag. */
+function sizeColumns(root) {
+  if (!root) return;
+  for (const grid of root.querySelectorAll(".tb-grid")) {
+    const heads = headings(grid);
+    // The hub's widths, kept from when it drew this grid; a grid it has redrawn is a new one.
+    if (grid.dataset.hubTracks == null) grid.dataset.hubTracks = grid.style.gridTemplateColumns;
+    const own = tracks(grid.dataset.hubTracks);
+    if (own.length !== heads.length) continue;   // not a layout this understands: left as the hub drew it
+    const template = heads.map((h, i) => {
+      const w = prefs.widths[h.dataset.sort];
+      if (!w) return own[i];
+      // On a phone the name stays on screen while the rest scrolls past it, so a width chosen
+      // on a big screen must not cover the phone's: it is held to under half of it.
+      return i === 1 ? `min(${w}px, 45vw)` : `${w}px`;
+    }).join(" ");
+    if (grid.style.gridTemplateColumns !== template) grid.style.gridTemplateColumns = template;
+    // The pin column stays as it is: on a phone the name is pinned to the left just past it.
+    for (const h of heads.slice(1)) {
+      if (h.querySelector(".wc-size")) continue;
+      const edge = document.createElement("span");
+      edge.className = "wc-size";
+      edge.title = "Drag to make this column wider or narrower · double-click to put it back";
+      edge.setAttribute("aria-hidden", "true");
+      h.appendChild(edge);
+    }
+  }
+}
+
+let sizing = null;
+
+// Pressing an edge never also counts as a click on its heading, which would sort by it.
+function swallowNextClick() {
+  const swallow = (ev) => { ev.stopPropagation(); ev.preventDefault(); };
+  window.addEventListener("click", swallow, { capture: true, once: true });
+  setTimeout(() => window.removeEventListener("click", swallow, { capture: true }), 0);
+}
+
+document.addEventListener("pointerdown", (e) => {
+  const edge = e.target.closest?.(".tb-grid > button.tb-th > .wc-size");
+  if (!edge || !table || e.button > 0) return;
+  e.preventDefault();
+  const th = edge.parentElement;
+  const key = th.dataset.sort;
+  // Where in the edge it was taken hold of, so the edge stays under the pointer; and what the
+  // width was, to put back if the resize is called off.
+  sizing = { th, grid: th.parentElement, key, x: e.clientX, grab: th.getBoundingClientRect().right - e.clientX, moved: false,
+             had: key in prefs.widths, old: prefs.widths[key] };
+  edge.setPointerCapture?.(e.pointerId);
+  document.body.classList.add("wc-sizing");
+}, { capture: true });
+
+document.addEventListener("pointermove", (e) => {
+  if (!sizing) return;
+  const dx = e.clientX - sizing.x;
+  if (!sizing.moved && Math.abs(dx) < 2) return;
+  sizing.moved = true;
+  // Measured from where the column starts now, not where it started: the stretchy columns
+  // (Name, Franchise, Contract) give and take room as this one changes, which moves it.
+  if (!sizing.th.isConnected) return;   // the hub redrew the table mid-drag
+  // A few rounds, since each change moves the column's start a little again.
+  for (let round = 0; round < 4; round++) {
+    const left = sizing.th.getBoundingClientRect().left;
+    const w = Math.round(Math.min(MAX_W, Math.max(MIN_W, e.clientX + sizing.grab - left)));
+    if (w === prefs.widths[sizing.key]) break;
+    prefs.widths[sizing.key] = w;
+    sizeColumns(sizing.grid.parentElement);
+  }
+});
+
+function endSizing() {
+  if (!sizing) return;
+  const { moved } = sizing;
+  sizing = null;
+  document.body.classList.remove("wc-sizing");
+  swallowNextClick();
+  if (moved) { save(); sizeColumns(document); draw(); }
+}
+
+/** Calls a resize off (Escape, or the browser taking the touch back): the old width stays. */
+function cancelSizing() {
+  if (!sizing) return;
+  const { key, had, old, moved } = sizing;
+  sizing = null;
+  document.body.classList.remove("wc-sizing");
+  swallowNextClick();
+  if (!moved) return;
+  if (had) prefs.widths[key] = old; else delete prefs.widths[key];
+  sizeColumns(document);
+}
+document.addEventListener("pointerup", endSizing);
+document.addEventListener("pointercancel", cancelSizing);
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") cancelSizing(); });
+
+document.addEventListener("dblclick", (e) => {
+  const edge = e.target.closest?.(".tb-grid > button.tb-th > .wc-size");
+  if (!edge || !table) return;
+  e.preventDefault();
+  e.stopPropagation();
+  const key = edge.parentElement.dataset.sort;
+  if (!(key in prefs.widths)) return;
+  delete prefs.widths[key];
+  save();
+  sizeColumns(document);
+  draw();
+}, { capture: true });
+
 // ---- styles ----
 
 const style = document.createElement("style");
@@ -385,7 +549,17 @@ style.textContent = `
   .wc-ghost { position: fixed; z-index: 30; pointer-events: none; transform: translate(12px, 12px); padding: 5px 11px; border-radius: 4px;
     background: #1b2740; border: 1px solid #35507f; color: #bcd0f5; font-size: 11px; font-weight: 600; letter-spacing: .06em;
     text-transform: uppercase; white-space: nowrap; box-shadow: 0 8px 22px rgba(0, 0, 0, .5); }
-  body.wc-dragging, body.wc-dragging * { cursor: grabbing !important; }`;
+  body.wc-dragging, body.wc-dragging * { cursor: grabbing !important; }
+
+  /* A column's right edge, to drag for its width: a faint line on hovering the heading. */
+  .tb-grid > button.tb-th .wc-size { position: absolute; top: 0; right: 0; bottom: 0; width: 7px; cursor: col-resize;
+    touch-action: none; z-index: 1; }
+  .tb-grid > button.tb-th .wc-size::after { content: ""; position: absolute; top: 5px; bottom: 5px; right: 2px; width: 1px;
+    background: var(--line); opacity: 0; transition: opacity .12s; }
+  .tb-grid > button.tb-th:hover .wc-size::after { opacity: 1; }
+  .tb-grid > button.tb-th .wc-size:hover::after { background: var(--dim); }
+  body.wc-sizing, body.wc-sizing * { cursor: col-resize !important; user-select: none; }
+  @media (prefers-reduced-motion: reduce) { .tb-grid > button.tb-th .wc-size::after { transition: none; } }`;
 document.head.appendChild(style);
 
 // After the hub's own scripts have run.

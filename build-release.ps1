@@ -24,6 +24,8 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+# publish-release.ps1 -WhatIf must still build, sign and check for real.
+$WhatIfPreference = $false
 $stageDir = Join-Path $OutDir 'GM Hub Server'
 
 if (Test-Path $OutDir) { Remove-Item $OutDir -Recurse -Force }
@@ -94,7 +96,8 @@ else {
     @{ File = 'hub\scripts\updates.js';  Has = 'updates.apply';           Why = 'the update notice at the top of the page' },
     @{ File = 'hub\index.html';          Has = 'update-notice';           Why = 'the place the update notice is shown' },
     @{ File = 'wwwroot\hub-bridge.js';   Has = '/api/updates/check';      Why = 'the Check for updates button in Settings' },
-    @{ File = 'wwwroot\hub-bridge.js';   Has = 'server.restarting';       Why = 'pages reloading after an update' }
+    @{ File = 'wwwroot\hub-bridge.js';   Has = 'server.restarting';       Why = 'pages reloading after an update' },
+    @{ File = 'wwwroot\hub-bridge.js';   Has = 'updates.progress';        Why = 'the update bar' }
   )
   foreach ($n in $needed) {
     $path = Join-Path $stageDir $n.File

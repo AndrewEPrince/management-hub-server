@@ -78,6 +78,53 @@ public sealed class UpdaterTests : IDisposable
         Assert.Empty(Directory.GetFiles(_folder));
     }
 
+    // The folder of releases the release checks update from, in place of GitHub.
+    [Fact]
+    public async Task AReleaseFolder_OffersANewerBuild_ToDownloadOverTheWeb()
+    {
+        File.WriteAllText(Path.Combine(_folder, "release.json"), """{ "version": "0.0.7.1", "url": "http://localhost:5123/dl/next.zip" }""");
+
+        var check = await new LocalReleaseFeed(_folder).LatestAsync("0.0.7");
+
+        Assert.True(check.Available);
+        Assert.Equal("0.0.7.1", check.Latest);
+        Assert.Equal("http://localhost:5123/dl/next.zip", check.DownloadUrl);
+        Assert.Equal("next.zip", check.AssetName);
+        Assert.Null(check.Problem);
+    }
+
+    [Theory]
+    [InlineData("0.0.7")]
+    [InlineData("0.0.6.9")]
+    public async Task AReleaseFolder_DoesNotOfferTheSameOrAnOlderBuild(string offered)
+    {
+        File.WriteAllText(Path.Combine(_folder, "release.json"), $$"""{ "version": "{{offered}}", "url": "http://localhost:5123/next.zip" }""");
+
+        Assert.False((await new LocalReleaseFeed(_folder).LatestAsync("0.0.7")).Available);
+    }
+
+    // Downloaded over the web, as from GitHub, so the checks run the code servers run: never
+    // straight from a file.
+    [Fact]
+    public async Task AReleaseFolderNamingAFile_OffersNothing()
+    {
+        File.WriteAllText(Path.Combine(_folder, "release.json"), """{ "version": "0.0.7.1", "url": "file:///C:/next.zip" }""");
+
+        var check = await new LocalReleaseFeed(_folder).LatestAsync("0.0.7");
+
+        Assert.False(check.Available);
+        Assert.Null(check.DownloadUrl);
+    }
+
+    [Fact]
+    public async Task AReleaseFolderThatCannotBeRead_OffersNothing_AndSaysWhy()
+    {
+        var check = await new LocalReleaseFeed(_folder).LatestAsync("0.0.7");
+
+        Assert.False(check.Available);
+        Assert.Contains(_folder, check.Problem);
+    }
+
     [Fact]
     public void WithNothingMovedAside_NothingHappens()
     {

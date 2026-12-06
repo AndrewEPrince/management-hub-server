@@ -12,10 +12,15 @@
        and the tests pass - including the ones that fail if the updater is taken out.
     3. The build is signed with the certificate servers expect, and the finished program says
        its own updater works (build-release.ps1 does both, and refuses otherwise).
-    4. The release is NOT flagged as a pre-release. GitHub's "latest release" skips those, so
+    4. The build really updates itself (tools\check-update.ps1): run from its zip in a scratch
+       folder, it has to install a newer build of itself, past a program left running where
+       the update moves the old one, end its old self and come back on the new one.
+    5. The release is NOT flagged as a pre-release. GitHub's "latest release" skips those, so
        servers would never see it. How finished it is goes in the title only.
-    5. Afterwards, GitHub is asked the same question a server asks, without signing in, and
+    6. Afterwards, GitHub is asked the same question a server asks, without signing in, and
        must answer with this version and a zip to download.
+    7. The release that was out before is downloaded and run, and has to update itself to
+       this one from GitHub, exactly as GMs' servers will.
 
   Usage:
     .\publish-release.ps1 -Notes notes.md
@@ -62,21 +67,39 @@ if ($LASTEXITCODE -ne 0) { throw 'the tests do not pass.' }
 $zip = Get-ChildItem 'artifacts\release\*.zip' | Select-Object -First 1
 if (-not $zip) { throw 'the build made no zip.' }
 
+# 4. It really updates itself.
+& (Join-Path $PSScriptRoot 'tools\check-update.ps1') -Package $zip.FullName
+
 if (-not $PSCmdlet.ShouldProcess("$Repo $tag", 'publish the release')) {
   Write-Host "Every check passed. Stopped before publishing $tag." -ForegroundColor Green
   return
 }
 
-# 4. Published as a full release: never --prerelease.
+# 5. Published as a full release: never --prerelease.
 gh release create $tag $zip.FullName --repo $Repo --title "$tag - $StageName" --notes-file $Notes --target main
 if ($LASTEXITCODE -ne 0) { throw 'GitHub did not accept the release.' }
 
-# 5. What a server will now be told.
+# 6. What a server will now be told.
 $seen = Invoke-RestMethod "https://api.github.com/repos/$Repo/releases/latest" -Headers @{ 'User-Agent' = 'GMHubServer-release' }
 $package = $seen.assets | Where-Object { $_.name -like '*.zip' } | Select-Object -First 1
 if ($seen.tag_name -ne $tag -or -not $package) {
   throw "PUBLISHED, BUT SERVERS WILL NOT SEE IT: GitHub's latest release is $($seen.tag_name) with $(@($seen.assets).Count) file(s). Fix the release on GitHub."
 }
 Write-Host ''
-Write-Host "$tag is out. Servers will install it within the hour." -ForegroundColor Green
+Write-Host "$tag is out." -ForegroundColor Green
 Write-Host "  $($seen.html_url)"
+
+# 7. A server on the release before installs it from GitHub by itself, as GMs' servers will.
+$before = $latest.assets | Where-Object { $_.name -like '*.zip' } | Select-Object -First 1
+if ($before) {
+  $old = Join-Path ([IO.Path]::GetTempPath()) "gmhub-before-$($latest.tag_name).zip"
+  try {
+    Invoke-WebRequest $before.browser_download_url -OutFile $old -UseBasicParsing -Headers @{ 'User-Agent' = 'GMHubServer-release' }
+    & (Join-Path $PSScriptRoot 'tools\check-update.ps1') -From $old -Expect "$version"
+  }
+  catch {
+    throw "PUBLISHED, BUT A $($latest.tag_name) SERVER DID NOT UPDATE TO IT: $($_.Exception.Message) Servers on $($latest.tag_name) may be stuck - fix it and publish again."
+  }
+  finally { Remove-Item $old -Force -ErrorAction SilentlyContinue }
+}
+Write-Host "Servers will install $tag within the hour." -ForegroundColor Green

@@ -25,7 +25,45 @@ public sealed class GitHubReleases : IReleaseFeed
         => UpdateChecker.CheckAsync(Repo, currentVersion, ct);
 }
 
+/// <summary>
+/// Releases from a folder on this computer instead of GitHub, named by
+/// <c>GMHUB_SERVER_UPDATE_FEED</c>. For the release checks only (tools\check-update.ps1): they
+/// prove a new build can install the one after it before the new build is published. The
+/// folder holds <c>release.json</c>: <c>{ "version": "0.0.7.1", "url": "http://localhost:…/….zip" }</c>, the
+/// package being served over the web by the check itself, so it is downloaded as one from
+/// GitHub is. A package from here is held to the same signature check as one from GitHub.
+/// </summary>
+public sealed class LocalReleaseFeed(string folder) : IReleaseFeed
+{
+    public const string Variable = "GMHUB_SERVER_UPDATE_FEED";
+
+    /// <summary>The folder named by the variable, or null when releases come from GitHub.</summary>
+    public static string? Folder => Environment.GetEnvironmentVariable(Variable) is { Length: > 0 } f ? f : null;
+
+    public async Task<UpdateCheck> LatestAsync(string currentVersion, CancellationToken ct = default)
+    {
+        try
+        {
+            using var json = System.Text.Json.JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(folder, "release.json"), ct));
+            var latest = json.RootElement.GetProperty("version").GetString()!;
+            var url = new Uri(json.RootElement.GetProperty("url").GetString()!, UriKind.Absolute);
+            if (url.Scheme != Uri.UriSchemeHttp && url.Scheme != Uri.UriSchemeHttps) throw new FormatException($"{url} is not a web address.");
+            var newer = Version.Parse(latest) > Version.Parse(currentVersion);
+            return new UpdateCheck(newer, latest, currentVersion, null, null, null, url.AbsoluteUri, Path.GetFileName(url.LocalPath));
+        }
+        catch (Exception ex)
+        {
+            return new UpdateCheck(false, null, currentVersion, null, null, $"The release folder {folder} could not be read: {ex.Message}");
+        }
+    }
+}
+
 public sealed record UpdateApplied(bool Ok, string? Problem, string? Version);
+
+/// <summary>Where an update has got to, for the update bar on every staff page.</summary>
+/// <param name="Step">checking, downloading, unpacking, verifying, installing, restarting or failed.</param>
+/// <param name="Fraction">How much is downloaded, 0 to 1, while downloading.</param>
+public sealed record UpdateProgress(string? Version, string Step, double? Fraction, string? Problem, DateTime At);
 
 /// <summary>
 /// Finds, downloads and installs a newer release of the server, then restarts into it.
@@ -61,8 +99,10 @@ public sealed class ServerUpdater(
     private static string InstallFolder => AppContext.BaseDirectory;
     private static string RunningExe => Path.Combine(InstallFolder, ExeName);
 
+    /// <summary>"0.0.6". A fourth part only when it is not 0: the release checks build a
+    /// "0.0.6.1" to update to, and it has to know it is newer than "0.0.6".</summary>
     public static string CurrentVersion
-        => typeof(ServerUpdater).Assembly.GetName().Version?.ToString(3) ?? "0.0.0";
+        => typeof(ServerUpdater).Assembly.GetName().Version is { } v ? v.ToString(v.Revision > 0 ? 4 : 3) : "0.0.0";
 
     private readonly SemaphoreSlim _installing = new(1, 1);
     private readonly object _lock = new();
@@ -75,6 +115,12 @@ public sealed class ServerUpdater(
     private int _restarting;
     private UpdateCheck? _last;
     private DateTime _lastAt;
+    private UpdateProgress? _progress;
+
+    /// <summary>The update under way, or the one that just failed; null when there is neither.
+    /// A failure is shown for ten minutes.</summary>
+    public UpdateProgress? Progress
+        => _progress is { Step: "failed" } p && DateTime.UtcNow - p.At > TimeSpan.FromMinutes(10) ? null : _progress;
 
     /// <summary>
     /// Why this copy cannot update itself, or null when it can. A copy run from source has its
@@ -113,6 +159,17 @@ public sealed class ServerUpdater(
         if (Volatile.Read(ref _installed) is { } done) return new UpdateApplied(true, null, done);
         if (!await _installing.WaitAsync(0, ct)) return new UpdateApplied(false, "An update is already being installed.", null);
 
+        string? version = null;
+        UpdateApplied result;
+        try { result = await InstallAsync(v => version = v, ct); }
+        finally { _installing.Release(); }
+        // The bar says what went wrong, once there was an update under way to show.
+        if (!result.Ok && _progress is { Step: not "failed" }) Report(version, "failed", problem: result.Problem);
+        return result;
+    }
+
+    private async Task<UpdateApplied> InstallAsync(Action<string?> found, CancellationToken ct)
+    {
         var work = Path.Combine(Path.GetTempPath(), $"gmhub-server-update-{Guid.NewGuid():N}");
         try
         {
@@ -122,34 +179,30 @@ public sealed class ServerUpdater(
             // A sync is writing to the database; stopping halfway through one is avoidable.
             if (sync.Status().Running)
                 return new UpdateApplied(false, "A sync is running. Try again when it has finished.", null);
+            var version = check.Latest;
+            found(version);
 
             var zipPath = Path.Combine(work, "release.zip");
             var unpacked = Path.Combine(work, "unpacked");
             Directory.CreateDirectory(work);
 
-            Say("downloading…");
-            using (var http = new HttpClient { Timeout = TimeSpan.FromMinutes(10) })
-            using (var response = await http.GetAsync(check.DownloadUrl, HttpCompletionOption.ResponseHeadersRead, ct))
-            {
-                if (!response.IsSuccessStatusCode)
-                    return new UpdateApplied(false, $"Download failed ({(int)response.StatusCode}).", null);
-                await using var file = File.Create(zipPath);
-                await response.Content.CopyToAsync(file, ct);
-            }
+            Report(version, "downloading");
+            if (await DownloadAsync(check.DownloadUrl, zipPath, f => Report(version, "downloading", fraction: f), ct) is { } failed)
+                return new UpdateApplied(false, failed, null);
 
-            Say("unpacking…");
+            Report(version, "unpacking");
             PackageInstaller.Unpack(zipPath, unpacked);
             var payload = PackageInstaller.PayloadRoot(unpacked);
             var newExe = Path.Combine(payload, ExeName);
             if (!File.Exists(newExe)) return new UpdateApplied(false, $"That package has no {ExeName} in it.", null);
 
-            Say("checking signature…");
+            Report(version, "verifying");
             var notOurs = OperatingSystem.IsWindows()
                 ? PackageInstaller.VerifyPublisher(newExe, ExpectedThumbprint)
                 : "This server can only update itself on Windows.";
             if (notOurs is not null) return new UpdateApplied(false, notOurs, null);
 
-            Say("installing…");
+            Report(version, "installing");
             ClearRetired(InstallFolder);
             if (PackageInstaller.Overlay(payload, InstallFolder, RunningExe) is { } problem)
             {
@@ -174,8 +227,54 @@ public sealed class ServerUpdater(
         finally
         {
             try { Directory.Delete(work, recursive: true); } catch { /* untidy, not broken */ }
-            _installing.Release();
         }
+    }
+
+    /// <summary>Fetches the package over the web, saying how far it has got: from GitHub, or
+    /// from the release checks' own little web server (see <see cref="LocalReleaseFeed"/>), so
+    /// the checks go through exactly this code.</summary>
+    /// <returns>Why it could not be fetched, or null.</returns>
+    private static async Task<string?> DownloadAsync(string url, string to, Action<double> progress, CancellationToken ct)
+    {
+        // A connection that goes quiet partway (a router restarting, say) would otherwise wait
+        // for ever, holding the install lock, so no update could be tried again until someone
+        // restarted the server. A minute with nothing received ends it; the next check retries.
+        var quietFor = TimeSpan.FromSeconds(60);
+        using var http = new HttpClient(new SocketsHttpHandler { ConnectTimeout = TimeSpan.FromSeconds(30) })
+            { Timeout = TimeSpan.FromMinutes(2) };   // to the headers; the body is timed below
+        using var response = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct);
+        if (!response.IsSuccessStatusCode) return $"Download failed ({(int)response.StatusCode}).";
+        var total = response.Content.Headers.ContentLength;
+        await using var source = await response.Content.ReadAsStreamAsync(ct);
+        await using var file = File.Create(to);
+        var buffer = new byte[81920];
+        long got = 0;
+        var said = DateTime.MinValue;
+        while (true)
+        {
+            int n;
+            using (var quiet = CancellationTokenSource.CreateLinkedTokenSource(ct))
+            {
+                quiet.CancelAfter(quietFor);
+                try { n = await source.ReadAsync(buffer, quiet.Token); }
+                catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+                {
+                    return "The download stopped: nothing arrived for a minute. It will be tried again at the next check.";
+                }
+            }
+            if (n == 0) break;
+            await file.WriteAsync(buffer.AsMemory(0, n), ct);
+            got += n;
+            // A few times a second is plenty for a bar, and keeps the pages' event stream quiet.
+            if (total > 0 && DateTime.UtcNow - said > TimeSpan.FromMilliseconds(300))
+            {
+                progress(Math.Min(1, (double)got / total.Value));
+                said = DateTime.UtcNow;
+            }
+        }
+        if (total > 0 && got != total) return $"The download was cut short ({got} of {total} bytes). It will be tried again at the next check.";
+        if (total > 0) progress(1);
+        return null;
     }
 
     /// <summary>
@@ -187,6 +286,7 @@ public sealed class ServerUpdater(
         // Once: a second click while it is restarting would start the new build twice.
         if (Interlocked.Exchange(ref _restarting, 1) == 1) return;
         // Every open staff page waits for the server to come back, then reloads itself.
+        Report(version, "restarting");
         live.Publish("server.restarting", new { version });
         _ = Task.Run(async () =>
         {
@@ -207,7 +307,8 @@ public sealed class ServerUpdater(
             {
                 // The new files are in place either way; starting the server by hand runs them.
                 logger.LogError(ex, "The new build is installed but could not be started. Start the server again by hand.");
-                Say("installed, but the server could not restart itself: close it and start GMHub.Server.exe again");
+                Report(version, "failed", problem: $"v{version} is installed, but the server could not restart itself. "
+                    + "Close the server's window and start GMHub.Server.exe again.");
                 Interlocked.Exchange(ref _restarting, 0);   // a later click tries again
                 return;
             }
@@ -307,7 +408,25 @@ public sealed class ServerUpdater(
         return problems;
     }
 
-    private void Say(string stage) => live.Publish("updates.progress", new { stage });
+    /// <summary>
+    /// Tells every staff page where the update has got to, for the update bar. <c>stage</c> is
+    /// the same in words, which is what the hub's own notice shows.
+    /// </summary>
+    private void Report(string? version, string step, double? fraction = null, string? problem = null)
+    {
+        _progress = new UpdateProgress(version, step, fraction, problem, DateTime.UtcNow);
+        var stage = step switch
+        {
+            "downloading" => fraction is { } f ? $"downloading… {Math.Round(f * 100)}%" : "downloading…",
+            "unpacking" => "unpacking…",
+            "verifying" => "checking signature…",
+            "installing" => "installing…",
+            "restarting" => "restarting…",
+            "failed" => "update failed",
+            _ => step,
+        };
+        live.Publish("updates.progress", new { stage, step, fraction, version, problem });
+    }
 
     internal SqliteConnection Open()
     {
@@ -325,7 +444,8 @@ public sealed class ServerUpdater(
 /// </summary>
 public sealed class AutoUpdate(ServerUpdater updater, ILogger<AutoUpdate> logger) : BackgroundService
 {
-    private static readonly TimeSpan FirstCheckAfter = TimeSpan.FromMinutes(3);
+    // Seconds when releases come from a folder: that is the release checks, waiting for it.
+    private static readonly TimeSpan FirstCheckAfter = LocalReleaseFeed.Folder is null ? TimeSpan.FromMinutes(3) : TimeSpan.FromSeconds(5);
     private static readonly TimeSpan Every = TimeSpan.FromHours(1);
 
     protected override async Task ExecuteAsync(CancellationToken stopping)

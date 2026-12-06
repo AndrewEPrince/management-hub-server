@@ -21,6 +21,7 @@ if (args.Contains(ServerUpdater.SelfCheckFlag))
     var problems = ServerUpdater.SelfCheck();
     Console.WriteLine($"GM Hub Server v{ServerUpdater.CurrentVersion}");
     Console.WriteLine($"updates from : {GitHubReleases.Repo}");
+    if (LocalReleaseFeed.Folder is { } feed) Console.WriteLine($"  (this run  : from the folder {feed}, for the release checks)");
     Console.WriteLine($"signed by    : {ServerUpdater.ExpectedThumbprint}");
     foreach (var problem in problems) Console.WriteLine($"PROBLEM: {problem}");
     Console.WriteLine(problems.Count == 0 ? "updater: ok" : "updater: WILL NOT WORK");
@@ -52,7 +53,9 @@ builder.Services.AddSingleton<SyncService>();
 builder.Services.AddHostedService<AutoSync>();
 builder.Services.AddSingleton<LiveUpdates>();
 builder.Services.AddSingleton<NoteLocks>();
-builder.Services.AddSingleton<IReleaseFeed, GitHubReleases>();
+// GitHub, or a folder of releases on this computer for the release checks (see LocalReleaseFeed).
+if (LocalReleaseFeed.Folder is { } feedFolder) builder.Services.AddSingleton<IReleaseFeed>(new LocalReleaseFeed(feedFolder));
+else builder.Services.AddSingleton<IReleaseFeed, GitHubReleases>();
 builder.Services.AddSingleton<ServerUpdater>();
 builder.Services.AddHostedService<AutoUpdate>();
 builder.Services.AddHttpClient<IDiscord, Discord>();
@@ -93,7 +96,7 @@ app.UseForwardedHeaders(new Microsoft.AspNetCore.Builder.ForwardedHeadersOptions
                        | Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedFor,
 });
 
-var version = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "0.0.0";
+var version = ServerUpdater.CurrentVersion;
 
 app.Lifetime.ApplicationStarted.Register(() =>
 {
@@ -287,10 +290,18 @@ app.MapPost("/api/updates/automatic", (HttpContext http, AutomaticRequest body) 
 
 // ---- status, for hubs and health checks ----
 
-app.MapGet("/api/status", () =>
+app.MapGet("/api/status", (HttpContext http) =>
 {
     using var connection = Open();
-    return Results.Ok(new { product = "GM Hub Server", version, stage = Stage, setupComplete = Setup.IsComplete(connection, paths) });
+    // An update under way, for the update bar on a page opened in the middle of one. What went
+    // wrong, if it failed, only for the GM and AGMs: it can name folders on the server.
+    var p = updater.Progress;
+    var staff = Caller(http, connection) is { IsActive: true, Role: Members.Gm or Members.Agm };
+    return Results.Ok(new
+    {
+        product = "GM Hub Server", version, stage = Stage, setupComplete = Setup.IsComplete(connection, paths),
+        updating = p is null ? null : new { version = p.Version, step = p.Step, fraction = p.Fraction, problem = staff ? p.Problem : null },
+    });
 });
 
 app.MapGet("/api/me", (HttpContext http) =>
