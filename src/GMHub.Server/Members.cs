@@ -99,6 +99,28 @@ public static class Members
         var hash = Hash(token);
         var now = DateTime.UtcNow;
 
+        var member = ReadSession(connection, hash, now);
+        if (member is null) return null;
+
+        connection.Execute(
+            "UPDATE server_sessions SET last_used_at = @now, expires_at = @expires WHERE token_hash = @hash;",
+            new { hash, now = now.ToString("O"), expires = (now + SessionLifetime).ToString("O") });
+        return member;
+    }
+
+    /// <summary>
+    /// Whether a login is, right now, the GM's or an active AGM's by the role it is acting in: a
+    /// GM using "View as" to look as a scout is a scout here. Only reads; the login's expiry is
+    /// not pushed out, so an open page that merely listens does not keep a login alive.
+    /// </summary>
+    public static bool IsStaffSession(SqliteConnection connection, string? token)
+    {
+        if (string.IsNullOrEmpty(token)) return false;
+        return ReadSession(connection, Hash(token), DateTime.UtcNow) is { IsActive: true, Role: Gm or Agm };
+    }
+
+    private static Member? ReadSession(SqliteConnection connection, string hash, DateTime now)
+    {
         var member = connection.QuerySingleOrDefault<Member>(
             $"""
             SELECT m.discord_id AS DiscordId, m.display_name AS DisplayName, m.role AS Role, m.status AS Status,
@@ -113,10 +135,6 @@ public static class Members
         member.RealRole = member.Role;
         if (member.IsOwner && member.ViewAs is Agm or Scout) member.Role = member.ViewAs;
         else member.ViewAs = null;
-
-        connection.Execute(
-            "UPDATE server_sessions SET last_used_at = @now, expires_at = @expires WHERE token_hash = @hash;",
-            new { hash, now = now.ToString("O"), expires = (now + SessionLifetime).ToString("O") });
         return member;
     }
 

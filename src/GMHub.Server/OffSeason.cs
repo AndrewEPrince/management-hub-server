@@ -43,6 +43,8 @@ public sealed record ExpiringContracts(bool OffSeason, string? Season, IReadOnly
 /// out becomes a free agent, off their team — and is still shown to the GM as expiring;</item>
 /// <item>permanent free agents become Draft Eligible (Perm FA in Waiting does not: they are
 /// not in the draft);</item>
+/// <item>the players the Active Roster Status sheet names take the status it gives them, and
+/// any it says are not rostered leave their team (see <see cref="RosterStatus"/>);</item>
 /// <item>anyone with no effective MMR in the Tier Maker is left out, as they are not playing
 /// next season.</item>
 /// </list>
@@ -101,6 +103,7 @@ public static class OffSeason
         if (tierMakerOutdated)
         {
             connection.Execute("DELETE FROM server_offseason_baseline;", transaction: tx);
+            RosterStatus.Forget(connection, tx);
             tx.Commit();
             return null;
         }
@@ -158,6 +161,10 @@ public static class OffSeason
         connection.Execute(
             "UPDATE player_pool SET contract_status = 'Draft Eligible' WHERE contract_status = 'Permanent Free Agent';",
             transaction: tx);
+
+        // The league's own word on each player's status, as last read (see RosterStatus). After
+        // the countdown, so it has the final say for the players it names.
+        RosterStatus.ApplyTo(connection, tx);
 
         // A Tier Maker that failed to read, or came back without a single effective MMR, says
         // nothing about who is playing. Taking everyone out on its word would empty the pool.
@@ -334,7 +341,8 @@ public static class OffSeason
     /// <summary>
     /// The franchise's players who will not be on its roster next season, with their line for
     /// the season the baseline describes: those whose contract runs out with it, and those still
-    /// under contract but left out for having no effective MMR. Anyone signed again since
+    /// under contract but left out for having no effective MMR, and those the Active Roster
+    /// Status sheet says are no longer rostered (see RosterStatus). Anyone signed again since
     /// (anywhere) is no longer expiring. Empty unless it is the off season and the sheets still
     /// describe that season.
     /// </summary>
@@ -345,14 +353,15 @@ public static class OffSeason
         if (season is null || !string.Equals(season, AppConfig.SeasonOn(connection), StringComparison.OrdinalIgnoreCase))
             return new(true, season, []);
 
+        var freed = RosterStatus.FreedBySheet("b");
         var players = connection.Query<ExpiringPlayer>(
-            """
+            $"""
             SELECT b.rsc_id AS RscId,
                    COALESCE(ps.player_name, b.player_name) AS PlayerName,
                    b.team_name AS TeamName,
                    b.contract_status AS FormerStatus,
                    CASE WHEN pool.rsc_id IS NULL THEN 0 ELSE 1 END AS "Returning",   -- quoted: RETURNING is a keyword
-                   MAX(b.contract_length - 1, 0) AS SeasonsLeft,
+                   CASE WHEN {freed} THEN 0 ELSE MAX(b.contract_length - 1, 0) END AS SeasonsLeft,   -- the sheet ended it
                    COALESCE(ps.sbv, sbv.sbv) AS Sbv,
                    ps.games_played AS GamesPlayed, ps.wins AS Wins, ps.losses AS Losses, ps.win_pct AS WinPct,
                    ps.goals AS Goals, ps.assists AS Assists, ps.saves AS Saves, ps.idr AS Idr, ps.rpv AS Rpv,
@@ -368,8 +377,9 @@ public static class OffSeason
             LEFT JOIN sbv_snapshots sbv ON sbv.rsc_id = b.rsc_id AND sbv.season = b.season
             LEFT JOIN player_pool pool ON pool.rsc_id = b.rsc_id
             WHERE b.franchise_name = @franchise COLLATE NOCASE
-              -- Out of contract, or under contract but not playing next season (no effective MMR)
-              AND (b.contract_length <= 1 OR pool.rsc_id IS NULL)
+              -- Out of contract, under contract but not playing next season (no effective MMR),
+              -- or no longer rostered as the league has it
+              AND (b.contract_length <= 1 OR pool.rsc_id IS NULL OR {freed})
               AND COALESCE(b.contract_status, '') <> 'Dropped'   -- not on the roster, so not theirs to lose
               AND (pool.rsc_id IS NULL OR pool.franchise_name IS NULL)
             ORDER BY b.team_name, COALESCE(ps.games_played, -1) DESC, PlayerName;

@@ -10,6 +10,7 @@
  */
 
 import { home, stop } from "./team.js";
+import { loadBrand, currentBrand, logoImg } from "./brand.js";
 
 const app = document.getElementById("app");
 let state = null;
@@ -43,7 +44,8 @@ async function load() {
   stop();
   app.classList.remove("wide");
   try {
-    state = await get("/api/setup");
+    // The logo, if the GM has put one up, is asked for alongside: the sign-in card shows it.
+    [state] = await Promise.all([get("/api/setup"), loadBrand()]);
   } catch (err) {
     app.innerHTML = card("", "Can't reach the server", `<p class="bad">${esc(err.message)}</p>`);
     return;
@@ -53,11 +55,11 @@ async function load() {
 
 const STEP_NAMES = ["location", "reach", "signin", "key", "sheets", "franchise", "done"];
 
-function card(eyebrow, title, body) {
+function card(eyebrow, title, body, above = "") {
   const who = state?.me
     ? `<div class="who">Signed in as ${esc(state.me.name)}<button id="logout">log out</button></div>` : "";
   return `${who}<section class="card">
-      ${eyebrow ? `<p class="eyebrow">${eyebrow}</p>` : ""}<h1>${title}</h1>${body}
+      ${above}${eyebrow ? `<p class="eyebrow">${eyebrow}</p>` : ""}<h1>${title}</h1>${body}
     </section>`;
 }
 
@@ -228,9 +230,12 @@ const SCREENS = {
 
   done() {
     if (!state.me) {
-      app.innerHTML = card("", "GM Hub Server", `
+      // With a logo: the logo on top, and the franchise's name above the title.
+      const brand = currentBrand();
+      app.innerHTML = card(brand.hasLogo ? esc(brand.franchise ?? "") : "", brand.hasLogo ? "GM Hub" : "GM Hub Server", `
         <p class="dim">This server is set up. Sign in to use it.</p>
-        <div class="row"><a class="button discord" href="/auth/discord/start">Log in with Discord</a></div>`);
+        <div class="row"><a class="button discord" href="/auth/discord/start">Log in with Discord</a></div>`,
+        logoImg(48, "card-logo"));
       return;
     }
 

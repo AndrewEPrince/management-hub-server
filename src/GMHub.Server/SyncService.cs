@@ -116,8 +116,20 @@ public sealed class SyncService(ServerPaths paths, IGoogleAccess google, LiveUpd
                 lock (_gate) { _label = p.Label; _fraction = p.Fraction; }
                 live.Publish("sync.progress", new { step = p.Step, totalSteps = p.TotalSteps, label = p.Label, fraction = p.Fraction });
             });
+            // The league's roster statuses, read only in the off season. Before the hub's sync, so
+            // the off season put back mid-sync and the one at the end use the same read: a read
+            // taken in between would meet a pool the earlier one had already changed, and could
+            // not put back a player that earlier read had taken off their team.
+            string? statusProblem = null;
+            if (!options.TierMakerOutdated)
+            {
+                progress.Report(new SyncProgress(1, 1, "Reading roster statuses…", 1, 1));
+                statusProblem = await RosterStatus.ReadAsync(sheets, paths.ConnectionString);
+                if (statusProblem is not null) logger.LogWarning("{Problem}", statusProblem);
+            }
             var result = await orchestrator.RunAsync(progress, CancellationToken.None);
             var warnings = result.Warnings.ToList();
+            if (statusProblem is not null) warnings.Add(statusProblem);
             if (OffSeason.Apply(paths.ConnectionString, options.TierMakerOutdated, result.TabsSynced.Contains("Contracts")) is { } offSeasonProblem)
                 warnings.Add(offSeasonProblem);
             // Anyone the draft page filed as a pick while the pool briefly showed them signed.

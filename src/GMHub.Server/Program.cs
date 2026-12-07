@@ -202,9 +202,30 @@ if (Directory.Exists(hubPages))
             page = page.Replace(" Left unchecked, everything stays with the Contracts sheet",
                 " Every contract also counts down a season: anyone whose contract runs out becomes a free agent."
                 + " Permanent free agents become Draft Eligible, and players with no effective MMR in the Tier Maker"
-                + " are left out, as they are not playing next season. Check it after the season ends and before tier lock,"
+                + " are left out, as they are not playing next season."
+                + " While it is checked, each player's roster status comes from the Active Roster Status sheet in Source sheets."
+                + " Check it after the season ends and before tier lock,"
                 + " while the Contracts sheet still shows the season just played, and uncheck it once the draft is done."
                 + " Left unchecked, everything stays with the Contracts sheet");
+            // With a logo, the tab carries the franchise's name and the logo's icon from the
+            // first moment, and the page is told what the logo block at the top needs, so it is
+            // drawn without waiting to ask. With none, the page is exactly as it always was.
+            using (var connection = Open())
+            {
+                if (Branding.Version(connection) is { } stamp)
+                {
+                    var franchise = WebUtility.HtmlEncode(SettingsRepository.Get(connection, Setup.FranchiseKey) ?? "");
+                    // Given as a function, so a "$" in the name is only ever a "$".
+                    var title = $"<title>{(franchise.Length > 0 ? $"{franchise} · " : "")}GM Hub</title>";
+                    page = System.Text.RegularExpressions.Regex.Replace(page, "<title>[^<]*</title>", _ => title,
+                        System.Text.RegularExpressions.RegexOptions.None, TimeSpan.FromSeconds(1));
+                    page = page.Replace("</head>",
+                        $"  <link rel=\"icon\" href=\"/branding/icon?v={stamp}\" />\n"
+                        + $"  <link rel=\"apple-touch-icon\" href=\"/branding/icon?v={stamp}\" />\n"
+                        + "  <meta name=\"theme-color\" content=\"#0d1013\" />\n"
+                        + $"  <meta name=\"gmhub-brand\" content=\"{stamp}\" data-franchise=\"{franchise}\" />\n</head>");
+                }
+            }
             await context.Response.WriteAsync(page);
             return;
         }
@@ -225,6 +246,9 @@ if (Directory.Exists(hubPages))
             : path.Equals("/hub/scripts/web-scheduler.js", StringComparison.OrdinalIgnoreCase) ? "hub-scheduler.js"
             : path.Equals("/hub/scripts/web-tryouts.js", StringComparison.OrdinalIgnoreCase) ? "hub-tryout-times.js"
             : path.Equals("/hub/scripts/web-dnd.js", StringComparison.OrdinalIgnoreCase) ? "hub-dnd.js"
+            : path.Equals("/hub/scripts/web-ratings.js", StringComparison.OrdinalIgnoreCase) ? "hub-ratings.js"
+            : path.Equals("/hub/scripts/web-tradekind.js", StringComparison.OrdinalIgnoreCase) ? "hub-trade-kind.js"
+            : path.Equals("/hub/scripts/web-brand.js", StringComparison.OrdinalIgnoreCase) ? "hub-brand.js"
             : null;
         if (own is not null)
         {
@@ -342,6 +366,89 @@ app.MapPost("/api/view-as", (HttpContext http, ViewAsRequest body) =>
     return Results.Ok(new { viewingAs = string.IsNullOrEmpty(body.Role) ? null : body.Role });
 });
 
+// ---- the franchise's logo ----
+//
+// Put up and taken down by the GM in Settings. Shown to everyone, signed in or not: the
+// sign-in page carries it too, and a logo is not a secret. See Branding.
+
+app.MapGet("/api/branding", () =>
+{
+    using var connection = Open();
+    var stamp = Branding.Version(connection);
+    // With no logo the pages look as they always have, and the franchise's name is not given
+    // to anyone who has not signed in.
+    return Results.Ok(new
+    {
+        franchise = stamp is null ? null : SettingsRepository.Get(connection, Setup.FranchiseKey),
+        hasLogo = stamp is not null,
+        version = stamp,
+    });
+});
+
+// The two pictures the Settings page made from the GM's file: the logo, and the square icon
+// the GM chose from it. Sent together, as base64 in JSON, so one is never kept without the other.
+app.MapPost("/api/branding", async (HttpContext http, LiveUpdates live) =>
+{
+    Member? me;
+    using (var connection = Open()) me = Caller(http, connection);
+    if (me?.IsOwner != true) return GmOnly();
+
+    // Read with a hard cap, never trusting the declared length.
+    using var buffer = new MemoryStream();
+    var chunk = new byte[16384];
+    int read;
+    while ((read = await http.Request.Body.ReadAsync(chunk)) > 0)
+    {
+        buffer.Write(chunk, 0, read);
+        if (buffer.Length > Branding.MaxUploadBytes) return Results.BadRequest(new { error = "That picture is larger than 2 MB. Choose a smaller picture." });
+    }
+
+    string? Text(System.Text.Json.JsonElement root, string name)
+        => root.TryGetProperty(name, out var v) && v.ValueKind == System.Text.Json.JsonValueKind.String ? v.GetString() : null;
+    string? logoText, iconText;
+    try
+    {
+        using var sent = System.Text.Json.JsonDocument.Parse(buffer.ToArray());
+        if (sent.RootElement.ValueKind != System.Text.Json.JsonValueKind.Object) throw new System.Text.Json.JsonException();
+        (logoText, iconText) = (Text(sent.RootElement, "logo"), Text(sent.RootElement, "icon"));
+    }
+    catch (System.Text.Json.JsonException) { return Results.BadRequest(new { error = "The pictures did not arrive whole. Choose the picture again." }); }
+
+    var (logo, logoType, logoProblem) = Branding.Check(logoText, "logo");
+    if (logoProblem is not null) return Results.BadRequest(new { error = logoProblem });
+    var (icon, iconType, iconProblem) = Branding.Check(iconText, "icon");
+    if (iconProblem is not null) return Results.BadRequest(new { error = iconProblem });
+
+    using var db = Open();
+    var stamp = Branding.Set(db, logo!, logoType!, icon!, iconType!, me);
+    live.Publish("branding.saved", new { });
+    live.BrandingChanged();
+    return Results.Ok(new { hasLogo = true, version = stamp, franchise = SettingsRepository.Get(db, Setup.FranchiseKey) });
+});
+
+// Taking the logo down puts every page back to how it looks without one.
+IResult RemoveBranding(HttpContext http, LiveUpdates live)
+{
+    using var connection = Open();
+    if (Caller(http, connection)?.IsOwner != true) return GmOnly();
+    if (Branding.Remove(connection))
+    {
+        live.Publish("branding.saved", new { });
+        live.BrandingChanged();
+    }
+    return Results.Ok(new { hasLogo = false });
+}
+app.MapPost("/api/branding/remove", RemoveBranding);
+app.MapDelete("/api/branding", RemoveBranding);
+
+// The pictures themselves. The icon is also the site's own icon wherever a browser or a phone
+// looks for one by its usual name.
+app.MapGet("/branding/logo", (HttpContext http) => BrandingPicture(http, icon: false));
+app.MapGet("/branding/icon", (HttpContext http) => BrandingPicture(http, icon: true));
+app.MapGet("/favicon.ico", (HttpContext http) => BrandingPicture(http, icon: true));
+app.MapGet("/apple-touch-icon.png", (HttpContext http) => BrandingPicture(http, icon: true));
+app.MapGet("/apple-touch-icon-precomposed.png", (HttpContext http) => BrandingPicture(http, icon: true));
+
 // Any change to the team is announced to every open page as soon as it has been made.
 app.Use(async (context, next) =>
 {
@@ -356,18 +463,24 @@ app.Use(async (context, next) =>
 // changed, never what; the page then asks for its own view as usual.
 app.MapGet("/api/events", async (HttpContext http, LiveUpdates live, CancellationToken ct) =>
 {
-    bool staff;
+    var token = http.Request.Cookies[SessionCookie];
     using (var connection = Open())
     {
-        if (Caller(http, connection) is not { } me) { http.Response.StatusCode = StatusCodes.Status401Unauthorized; return; }
-        staff = me.IsActive && me.Role != Members.Scout;
+        if (Caller(http, connection) is null) { http.Response.StatusCode = StatusCodes.Status401Unauthorized; return; }
     }
 
     http.Response.Headers.ContentType = "text/event-stream";
     http.Response.Headers.CacheControl = "no-cache";
     http.Response.Headers["X-Accel-Buffering"] = "no";   // a proxy in front must not hold these back
 
-    var (id, lines) = live.Listen(staff);
+    // Whether this page hears the hub's own events is decided as each one is sent, from the
+    // login as it stands then: an AGM made a scout or removed, or the GM looking as a scout,
+    // stops hearing them on a page that was opened before the change.
+    var (id, lines) = live.Listen(() =>
+    {
+        using var connection = Open();
+        return Members.IsStaffSession(connection, token);
+    });
     try
     {
         await http.Response.WriteAsync(": connected\n\n", ct);
@@ -401,9 +514,16 @@ app.MapGet("/join/{code}", (string code) =>
         return Page("This scout link has already been used or has run out. Ask the GM for a new one.");
 
     var franchise = SettingsRepository.Get(connection, Setup.FranchiseKey) ?? "this franchise";
+    // Posted in Discord, the link shows who it is from: the franchise's name, and its logo
+    // when there is one and an address Discord can fetch the logo from.
+    var stamp = Branding.Version(connection);
+    var head = Branding.PreviewTags($"Scout for {franchise}", "Log in with Discord to ask to join. The GM then accepts you.",
+        ServerAddress.Read(SettingsRepository.Get(connection, Setup.AddressKey)).Address, stamp);
+    var logo = stamp is null ? ""
+        : $"<img src=\"/branding/logo?v={stamp}\" alt=\"\" style=\"display:block;height:48px;width:auto;max-width:200px;object-fit:contain;margin:0 0 14px\">";
     return Page(
         $"You have been invited to scout for {franchise}. Log in with Discord to ask to join. The GM then accepts you.",
-        ($"/auth/discord/start?invite={Uri.EscapeDataString(code)}", "Log in with Discord"));
+        ($"/auth/discord/start?invite={Uri.EscapeDataString(code)}", "Log in with Discord"), head, logo);
 });
 
 app.MapGet("/api/team", (HttpContext http, SyncService sync) =>
@@ -616,7 +736,7 @@ app.MapGet("/api/setup", (HttpContext http, SyncService sync) =>
             ? SheetLinks.All.Select(s => new
             {
                 key = s.Key, label = s.Label, hint = s.Hint, isFolder = s.IsFolder, required = s.Required,
-                set = !string.IsNullOrWhiteSpace(SettingsRepository.Get(connection, s.Key)),
+                set = !string.IsNullOrWhiteSpace(s.Value(connection)),   // a default counts: leaving it blank keeps it
             })
             : null,
         franchise = owner ? SettingsRepository.Get(connection, Setup.FranchiseKey) : null,
@@ -758,7 +878,7 @@ app.MapGet("/api/setup/franchises", async (HttpContext http, IGoogleAccess googl
     }
 });
 
-app.MapPost("/api/setup/franchise", (HttpContext http, FranchiseRequest body, SyncService sync) =>
+app.MapPost("/api/setup/franchise", (HttpContext http, FranchiseRequest body, SyncService sync, LiveUpdates live) =>
 {
     using var connection = Open();
     if (Caller(http, connection)?.IsOwner != true) return Results.Json(new { error = "Only the owner can do this." }, statusCode: 403);
@@ -766,6 +886,8 @@ app.MapPost("/api/setup/franchise", (HttpContext http, FranchiseRequest body, Sy
     if (name.Length == 0) return Results.BadRequest(new { error = "Pick a franchise." });
 
     SettingsRepository.Set(connection, Setup.FranchiseKey, name);
+    // Its name is shown beside the logo on every page.
+    live.BrandingChanged();
     // The first sync starts as soon as the last answer is in, so the GM is not left on a
     // finished wizard with an empty server.
     sync.Start();
@@ -875,7 +997,7 @@ app.MapGet("/api/scout/history/{entryId:long}", (HttpContext http, long entryId)
 // The GM's and AGMs' pages are the desktop hub's own pages (served under /hub/), and this is
 // where their requests arrive. See HubOnServer for what differs from the desktop app.
 
-app.MapPost("/api/rpc", async (HttpContext http, RpcRequest body, LiveUpdates live, NoteLocks locks, SyncService sync) =>
+app.MapPost("/api/rpc", async (HttpContext http, RpcRequest body, LiveUpdates live, NoteLocks locks, SyncService sync, IGoogleAccess google) =>
 {
     Member? me;
     using (var connection = Open()) me = Caller(http, connection);
@@ -904,9 +1026,23 @@ app.MapPost("/api/rpc", async (HttpContext http, RpcRequest body, LiveUpdates li
         return HubReply(new { loggedIn = false, name = (string?)null });
     }
 
+    var args = body.Params;
+    // The Active Roster Status sheet is the server's own (see RosterStatus). The hub knows
+    // nothing of it and would refuse it, so it is saved here and added to the hub's list.
+    if (method == "settings.setSheet" && args.ValueKind == System.Text.Json.JsonValueKind.Object
+        && args.TryGetProperty("key", out var ownKey) && ownKey.ValueKind == System.Text.Json.JsonValueKind.String
+        && ownKey.GetString() == RosterStatus.SheetKey)
+        return await SetRosterStatusSheet(
+            args.TryGetProperty("value", out var ownValue) && ownValue.ValueKind == System.Text.Json.JsonValueKind.String ? ownValue.GetString() : null,
+            google, sync);
+    if (method == "settings.getSheets")
+    {
+        try { return HubReply(WithRosterStatusSheet(await hub.Router.InvokeAsync(method, args))); }
+        catch (Exception ex) { return Results.BadRequest(new { error = ex.Message }); }
+    }
+
     // A sheet is given as its Google link, the way it is during setup. The hub's own code
     // stores the id inside the link, so that is what is handed on to it.
-    var args = body.Params;
     if (method == "settings.setSheet" && args.ValueKind == System.Text.Json.JsonValueKind.Object
         && args.TryGetProperty("value", out var pasted) && args.TryGetProperty("key", out var sheetKey))
     {
@@ -987,6 +1123,10 @@ app.MapPost("/api/rpc", async (HttpContext http, RpcRequest body, LiveUpdates li
         // A DND player's longlist card is kept, out of sight, until they are taken off the list.
         if (method.StartsWith("longlist.", StringComparison.Ordinal))
             result = WithoutDnd(result);
+        // Ratings the GM or an AGM left out stop counting in every combined score a page is
+        // sent: the longlist's cards and the Roster Planner's scouting (see LeftOutRatings).
+        if (method.StartsWith("longlist.", StringComparison.Ordinal) || method == "shortlist.get")
+            result = WithLeftOut(method, result);
         if (method.StartsWith("tryout.", StringComparison.Ordinal))
             result = TryoutsAndSchedule(method, result, tryoutTime, namedSession, me, live);
         if (draftFranchise is not null && followedBefore is not null)
@@ -1008,6 +1148,13 @@ app.MapPost("/api/rpc", async (HttpContext http, RpcRequest body, LiveUpdates li
             if (Setup.IsComplete(ready, paths)) sync.StartAfresh("off season changed");
         }
         if (HubOnServer.ChangesWhatScoutsSee(method)) live.Changed();
+        // The franchise's name is shown beside the logo on every page, so the pages are told
+        // of a new one the way they are told of a new logo.
+        if (method == "settings.setFranchise")
+        {
+            live.Publish("branding.saved", new { });
+            live.BrandingChanged();
+        }
         // Everyone else with that team open sees the new note without reloading.
         if (sharedNote is not null)
             live.Publish("note.saved", new { key = sharedNote, note = args.TryGetProperty("notes", out var written) ? written.GetString() ?? "" : "", by = me.DiscordId });
@@ -1326,6 +1473,106 @@ app.MapPost("/api/dnd/{id:long}/restore", (HttpContext http, long id, LiveUpdate
     return Results.Ok(new { ok = true, player = DndView(Dnd.Get(connection, franchise, id)!) });
 });
 
+// ---- every scout's rating of a longlist player ----
+//
+// Clicking a longlist card shows the GM and AGMs each scout's rating of that player, and lets
+// them leave one out of the player's scores. A scout never sees any of it, and their own page
+// is unchanged: what they gave is still theirs to see and edit. See LeftOutRatings.
+
+app.MapGet("/api/longlist/left-out", (HttpContext http) =>
+{
+    using var connection = Open();
+    if (Caller(http, connection) is not { IsActive: true } me) return Results.Unauthorized();
+    if (me.Role is not (Members.Gm or Members.Agm)) return RatingsRefused();
+    var franchise = SettingsRepository.Get(connection, Setup.FranchiseKey) ?? "";
+    return Results.Ok(LeftOutRatings.Counts(connection, franchise).ToDictionary(c => c.Key.ToString(), c => c.Value));
+});
+
+app.MapGet("/api/longlist/{entryId:long}/scouts", (HttpContext http, long entryId) =>
+{
+    using var connection = Open();
+    if (Caller(http, connection) is not { IsActive: true } me) return Results.Unauthorized();
+    if (me.Role is not (Members.Gm or Members.Agm)) return RatingsRefused();
+    var franchise = SettingsRepository.Get(connection, Setup.FranchiseKey) ?? "";
+    return LeftOutRatings.Card(connection, franchise, entryId) is { } card
+        ? Results.Ok(card)
+        : NotFound("That player is not on the longlist.");
+});
+
+// Leaves a scout's rating out, or, for one already left out, changes the reason (an empty one
+// clears it). The fresh card comes back, and the other open longlists are told to read theirs.
+app.MapPost("/api/longlist/{entryId:long}/scouts/{key}/leave-out", (HttpContext http, long entryId, string key, LeaveOutRequest? body, LiveUpdates live) =>
+{
+    using var connection = Open();
+    if (Caller(http, connection) is not { IsActive: true } me) return Results.Unauthorized();
+    if (me.Role is not (Members.Gm or Members.Agm)) return RatingsRefused();
+    var franchise = SettingsRepository.Get(connection, Setup.FranchiseKey) ?? "";
+    var (reason, problem) = LeftOutRatings.CheckReason(body?.Reason);
+    if (problem is not null) return Results.BadRequest(new { error = problem });
+    if (!LeftOutRatings.OnLonglist(connection, franchise, entryId)) return NotFound("That player is not on the longlist.");
+    if (LeftOutRatings.Find(connection, franchise, entryId, key) is not { } rating) return NotFound("That rating is not on this player any more.");
+
+    LeftOutRatings.LeaveOut(connection, entryId, rating.Scout, rating.Ratings, setReason: body?.Reason is not null, reason, me);
+    PublishLeftOut(http, live, entryId);
+    return Results.Ok(LeftOutRatings.Card(connection, franchise, entryId));
+});
+
+// Changes only the reason of a rating that is left out; never leaves one out. When it counts
+// (another manager counted it again while the reason was typed), nothing changes: 409, with the
+// card as it is now.
+app.MapPost("/api/longlist/{entryId:long}/scouts/{key}/reason", (HttpContext http, long entryId, string key, LeaveOutRequest? body, LiveUpdates live) =>
+{
+    using var connection = Open();
+    if (Caller(http, connection) is not { IsActive: true } me) return Results.Unauthorized();
+    if (me.Role is not (Members.Gm or Members.Agm)) return RatingsRefused();
+    var franchise = SettingsRepository.Get(connection, Setup.FranchiseKey) ?? "";
+    var (reason, problem) = LeftOutRatings.CheckReason(body?.Reason);
+    if (problem is not null) return Results.BadRequest(new { error = problem });
+    if (!LeftOutRatings.OnLonglist(connection, franchise, entryId)) return NotFound("That player is not on the longlist.");
+    if (LeftOutRatings.Find(connection, franchise, entryId, key) is not { } rating) return NotFound("That rating is not on this player any more.");
+
+    if (!LeftOutRatings.SetReason(connection, entryId, rating.Scout, reason))
+        return Results.Json(new
+        {
+            error = "That rating counts again (someone counted it again meanwhile), so the reason was not kept.",
+            card = LeftOutRatings.Card(connection, franchise, entryId),
+        }, statusCode: 409);
+    PublishLeftOut(http, live, entryId);
+    return Results.Ok(LeftOutRatings.Card(connection, franchise, entryId));
+});
+
+app.MapPost("/api/longlist/{entryId:long}/scouts/{key}/count-again", (HttpContext http, long entryId, string key, LiveUpdates live) =>
+{
+    using var connection = Open();
+    if (Caller(http, connection) is not { IsActive: true } me) return Results.Unauthorized();
+    if (me.Role is not (Members.Gm or Members.Agm)) return RatingsRefused();
+    var franchise = SettingsRepository.Get(connection, Setup.FranchiseKey) ?? "";
+    if (!LeftOutRatings.OnLonglist(connection, franchise, entryId)) return NotFound("That player is not on the longlist.");
+    if (LeftOutRatings.Find(connection, franchise, entryId, key) is not { } rating) return NotFound("That rating is not on this player any more.");
+
+    LeftOutRatings.CountAgain(connection, entryId, rating.Scout);
+    PublishLeftOut(http, live, entryId);
+    return Results.Ok(LeftOutRatings.Card(connection, franchise, entryId));
+});
+
+// The live word about a change to a player's left-out ratings. It names the change the way the
+// page that made it did, so that page (and only that page) knows the word is about its own change.
+static void PublishLeftOut(HttpContext http, LiveUpdates live, long entryId)
+    => live.Publish("ratings.leftout", new { entryId, change = LeftOutRatings.ChangeId(http.Request.Headers[LeftOutRatings.ChangeHeader].ToString()) });
+
+// ---- the Trade Board's "trade up / down to a round" ----
+//
+// How many rounds each tier's draft has, so a pick is offered only rounds that exist (see
+// TradeRounds and hub-trade-kind.js). For the GM and AGMs, like the board itself.
+
+app.MapGet("/api/board/rounds", (HttpContext http) =>
+{
+    using var connection = Open();
+    if (Caller(http, connection) is not { IsActive: true } me) return Results.Unauthorized();
+    if (me.Role == Members.Scout) return Results.Json(new { error = "The Trade Board is for the GM and AGMs." }, statusCode: 403);
+    return Results.Ok(new { tiers = TradeRounds.Of(connection), futureDefault = TradeRounds.FutureDefault });
+});
+
 // ---- how each person likes their screens ----
 //
 // One person's own layout choices (the Players spreadsheet's columns and saved presets).
@@ -1515,10 +1762,12 @@ string? GoogleAccount()
 }
 
 // A plain page with one message and one way on. With no action given, the way on is back to
-// the server's front page.
-IResult Page(string message, (string Href, string Label)? action = null) => Results.Content(
+// the server's front page. `head` and `above` are HTML already made safe by the caller: tags
+// for the page's head, and what shows above the message.
+IResult Page(string message, (string Href, string Label)? action = null, string head = "", string above = "") => Results.Content(
     "<!doctype html><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
-    + "<title>GM Hub Server</title><body style=\"font-family:Arial,sans-serif;background:#0d1013;color:#e7ebee;padding:40px;line-height:1.5;max-width:520px\">"
+    + $"<title>GM Hub Server</title>{head}<body style=\"font-family:Arial,sans-serif;background:#0d1013;color:#e7ebee;padding:40px;line-height:1.5;max-width:520px\">"
+    + above
     + $"<p>{WebUtility.HtmlEncode(message)}</p>"
     + (action is { } go
         ? $"<p><a style=\"display:inline-block;color:#fff;background:#5865f2;padding:9px 18px;border-radius:4px;text-decoration:none\" href=\"{WebUtility.HtmlEncode(go.Href)}\">{WebUtility.HtmlEncode(go.Label)}</a></p>"
@@ -1527,6 +1776,28 @@ IResult Page(string message, (string Href, string Label)? action = null) => Resu
     "text/html; charset=utf-8");
 
 // A reply to one of the hub's requests, written the way the desktop app writes them so the// pages read the same field names in both.IResult HubReply(object? result) => Results.Text(    System.Text.Json.JsonSerializer.Serialize(new { result }, new System.Text.Json.JsonSerializerOptions { PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase }),    "application/json");
+// One of the logo's pictures, or 404 when there is no logo. Always said to be the kind of
+// picture the server found inside it, and never to be read as anything else. Asked for by its
+// versioned address (?v=), it is kept by the browser for good, since a new logo gets a new
+// address; asked for without it (as /favicon.ico is), it is checked with the server each time.
+IResult BrandingPicture(HttpContext http, bool icon)
+{
+    using var connection = Open();
+    var headers = http.Response.Headers;
+    headers.XContentTypeOptions = "nosniff";
+    if (Branding.Get(connection) is not { } kept) return Results.NotFound();
+
+    var stamp = kept.Version;
+    var tag = $"\"{stamp}-{(icon ? "icon" : "logo")}\"";
+    headers.ETag = tag;
+    headers.CacheControl = http.Request.Query["v"] == stamp ? "public, max-age=31536000, immutable" : "no-cache";
+    // Opened on its own, it is a picture and nothing more.
+    headers.ContentSecurityPolicy = "default-src 'none'; sandbox";
+    if (http.Request.Headers.IfNoneMatch.ToString().Contains(tag, StringComparison.Ordinal))
+        return Results.StatusCode(StatusCodes.Status304NotModified);
+    return Results.Bytes(icon ? kept.Icon : kept.Logo, icon ? kept.IconType : kept.LogoType);
+}
+
 // A reply to one of the hub's requests, written the way the desktop app writes them so the
 // pages read the same field names in both.
 IResult HubReply(object? result) => Results.Text(
@@ -1547,6 +1818,64 @@ async Task<object?> AfterDraftPoll(object? polled, System.Text.Json.JsonElement 
     var asked = args.ValueKind == System.Text.Json.JsonValueKind.Object ? args : System.Text.Json.JsonSerializer.SerializeToElement(new { });
     reply["state"] = System.Text.Json.JsonSerializer.SerializeToNode(await hub.Router.InvokeAsync("invites.get", asked), HubJson);
     return reply;
+}
+
+// Settings > Source sheets: the hub's own list, with the Active Roster Status sheet added at
+// the end in the same shape, so the hub's page draws it and saves it like the rest.
+object? WithRosterStatusSheet(object? sheets)
+{
+    if (System.Text.Json.JsonSerializer.SerializeToNode(sheets, HubJson) is not System.Text.Json.Nodes.JsonObject reply
+        || reply["sheets"] is not System.Text.Json.Nodes.JsonArray list)
+        return sheets;
+    var link = SheetLinks.Find(RosterStatus.SheetKey)!;
+    using var connection = Open();
+    list.Add(System.Text.Json.JsonSerializer.SerializeToNode(
+        new { key = link.Key, label = link.Label, hint = link.Hint, value = link.Value(connection) ?? "" }, HubJson));
+    return reply;
+}
+
+// Saves the Active Roster Status sheet: a Google link or bare id, opened with the server's key
+// first as the setup wizard does, so one that cannot be read is refused now rather than failing
+// a sync later. Blank turns it off.
+//
+// In the off season a change starts a sync: the pool still shows what the sheet last said, and
+// only a sync puts it back as the Contracts sheet has it before the new choice is applied. Until
+// then what it last said is kept, so the players it took off the GM's teams still show as
+// leaving rather than nowhere; that sync drops it once the sheet is turned off.
+async Task<IResult> SetRosterStatusSheet(string? pasted, IGoogleAccess google, SyncService sync)
+{
+    var text = (pasted ?? "").Trim();
+    if (text.Length == 0)
+    {
+        using var clearing = Open();
+        var was = RosterStatus.SheetId(clearing);
+        SettingsRepository.Set(clearing, RosterStatus.SheetKey, "");
+        if (!OffSeason.IsOn(clearing)) RosterStatus.Forget(clearing);   // not in use out of season
+        else if (was is not null && Setup.IsComplete(clearing, paths)) sync.StartAfresh("roster status sheet changed");
+        return HubReply(new { ok = true });
+    }
+
+    var id = SheetLinks.ParseId(text);
+    if (id is null) return Results.BadRequest(new { error = "That doesn't look like a Google Sheets link." });
+    try
+    {
+        var (sheets, _) = google.Open(paths.GoogleKeyPath);
+        await sheets.GetTitleAsync(id);
+    }
+    catch (Exception)
+    {
+        return Results.BadRequest(new
+        {
+            error = $"The server can't open this. Share it with {GoogleAccount() ?? "the Google account from your key"} as a viewer, then try again.",
+        });
+    }
+
+    using var connection = Open();
+    var before = RosterStatus.SheetId(connection);
+    SettingsRepository.Set(connection, RosterStatus.SheetKey, id);
+    if (id != before && OffSeason.IsOn(connection) && Setup.IsComplete(connection, paths))
+        sync.StartAfresh("roster status sheet changed");
+    return HubReply(new { ok = true });
 }
 
 // Tryouts and the Scheduler kept in step: a new session given a day goes on the Scheduler, a
@@ -1692,7 +2021,21 @@ object? WithoutDnd(object? result)
     return reply;
 }
 
+// A hub reply with every combined scout score worked out again without the ratings left out.
+object? WithLeftOut(string method, object? result)
+{
+    using var connection = Open();
+    var franchise = SettingsRepository.Get(connection, Setup.FranchiseKey) ?? "";
+    return method == "shortlist.get"
+        ? LeftOutRatings.OnShortlist(connection, franchise, result, HubJson)
+        : LeftOutRatings.OnLonglist(connection, franchise, result, HubJson);
+}
+
 IResult GmOnly() =>Results.Json(new { error = "Only the GM can do this." }, statusCode: 403);
+
+// Each scout's ratings, side by side, are the GM's and AGMs' alone; a GM viewing as a scout
+// is a scout here too.
+IResult RatingsRefused() => Results.Json(new { error = "Every scout's ratings are for the GM and AGMs." }, statusCode: 403);
 
 // What a scout is sent about a player: who they are and this scout's own entries. Built by
 // hand, field by field, so adding something to the player record can never leak it here.
@@ -1772,5 +2115,6 @@ internal sealed record NoteLockRequest(string? Key);
 internal sealed record TryoutTimeRequest(long SessionId, string? Date, string? Start, string? End);
 internal sealed record DndRequest(string? RscId, string? Name, string? Reason);
 internal sealed record DndReasonRequest(string? Reason);
+internal sealed record LeaveOutRequest(string? Reason);
 
 public partial class Program;

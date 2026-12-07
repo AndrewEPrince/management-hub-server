@@ -12,6 +12,8 @@
 // computer layout at a readable width and is panned sideways, rather than being crushed
 // into a phone's width. A page that has been done marks itself with data-phone.
 
+import { onBrand } from "./web-brand.js";
+
 const PHONE = "(max-width: 720px)";
 
 // Every page, in the order of the menu. `group` puts a heading above the first of a run.
@@ -54,7 +56,11 @@ function start() {
   burger.setAttribute("aria-expanded", "false");
   burger.setAttribute("aria-controls", "mh-menu");
   const title = el("span", "mh-title");
-  bar.prepend(burger, title);
+  // The franchise's logo, between the menu button and the page's name, once there is one.
+  const logo = el("img", "mh-logo");
+  logo.alt = "";
+  logo.hidden = true;
+  bar.prepend(burger, logo, title);
 
   // ---- the menu ----
   const scrim = el("div", "mh-scrim");
@@ -79,8 +85,25 @@ function start() {
   list.append(team);
 
   const foot = el("div", "mh-foot");
-  menu.append(list, foot);
+  // At the top of the menu: the logo, the franchise's name, and "GM Hub" under it.
+  const head = el("div", "mh-brand");
+  head.hidden = true;
+  const headLogo = el("img");
+  headLogo.alt = "";
+  const headName = el("span", "mh-bname");
+  const headWords = el("span", "mh-bwords");
+  headWords.append(headName, el("small", null, "GM Hub"));
+  head.append(headLogo, headWords);
+  menu.append(head, list, foot);
   document.body.append(scrim, menu);
+
+  onBrand((b) => {
+    logo.hidden = head.hidden = !b.hasLogo;
+    if (!b.hasLogo) return;
+    const src = `/branding/logo?v=${encodeURIComponent(b.version)}`;
+    if (logo.getAttribute("src") !== src) logo.src = headLogo.src = src;
+    headName.textContent = b.franchise ?? "";
+  });
 
   const open = (on) => {
     menu.hidden = scrim.hidden = !on;
@@ -137,7 +160,7 @@ function start() {
 const style = document.createElement("style");
 style.textContent = `
   /* Not on a computer. */
-  .mh-burger, .mh-title { display: none; }
+  .mh-burger, .mh-title, .mh-logo { display: none; }
   .mh-menu, .mh-scrim { display: none; }
 
   @media ${PHONE} {
@@ -155,6 +178,14 @@ style.textContent = `
     .mh-burger:focus-visible, .mh-item:focus-visible, .mh-out:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
     .mh-title { display: block; flex: 1 0 auto; max-width: 70%; min-width: 0; font-family: var(--serif); font-weight: 500; font-size: 18px; line-height: 1.1;
       color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    .mh-logo:not([hidden]) { display: block; flex: none; height: 24px; width: auto; max-width: 72px; object-fit: contain; }
+    .mh-brand { flex: none; display: flex; align-items: center; gap: 10px; padding: 16px 18px 14px; border-bottom: 1px solid var(--line); }
+    .mh-brand[hidden] { display: none; }
+    .mh-brand img { display: block; flex: none; height: 40px; width: auto; max-width: 120px; object-fit: contain; }
+    .mh-bwords { display: flex; flex-direction: column; min-width: 0; }
+    .mh-bname { font: 500 18px/1.1 var(--serif); color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .mh-bwords small { font-size: 11px; color: var(--faint); }
 
     .mh-scrim { display: block; position: fixed; inset: 0; z-index: 40; background: rgba(0, 0, 0, .55); }
     .mh-menu { display: flex; flex-direction: column; position: fixed; z-index: 41; top: 0; bottom: 0; left: 0; width: min(80vw, 300px);

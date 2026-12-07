@@ -109,6 +109,7 @@ function watch(name, run) {
     if (h === "Server updates") return block.querySelector("input[type=checkbox]")?.checked ? "Installed automatically" : "Notified, installed by you";
     if (h === "My franchise") return block.querySelector("select")?.selectedOptions?.[0]?.textContent ?? "";
     if (h === "Off season") return box?.checked ? "On" : "Off";
+    if (h === "Franchise logo") return block.dataset.brand ? "Shown on every page" : "None yet";
     if (h === "Source sheets") {
       const boxes = [...block.querySelectorAll("input[type=text]")];
       return boxes.length ? `${boxes.filter((i) => i.value.trim()).length} of ${boxes.length} linked` : "";
@@ -186,7 +187,8 @@ style.textContent = `
     #view-settings[data-phone][data-pm-open="0"] .set-block[data-pm-id="0"], #view-settings[data-phone][data-pm-open="1"] .set-block[data-pm-id="1"],
     #view-settings[data-phone][data-pm-open="2"] .set-block[data-pm-id="2"], #view-settings[data-phone][data-pm-open="3"] .set-block[data-pm-id="3"],
     #view-settings[data-phone][data-pm-open="4"] .set-block[data-pm-id="4"], #view-settings[data-phone][data-pm-open="5"] .set-block[data-pm-id="5"],
-    #view-settings[data-phone][data-pm-open="6"] .set-block[data-pm-id="6"], #view-settings[data-phone][data-pm-open="7"] .set-block[data-pm-id="7"] { display: block !important; padding: 12px 14px 40px; }
+    #view-settings[data-phone][data-pm-open="6"] .set-block[data-pm-id="6"], #view-settings[data-phone][data-pm-open="7"] .set-block[data-pm-id="7"],
+    #view-settings[data-phone][data-pm-open="8"] .set-block[data-pm-id="8"], #view-settings[data-phone][data-pm-open="9"] .set-block[data-pm-id="9"] { display: block !important; padding: 12px 14px 40px; }
     #view-settings[data-phone] .set-block h2 { display: none; }
     #view-settings[data-phone] > .pm-setbar { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
     #view-settings[data-phone] > .pm-setbar[hidden], #view-settings[data-phone] > .pm-menu[hidden] { display: none; }

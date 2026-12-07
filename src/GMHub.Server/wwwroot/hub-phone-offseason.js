@@ -218,6 +218,10 @@ style.textContent = `
     #view-board[data-phone] .bd-typeit { grid-template-columns: 1fr 1fr; }
     #view-board[data-phone] .bd-typeit .bd-or { grid-column: 1 / -1; }
     #view-board[data-phone] .bd-typeit input { grid-column: 1 / -1; font-size: 16px; padding: 9px 10px; }
+    /* The words across the top, then the tier and Add side by side under them. */
+    #view-board[data-phone] .bd-typeit input { order: 1; }
+    #view-board[data-phone] .bd-typeit select { order: 2; }
+    #view-board[data-phone] .bd-typeit button { order: 3; }
     #view-board[data-phone] .bd-dialog :is(input[type="text"], textarea) { font-size: 16px; }
     #view-board[data-phone] .bd-chip { padding: 7px 10px; font-size: 13px; }
 

@@ -192,3 +192,13 @@ input[type=range].unset { accent-color: var(--faint); opacity: .55; }
 .phone-team .va-phone { display: flex; align-items: center; gap: 10px; margin-top: 10px; font-size: 13.5px; color: var(--dim); }
 .phone-team .va-phone select { flex: 1; padding: 8px; }
 .phone-team input.addr { font-size: 16px; }
+
+/* ---- the franchise's logo (brand.js), only once the GM has put one up ---- */
+/* On the sign-in card: the logo on top, a wide one keeping its shape. */
+.card-logo { display: block; width: auto; max-width: 200px; object-fit: contain; object-position: left center; }
+/* At the start of the scouting page's and the Team page's top line. */
+.who-brand { display: inline-flex; align-items: center; gap: 8px; min-width: 0; margin-right: 6px;
+  font-family: var(--serif); font-size: 15px; color: var(--text); }
+.who-brand img { flex: none; width: auto; max-width: 90px; object-fit: contain; }
+.who-brand span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 24ch; }
+@media (max-width: 720px) { .who-brand span { max-width: 13ch; } }

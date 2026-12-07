@@ -1,4 +1,6 @@
 using System.Text.RegularExpressions;
+using GMHub.Data.Repositories;
+using Microsoft.Data.Sqlite;
 
 namespace GMHub.Server;
 
@@ -7,7 +9,14 @@ namespace GMHub.Server;
 /// the hub's sync code finds it without translation.</param>
 /// <param name="IsFolder">A Drive folder of season sheets rather than a single spreadsheet.</param>
 /// <param name="Required">Whether setup can finish without it.</param>
-public sealed record SheetLink(string Key, string Label, string Hint, bool IsFolder, bool Required);
+/// <param name="Default">The sheet used while the setting has never been set, or null for none.
+/// Blanking the setting turns it off.</param>
+public sealed record SheetLink(string Key, string Label, string Hint, bool IsFolder, bool Required, string? Default = null)
+{
+    /// <summary>What it is set to, or its default when it has never been set.</summary>
+    public string? Value(SqliteConnection connection)
+        => SettingsRepository.Get(connection, Key) ?? Default;
+}
 
 /// <summary>
 /// The sheets a GM is asked for during setup, and turning what they paste into an id.
@@ -29,6 +38,8 @@ public static partial class SheetLinks
         new("sheet_rpv_folder", "RPV Folder", "The Drive Folder of RPV sheets — demos and accolades", true, false),
         new("sheet_members", "Master Member Sheet", "RSC ID to Discord ID, so messages can ping players", false, false),
         new("sheet_futures", "Future Draft Picks Sheet", "Next season's future-pick trades", false, false),
+        new(RosterStatus.SheetKey, "Active Roster Status", "Each player's roster status. Read only while Off season is checked", false, false,
+            RosterStatus.LeagueSheet),
     ];
 
     public static SheetLink? Find(string key) => All.FirstOrDefault(s => s.Key == key);

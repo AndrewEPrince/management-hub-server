@@ -133,6 +133,22 @@ public class ServerDbTests
         Assert.True(ServerDb.SchemaVersion(db) >= 1);
     }
 
+    /// <summary>A migration is known by its number alone: two with the same one would fail the
+    /// upgrade on a database that has neither, and on one that has either the other never runs.
+    /// Work done side by side can each add "the next one", so this catches it once merged.</summary>
+    [Fact]
+    public void EveryServerMigrationHasItsOwnNumber()
+    {
+        var numbers = typeof(ServerDb).Assembly.GetManifestResourceNames()
+            .Where(n => n.Contains(".Migrations.") && n.EndsWith(".sql", StringComparison.OrdinalIgnoreCase))
+            .Select(n => n.Split('.').Reverse().Skip(1).First())
+            .Select(file => long.Parse(new string(file.SkipWhile(c => !char.IsDigit(c)).TakeWhile(char.IsDigit).ToArray())))
+            .ToList();
+
+        Assert.NotEmpty(numbers);
+        Assert.Equal(numbers.Count, numbers.Distinct().Count());
+    }
+
     [Fact]
     public void StartingAgainWithNothingNewChangesNothing()
     {

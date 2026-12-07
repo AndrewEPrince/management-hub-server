@@ -7,6 +7,8 @@
 // The one screen the browser version adds. Imported here, first, so its tab is in the top
 // row before the hub's own code wires that row up.
 import "./web-rosters.js";
+// The franchise's logo at the top left, once the GM has put one up, and its Settings section.
+import { mountBrandSettings } from "./web-brand.js";
 import { mountPlayerSettings } from "./web-columns.js";
 import { mountProfileSettings } from "./web-profiles.js";
 import "./web-notelocks.js";
@@ -18,6 +20,12 @@ import "./web-scheduler.js";
 // The DND list: players the franchise will not draft, with why. It is a choice under Show on
 // the Longlist (see hub-dnd.js).
 import "./web-dnd.js";
+// Every scout's rating of a longlist player, opened by clicking the player's card, and
+// leaving one out (see hub-ratings.js).
+import "./web-ratings.js";
+// The Trade Board's Trade Up and Trade Down lanes ask what kind of trade first: to a round, or
+// a pick as before (see hub-trade-kind.js).
+import "./web-tradekind.js";
 
 // Tryouts asks for a day and times for a new session, and shows them (see hub-tryout-times.js).
 setTimeout(() => import("./web-tryouts.js").catch(() => {}), 0);
@@ -161,6 +169,9 @@ export async function call(method, params = {}) {
   // Who is who, for the DND question; and word that a player marked DND has moved.
   const cards = data.result?.entries ?? data.result?.state?.entries;
   if (method.startsWith("longlist.") && Array.isArray(cards)) for (const e of cards) dndNames.set(`l:${e.entryId}`, e.playerName);
+  // Each card's left-out ratings, for the cards the Longlist is about to draw (hub-ratings.js).
+  // Told before the page has the reply, so the marks are ready when the cards are drawn.
+  if (method.startsWith("longlist.") && Array.isArray(cards)) window.dispatchEvent(new CustomEvent("gmhub:longlist", { detail: cards }));
   if (method === "tryout.get") for (const p of data.result?.participants ?? []) dndNames.set(`t:${data.result.sessionId}:${p.seat}`, p.playerName);
   // A tryout's DND call can put someone on the list or take them off, so the list is read again.
   if (markingDnd || method === "tryout.setVerdict") {
@@ -252,6 +263,14 @@ fetch("/api/me").then((res) => (res.ok ? res.json() : null)).then((me) => {
     const sheets = document.getElementById("sheet-settings")?.closest(".set-block");
     const added = [];
 
+    // Franchise logo: the GM's alone. Drawn and run by web-brand.js.
+    if (me.role === "gm") {
+      const logo = section("web-set-brand", "Franchise logo",
+        "Shown at the top of every page, on the sign-in page and on the browser tab. Everyone on the team sees it.", null);
+      added.push(logo);
+      mountBrandSettings(logo.lastElementChild);
+    }
+
     // Players: which columns your own Players spreadsheet shows. Drawn and run by
     // web-columns.js, which is handed the empty space under the heading.
     const players = section("web-set-players", "Players",
@@ -283,11 +302,12 @@ fetch("/api/me").then((res) => (res.ok ? res.json() : null)).then((me) => {
       block.querySelector("#sheet-settings") ? "sheets"
       : block.id === "web-set-players" ? "players"
       : block.id === "web-set-profiles" ? "profiles"
+      : block.id === "web-set-brand" ? "brand"
       : "general";
     const blocks = [...settings.querySelectorAll(".set-block")];
     blocks.forEach((b) => { b.dataset.tab = tabOf(b); });
 
-    const names = [["general", "General"], ["players", "Players"], ["profiles", "Player profiles"], ["sheets", "Source sheets"]]
+    const names = [["general", "General"], ["brand", "Franchise logo"], ["players", "Players"], ["profiles", "Player profiles"], ["sheets", "Source sheets"]]
       .filter(([key]) => blocks.some((b) => b.dataset.tab === key));
     const bar = document.createElement("nav");
     bar.className = "web-settabs";

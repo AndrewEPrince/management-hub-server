@@ -19,6 +19,7 @@ const fmt = (v, d = 0) => (v == null ? "–" : Number(v).toFixed(d));
 const num = (v) => (v == null ? "–" : Math.round(v).toLocaleString("en-US"));
 let call = null;   // the hub's own way of asking the server, fetched when first needed
 let dnd = null;    // the DND list (hub-dnd.js), a choice under Show on the longlist
+let scoutRatings = null;   // every scout's rating of a longlist player (hub-ratings.js), opened from a card
 
 /** A page of this file's, mounted beside the hub's own inside one of its views. */
 function mount(viewId, hubId, cls) {
@@ -43,8 +44,9 @@ function ratings(scores) {
   }).join("")}</div>`;
 }
 
+// A note from a rating the GM or an AGM left out says so, and is shown fainter.
 const comments = (notes) => (!notes?.length ? "" : `<div class="ph-cm">${notes.map((n) =>
-  `<span><b>${esc(n.scout)}</b> ${esc(n.note)}</span>`).join("")}</div>`);
+  `<span class="${n.leftOut ? "out" : ""}"><b>${esc(n.scout)}</b>${n.leftOut ? ` <i>(left out)</i>` : ""} ${esc(n.note)}</span>`).join("")}</div>`);
 
 /** A pressed-and-held bottom panel. One at a time; tapping outside closes it. */
 function sheet(html, wire) {
@@ -418,12 +420,18 @@ function longlist() {
   const FILTERS = [["", "All"], ["mine", "Not scouted by me"], ["undecided", "Undecided"]];
   const say = (m) => { flash = m; const f = root.querySelector(".ph-flash"); if (f) f.textContent = m; };
 
+  // Asked again while a reading is under way (a change made meanwhile may have come after it
+  // read), the longlist is read once more when that one is done.
+  let loadAgain = false;
   async function load() {
-    if (loading) return;
+    if (loading) { loadAgain = true; return; }
     loading = true;
     try { state = await call("longlist.get"); draw(); }
     catch (err) { root.innerHTML = `<p class="ph-empty">Could not load the longlist — ${esc(err.message)}</p>`; }
-    finally { loading = false; }
+    finally {
+      loading = false;
+      if (loadAgain) { loadAgain = false; load(); }
+    }
   }
   async function act(method, args, done) {
     let res = null;
@@ -440,18 +448,22 @@ function longlist() {
 
   function card(e) {
     const facts = !e.rscId ? "not in the pool" : [e.tier, e.keeperRound ? `R${e.keeperRound} keeper` : null].filter(Boolean).join(" · ");
+    // Scout (or Edit my scouting) and + shortlist are the card's last row, as on a computer:
+    // the first at the bottom left, the second at the bottom right, and nothing below them.
+    const out = e.leftOut ?? 0;
     return `<div class="ph-card" data-card="${e.entryId}">
       <div class="ph-row"><span class="ph-nm">${esc(e.playerName)}</span><span class="ph-dim">${esc(facts)}</span><span class="ph-sp"></span>
-        <span class="ph-mmr">${e.mmr == null ? "" : num(e.mmr)}</span>
-        ${e.onShortlist ? `<span class="ph-btn done">on shortlist ✓</span>` : `<button class="ph-btn go" data-do="shortlist" data-entry="${e.entryId}">+ shortlist</button>`}</div>
+        <span class="ph-mmr">${e.mmr == null ? "" : num(e.mmr)}</span></div>
       <div class="ph-flags">
         <select class="ph-fl rd" data-round="${e.entryId}" aria-label="The round you would take ${esc(e.playerName)} at"><option value="">Round –</option>${[1, 2, 3, 4, 5, 6].map((n) => `<option value="${n}" ${e.targetRound === n ? "selected" : ""}>Round ${n}</option>`).join("")}</select>
         ${FLAGS.map(([k, label]) => `<button class="ph-fl ${e.designation === k ? k : ""}" data-flag="${k}" data-entry="${e.entryId}" aria-pressed="${e.designation === k}">${label}</button>`).join("")}
         <button class="ph-fl ${e.priority ? "pri" : ""}" data-flag="priority" data-entry="${e.entryId}" aria-pressed="${Boolean(e.priority)}" ${e.designation === "dnd" ? "disabled" : ""}>Priority</button>
       </div>
       ${ratings(e.adjustedScores)}${comments(e.notes)}
-      <div class="ph-row"><span class="ph-dim">${e.scoutCount ? `${e.adjustedOverall == null ? "" : `${fmt(e.adjustedOverall, 1)} overall · `}${e.scoutCount} scout${e.scoutCount === 1 ? "" : "s"}` : "not scouted yet"}</span><span class="ph-sp"></span>
-        <button class="ph-link" data-do="scout" data-entry="${e.entryId}">${e.myRatings.some((r) => r != null) ? "Edit my scouting ›" : "Scout ›"}</button></div>
+      <span class="ph-dim">${e.scoutCount ? `${e.adjustedOverall == null ? "" : `${fmt(e.adjustedOverall, 1)} overall · `}${e.scoutCount} scout${e.scoutCount === 1 ? "" : "s"}${out ? ` · <span class="ph-amb">${out} left out</span>` : ""}` : "not scouted yet"}</span>
+      <div class="ph-row ph-foot">
+        <button class="ph-link" data-do="scout" data-entry="${e.entryId}">${e.myRatings.some((r) => r != null) ? "Edit my scouting ›" : "Scout ›"}</button><span class="ph-sp"></span>
+        ${e.onShortlist ? `<span class="ph-btn done">on shortlist ✓</span>` : `<button class="ph-btn go" data-do="shortlist" data-entry="${e.entryId}">+ shortlist</button>`}</div>
     </div>`;
   }
 
@@ -503,10 +515,29 @@ function longlist() {
         : res.added ? `${res.name} is on the ${res.tier} shortlist, in Not placed.` : `${res.name} was already on the ${res.tier} shortlist.`);
       else openScout(entry(id));
     }));
+    // A tap on a card anywhere but its buttons opens every scout's rating of that player,
+    // full screen. Selecting a note's text does not.
     root.querySelectorAll(".ph-card[data-card]").forEach((c) => c.addEventListener("click", (ev) => {
-      if (ev.target.closest("button, select, label, .ph-cm")) return;
-      openMore(entry(Number(c.dataset.card)));
+      if (ev.target.closest("button, select, label, input, textarea, a")) return;
+      if (String(window.getSelection?.() ?? "").trim()) return;
+      const e = entry(Number(c.dataset.card));
+      if (scoutRatings) openRatingsFor(e); else openMore(e);
     }));
+  }
+
+  /**
+   * Every scout's rating of one player, full screen, with "‹ Longlist" to come back. Removing
+   * the player, which used to be in the panel a tap opened, is at its foot.
+   */
+  function openRatingsFor(e) {
+    if (!e) return;
+    scoutRatings.openRatings(e.entryId, {
+      phone: true,
+      returnTo: () => root.querySelector(`.ph-card[data-card="${e.entryId}"]`),
+      extras: [{ key: "remove", label: "Remove from the longlist", bad: true, confirm: "Tap again to remove" }],
+      onExtra: (key) => { if (key === "remove") act("longlist.remove", { entryId: e.entryId }, `${e.playerName} removed from the longlist.`); },
+      onChange: () => load(),
+    });
   }
 
   /** DND picked under Show: the DND list in place of the cards, with its own orders and search. */
@@ -683,6 +714,9 @@ function longlist() {
   PHONE.addEventListener("change", show);
   show();
 
+  // Another manager left a rating out, or counted it again: the scores on the cards change.
+  window.addEventListener("gmhub:ratings", () => { if (page.active() && state && tier !== "dnd") load(); });
+
   // The DND list was read again and is different. When someone came onto it or went off it,
   // their card left the longlist or came back, so the longlist is read again too; otherwise
   // only the list (or its count in the Show list) is drawn again. While a reason is being
@@ -777,6 +811,9 @@ style.textContent = `
   .ph-cm { max-height: 92px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding: 7px 9px; background: var(--bg); border: 1px solid var(--line); border-radius: 5px;
     font-size: 12.5px; color: var(--dim); -webkit-user-select: text; user-select: text; }
   .ph-cm b { color: var(--text); font-size: 12px; }
+  .ph-cm span.out { opacity: .6; }
+  .ph-cm i, .ph-amb { color: #d9b775; font-style: normal; }
+  .ph-card > .ph-foot:last-child { margin-top: auto; }
   .ph-own { margin: 0; font-size: 12.5px; color: var(--dim); border-left: 2px solid var(--line); padding-left: 8px; }
   .ph-list { background: var(--surface); border: 1px solid var(--line); border-radius: 7px; }
   button.ph-line { display: flex; align-items: center; gap: 8px; width: 100%; padding: 12px 11px; background: none; border: 0; border-bottom: 1px solid var(--line); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
@@ -816,6 +853,7 @@ document.head.appendChild(style);
 (async () => {
   ({ call } = await import("./bridge.js"));
   dnd = await import("./web-dnd.js").catch(() => null);
+  scoutRatings = await import("./web-ratings.js").catch(() => null);
   planner();
   longlist();
 })().catch(() => {});

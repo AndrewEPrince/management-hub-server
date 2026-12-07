@@ -14,6 +14,8 @@
 import { scoutPage } from "./scout.js";
 // Each tier's button carries its tier's colour (see tier-colors.js).
 import { tierColor } from "./tier-colors.js";
+// The franchise's logo and name at the start of the top line, once the GM has put a logo up.
+import { loadBrand, brandLine, refreshBrand } from "./brand.js";
 
 const ROLE = { gm: "GM", agm: "AGM", scout: "Scout" };
 
@@ -31,6 +33,8 @@ function listen() {
   if (source || typeof EventSource === "undefined") return;
   source = new EventSource("/api/events");
   source.onmessage = () => onLive?.();
+  // A new logo, or none: the top line is redrawn where it stands.
+  source.addEventListener("branding", () => { refreshBrand(); });
 }
 
 // Coming back to the tab looks again too, in case anything was missed while it was hidden.
@@ -73,7 +77,7 @@ export async function home({ app, esc, get, post, reload }) {
 
   let me;
   try {
-    me = await get("/api/me");
+    [me] = await Promise.all([get("/api/me"), loadBrand()]);
   } catch {
     // The login is gone: logged out elsewhere, or the GM removed or declined this person.
     reload();
@@ -91,7 +95,7 @@ export async function home({ app, esc, get, post, reload }) {
   const top = () => `
     ${me.viewingAs ? `<div class="note viewas"><span>You are looking at this the way ${me.viewingAs === "agm" ? "an AGM" : "a scout"} sees it.</span>
         <button data-viewas="">Back to GM view</button></div>` : ""}
-    <div class="who">${me.status === "active" && me.role !== "scout" ? `<a class="hublink" href="/hub/">◂ GM Hub</a>` : ""}
+    <div class="who">${brandLine()}${me.status === "active" && me.role !== "scout" ? `<a class="hublink" href="/hub/">◂ GM Hub</a>` : ""}
       <span class="sp"></span>Signed in as ${esc(me.name)}
       ${me.canViewAs && !me.viewingAs ? `<label class="va">View as <select data-viewas-pick aria-label="View as">
           <option value="">GM</option><option value="agm">AGM</option><option value="scout">Scout</option></select></label>` : ""}
