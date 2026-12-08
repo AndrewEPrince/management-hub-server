@@ -17,7 +17,7 @@ import { on } from "./bridge.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) =>
   ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-const PHONE = window.matchMedia("(max-width: 720px)");
+const PHONE = window.matchMedia("(max-width: 760px)");
 const fmt1 = (v) => (v == null ? "–" : Number(v).toFixed(1));
 const ET_DAY = new Intl.DateTimeFormat("en-GB", { timeZone: "America/New_York", day: "numeric", month: "short" });
 const dayOf = (iso) => { const d = new Date(iso ?? ""); return Number.isNaN(d.getTime()) ? "" : ET_DAY.format(d); };
@@ -567,12 +567,12 @@ function css() { return `
   /* The longlist's cards: the whole card opens every scout's rating. */
   #longlist-content .ll-cards { align-items: stretch; }
   #longlist-content .ll-card[data-entry] { cursor: pointer; transition: border-color .12s, background-color .12s; }
-  #longlist-content .ll-card[data-entry]:hover { border-color: #34404b; background: #161b21; }
+  #longlist-content .ll-card[data-entry]:hover { border-color: var(--line-strong); background-color: var(--raised); }
   #longlist-content .ll-card[data-entry]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   #longlist-content .ll-card button { cursor: pointer; }
   /* Scout / Edit my scouting and + shortlist stay the last row, at the foot of the card. */
   #longlist-content .ll-card > .ll-row:last-child { margin-top: auto; }
-  .lo-count, .lo-amb { color: #d9b775; }
+  .lo-count, .lo-amb { color: var(--warn); }
   /* "· N left out" makes the top row longer. Rather than let the count and × wrap to a row of
      their own, the name wraps within itself, so the × stays at the top right of the card. */
   #longlist-content .ll-card .ll-top:has(.lo-count) { flex-wrap: nowrap; }
@@ -580,61 +580,79 @@ function css() { return `
   #longlist-content .ll-card .ll-top:has(.lo-count) > .ll-meta,
   #longlist-content .ll-card .ll-top:has(.lo-count) > .ll-x { flex-shrink: 0; white-space: nowrap; }
   .ll-note.lo-out { opacity: .55; }
-  .lo-tag { color: #d9b775; font-style: normal; }
+  .lo-tag { color: var(--warn); font-style: normal; }
 
   /* In front of the longlist. */
   html.lo-locked { overflow: hidden; }
-  .lo-scrim { position: fixed; inset: 0; z-index: 45; background: rgba(6, 8, 10, .72); display: flex; align-items: flex-start;
-    justify-content: center; padding: 28px 16px; overflow-y: auto; }
-  .lo-dialog { width: min(580px, 100%); margin: auto 0; background: var(--surface); border: 1px solid var(--line); border-radius: 6px;
-    padding: 18px 20px 16px; display: flex; flex-direction: column; gap: 12px; box-shadow: 0 24px 60px -20px #000; color: var(--text);
-    font-family: var(--sans); font-size: 13px; }
+  .lo-scrim { position: fixed; inset: 0; z-index: 45; background: rgba(4, 6, 8, .72); backdrop-filter: blur(6px); display: flex; align-items: flex-start;
+    justify-content: center; padding: 20px; overflow-y: auto; }
+  /* A near-black veil turns a white page into a slab of grey; in light a thinner, cooler one
+     is enough to set the dialog apart. */
+  :root[data-theme="light"] .lo-scrim { background: rgba(16, 24, 32, .34); }
+  .lo-dialog { width: min(620px, 100%); margin: auto 0; border: 1px solid var(--line-strong); border-radius: 16px; overflow: hidden;
+    background: linear-gradient(150deg, rgba(var(--tint), .02), transparent 48%), var(--surface); box-shadow: var(--shadow-pop);
+    padding: 0; display: flex; flex-direction: column; gap: 14px; color: var(--text); font-family: var(--font); font-size: .84rem; }
+  /* the head and the foot run edge to edge; everything between them is the body */
+  .lo-dialog > :not(.lo-head):not(.lo-hint):not(.lo-loading) { margin: 0 20px; }
+  .lo-dialog > .lo-head + :not(.lo-hint) { margin-top: 4px; }
+  .lo-dialog > :last-child:not(.lo-hint):not(.lo-loading) { margin-bottom: 20px; }
   .lo-dialog:focus, .lo-phone:focus { outline: none; }
-  .lo-dialog:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .lo-head { display: flex; align-items: flex-start; gap: 8px; }
+  .lo-dialog:focus-visible { outline: none; box-shadow: var(--shadow-pop), 0 0 0 2px var(--accent-ln); }
+  .lo-head { display: flex; align-items: center; gap: 12px; padding: 16px 20px; border-bottom: 1px solid var(--line); }
   .lo-title { flex: 1; min-width: 0; }
-  .lo-name { display: inline; margin: 0; font-family: var(--serif); font-weight: 500; font-size: 24px; line-height: 1.1; color: var(--text); }
-  .lo-mmr { font-size: 12.5px; color: var(--dim); font-variant-numeric: tabular-nums; }
-  .lo-meta { margin: 4px 0 0; font-size: 11.5px; color: var(--faint); }
-  button.lo-close { flex: none; background: none; border: 1px solid transparent; color: var(--dim); font-size: 18px; line-height: 1;
-    padding: 4px 8px; border-radius: 3px; min-width: 32px; min-height: 32px; cursor: pointer; }
-  button.lo-close:hover { color: var(--text); border-color: var(--line); }
-  .lo-was { margin: -6px 0 0; font-size: 11.5px; color: var(--faint); text-align: right; }
-  .lo-rows { display: flex; flex-direction: column; }
-  .lo-line { display: grid; grid-template-columns: minmax(0, 1fr) repeat(5, 34px) 96px; gap: 3px; align-items: center; }
-  .lo-colhead { font-size: 9.5px; letter-spacing: .06em; color: var(--faint); text-align: center; padding-bottom: 3px; }
+  .lo-name { display: inline; margin: 0; font-weight: 650; font-size: 1rem; letter-spacing: -.03em; line-height: 1.2; color: var(--text); }
+  .lo-mmr { font-size: .8rem; font-weight: 500; color: var(--dim); font-variant-numeric: tabular-nums; }
+  .lo-mmr::before { content: "· "; color: var(--ghost); }
+  .lo-meta { margin: 3px 0 0; font-size: .76rem; color: var(--dim); }
+  button.lo-close { flex: none; width: 35px; height: 35px; display: grid; place-items: center; padding: 0; background: transparent; border: 1px solid transparent;
+    border-radius: 9px; color: var(--dim); font-size: 18px; line-height: 1; cursor: pointer; }
+  button.lo-close:hover { color: var(--text); border-color: var(--line); background: rgba(var(--tint), .035); }
+  .lo-scores { gap: 8px; }
+  .lo-scores span { padding: 10px 8px; }
+  .lo-scores b { font-size: 1.05rem; }
+  .lo-was { margin-top: -8px !important; font-size: .78rem; color: var(--dim); }
+  .lo-rows { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 10px; background: var(--inset); overflow: hidden; }
+  .lo-line { display: grid; grid-template-columns: minmax(0, 1fr) repeat(5, 36px) 104px; gap: 4px; align-items: center; }
+  .lo-colhead { padding: 8px 12px; font-size: .66rem; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; color: var(--faint); text-align: center;
+    border-bottom: 1px solid var(--line); }
   .lo-colhead > :first-child { text-align: left; }
-  .lo-r { display: flex; flex-direction: column; gap: 3px; padding: 8px 0; border-top: 1px solid var(--line-soft); }
-  .lo-who { font-size: 13.5px; color: var(--text); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .lo-n { text-align: center; font-size: 14px; line-height: 24px; border-radius: 2px; color: var(--text); font-variant-numeric: tabular-nums; }
-  .lo-n.none { color: var(--faint); }
-  .lo-n.far { color: #d9b775; background: #221d13; box-shadow: inset 0 0 0 1px #4a3c22; }
+  .lo-r { display: flex; flex-direction: column; gap: 6px; padding: 9px 12px 10px; border-top: 1px solid var(--line-soft); }
+  .lo-r:first-of-type { border-top: 0; }
+  .lo-who { font-size: .82rem; font-weight: 600; color: var(--text); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .lo-n { text-align: center; font-size: .9rem; font-weight: 650; line-height: 24px; border-radius: 6px; color: var(--text); font-variant-numeric: tabular-nums; }
+  .lo-n.none { color: var(--ghost); font-weight: 500; }
+  .lo-n.far { color: var(--warn); background: var(--warn-bg); box-shadow: inset 0 0 0 1px var(--warn-ln); }
   .lo-r.out .lo-n { color: var(--faint); text-decoration: line-through; }
   .lo-r.out .lo-n.far { background: none; box-shadow: none; }
   .lo-r.out .lo-who { color: var(--dim); }
-  .lo-chip { display: inline-block; font-size: 9.5px; color: #d9b775; border: 1px solid #4a3c22; border-radius: 8px; padding: 0 5px;
-    margin-left: 5px; vertical-align: 1px; }
-  button.lo-btn { justify-self: end; padding: 3px 9px; font: inherit; font-size: 11.5px; border-radius: 3px; background: none;
-    border: 1px solid var(--line); color: var(--dim); white-space: nowrap; cursor: pointer; }
-  button.lo-btn:hover:not(:disabled) { color: var(--text); border-color: var(--dim); }
-  button.lo-btn.back { color: #bcd0f5; border-color: #35507f; }
-  button.lo-btn:disabled { opacity: .5; cursor: default; }
+  .lo-chip { display: inline-flex; align-items: center; height: 18px; padding: 0 6px; margin-left: 6px; vertical-align: 2px; font-size: .62rem; font-weight: 650; letter-spacing: .02em;
+    line-height: 1; color: var(--warn); border: 1px solid var(--warn-ln); background: var(--warn-bg); border-radius: 6px; }
+  button.lo-btn { justify-self: end; display: inline-flex; align-items: center; justify-content: center; height: 24px; padding: 0 8px; font: inherit; font-size: .7rem; font-weight: 550;
+    border-radius: 7px; background: rgba(var(--tint), .04); border: 1px solid var(--line-strong); color: var(--text-2); white-space: nowrap; cursor: pointer; transition: .15s ease; }
+  button.lo-btn:hover:not(:disabled) { color: var(--text); border-color: rgba(var(--tint), .16); background: rgba(var(--tint), .08); }
+  button.lo-btn.back { color: var(--accent-soft); border-color: var(--accent-ln); background: var(--accent-bg); }
+  button.lo-btn.back:hover:not(:disabled) { color: var(--accent-soft); border-color: var(--accent-ln); background: rgba(67,214,231,.2); }
+  /* the light theme's accent is a deeper teal, so its hover wash is too */
+  :root[data-theme="light"] button.lo-btn.back:hover:not(:disabled) { background: rgba(8, 151, 170, .16); }
+  button.lo-btn:disabled { opacity: .4; cursor: default; }
   button.lo-btn:focus-visible, button.lo-close:focus-visible, .lo-why input:focus-visible, button.lo-back:focus-visible,
     button.lo-extra:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .lo-when { font-size: 11px; color: var(--faint); }
-  .lo-changed { font-size: 11px; color: #d9b775; }
-  .lo-why { display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: var(--faint); margin: 2px 0; }
-  .lo-why input { width: 100%; box-sizing: border-box; padding: 5px 8px; font: inherit; font-size: 12.5px; background: var(--bg); color: var(--text);
-    border: 1px solid var(--line); border-radius: 3px; }
-  .lo-note { margin: 0; font-size: 12.5px; color: var(--dim); overflow-wrap: anywhere; border-left: 2px solid var(--line); padding-left: 9px; }
+  .lo-when { font-size: .72rem; color: var(--faint); }
+  .lo-changed { font-size: .72rem; color: var(--warn); }
+  .lo-why { display: flex; flex-direction: column; gap: 4px; font-size: .72rem; color: var(--faint); margin: 0; max-width: 360px; }
+  .lo-why input { width: 100%; box-sizing: border-box; min-height: 30px; padding: 4px 9px; font: inherit; font-weight: 400; font-size: .76rem; background: var(--field); color: var(--text-2);
+    border: 1px solid var(--line-strong); border-radius: 8px; outline: 0; transition: border-color .15s; }
+  .lo-why input:hover { border-color: rgba(var(--tint), .16); }
+  .lo-why input:focus { border-color: var(--accent-ln); box-shadow: 0 0 0 3px var(--accent-bg); }
+  .lo-note { margin: 0; font-size: .76rem; color: var(--dim); overflow-wrap: anywhere; border-left: 2px solid var(--line-strong); padding-left: 9px; }
   .lo-r.out .lo-note { opacity: .7; }
-  .lo-legend { margin: 0; font-size: 11px; color: var(--faint); display: flex; align-items: center; gap: 6px; }
-  .lo-legend .lo-n { display: inline-block; width: 22px; font-size: 11px; line-height: 18px; }
-  .lo-err { margin: 0; font-size: 12px; color: var(--crit); }
+  .lo-legend { margin: 0; font-size: .72rem; color: var(--faint); display: flex; align-items: center; gap: 6px; }
+  .lo-legend .lo-n { display: inline-block; width: 24px; font-size: .72rem; line-height: 20px; }
+  .lo-err { margin: 0; font-size: .76rem; color: var(--crit); }
   .lo-err:empty { display: none; }
-  .lo-hint { margin: 0; font-size: 11.5px; color: var(--faint); }
-  .lo-empty { margin: 0; color: var(--dim); font-size: 14px; }
-  .lo-loading { margin: 0; color: var(--faint); font-size: 13px; }
+  .lo-hint { margin: 0; padding: 12px 20px; border-top: 1px solid var(--line); font-size: .72rem; color: var(--faint); }
+  .lo-empty { margin: 0; color: var(--dim); font-size: .86rem; }
+  .lo-loading { margin: 20px; color: var(--faint); font-size: .84rem; }
   @media (prefers-reduced-motion: no-preference) {
     .lo-scrim { animation: lo-fade .14s ease-out; }
     .lo-dialog { animation: lo-rise .16s ease-out; }
@@ -646,36 +664,55 @@ function css() { return `
   @keyframes lo-fade { from { opacity: 0; } }
   @keyframes lo-rise { from { opacity: 0; transform: translateY(8px); } }
   @media (max-width: 560px) {
-    .lo-line { grid-template-columns: minmax(0, 1fr) repeat(5, 24px) 84px; }
-    .lo-dialog { padding: 16px 14px 14px; }
+    .lo-line { grid-template-columns: minmax(0, 1fr) repeat(5, 26px) 84px; }
+    .lo-dialog > :not(.lo-head):not(.lo-hint):not(.lo-loading) { margin: 0 14px; }
+    .lo-head, .lo-hint { padding-left: 14px; padding-right: 14px; }
+    .lo-colhead, .lo-r { padding-left: 8px; padding-right: 8px; }
   }
 
   /* Full screen, on a phone. */
   .lo-full { position: fixed; inset: 0; z-index: 55; background: var(--bg); display: flex; flex-direction: column; color: var(--text); font-family: var(--sans); }
   .lo-phone { display: flex; flex-direction: column; height: 100%; min-height: 0; }
-  .lo-pbar { flex: none; display: flex; align-items: center; gap: 10px; padding: calc(8px + env(safe-area-inset-top, 0px)) 12px 8px;
-    background: var(--surface); border-bottom: 1px solid var(--line); }
-  button.lo-back { flex: none; background: none; border: 0; color: #bcd0f5; font: inherit; font-size: 15px; padding: 8px 4px; min-height: 40px; cursor: pointer; }
-  .lo-pname { flex: 1; min-width: 0; font-family: var(--serif); font-weight: 500; font-size: 19px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .lo-pcount { flex: none; font-size: 12px; color: var(--dim); }
-  .lo-pbody { flex: 1; min-height: 0; overflow-y: auto; padding: 12px 12px calc(24px + env(safe-area-inset-bottom, 0px));
-    display: flex; flex-direction: column; gap: 10px; }
-  .lo-ptiles { border: 1px solid var(--line); border-radius: 6px; padding: 10px; background: var(--surface); display: flex; flex-direction: column; gap: 8px; }
-  .lo-ptiles .lo-was { margin: 0; }
-  .lo-pm { border: 1px solid var(--line); border-radius: 6px; padding: 10px 11px; background: var(--surface); display: flex; flex-direction: column; gap: 7px; }
+  .lo-pbar { flex: none; display: flex; align-items: center; gap: 10px; height: calc(56px + env(safe-area-inset-top, 0px)); padding: env(safe-area-inset-top, 0px) 14px 0;
+    background: rgba(var(--ground), .86); backdrop-filter: blur(14px); border-bottom: 1px solid var(--line); }
+  button.lo-back { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 4px; margin-left: -4px; background: none; border: 0; border-radius: 8px;
+    color: var(--accent); font: inherit; font-size: .9rem; font-weight: 500; cursor: pointer; }
+  button.lo-back:hover:not(:disabled) { background: none; border-color: transparent; color: var(--accent-soft); text-decoration: underline; text-underline-offset: 2px; }
+  .lo-pname { flex: 1; min-width: 0; font-weight: 650; letter-spacing: -.03em; font-size: 1.05rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .lo-pcount { flex: none; font-size: .72rem; color: var(--faint); white-space: nowrap; }
+  .lo-pbody { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 14px calc(24px + env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; gap: 12px; }
+  .lo-pbody > .lo-meta { margin: 0; font-size: .84rem; }
+  .lo-ptiles { border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; display: flex; flex-direction: column; gap: 8px;
+    background: linear-gradient(150deg, rgba(var(--tint), .017), transparent 48%), var(--surface); }
+  .lo-ptiles .lo-scores { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+  .lo-ptiles .lo-scores span { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 7px 2px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--inset);
+    font-size: .62rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); }
+  .lo-ptiles .lo-scores b { font-size: .95rem; font-weight: 680; letter-spacing: -.04em; color: var(--text); font-variant-numeric: tabular-nums; }
+  .lo-ptiles .lo-scores b.none { color: var(--ghost); }
+  .lo-ptiles .lo-scores .tot { border-color: var(--accent-ln); background: var(--accent-bg); }
+  .lo-ptiles .lo-scores .tot b { color: var(--accent-soft); }
+  .lo-ptiles .lo-was { margin: 0; font-size: .78rem; color: var(--faint); }
+  .lo-pm { border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; display: flex; flex-direction: column; gap: 8px;
+    background: linear-gradient(150deg, rgba(var(--tint), .017), transparent 48%), var(--surface); }
   .lo-pm.out { border-style: dashed; }
   .lo-pm-h { display: flex; align-items: center; gap: 8px; }
-  .lo-pm-h .lo-who { font-weight: 600; font-size: 15px; flex: 1; }
-  .lo-pm-g { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
-  .lo-pm-g span { display: flex; flex-direction: column; align-items: center; font-size: 9.5px; letter-spacing: .06em; color: var(--faint);
-    background: var(--bg); border: 1px solid var(--line-soft); border-radius: 3px; padding: 4px 0; }
-  .lo-pm-g b { font-size: 16px; color: var(--text); letter-spacing: 0; font-variant-numeric: tabular-nums; }
-  .lo-pm-g b.far { color: #d9b775; }
+  .lo-pm-h .lo-who { font-weight: 650; font-size: .92rem; letter-spacing: -.02em; flex: 1; }
+  .lo-pm-h .lo-chip { margin-left: 8px; }
+  .lo-pm-g { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+  .lo-pm-g span { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 7px 2px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--inset);
+    font-size: .62rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); }
+  .lo-pm-g b { font-size: .95rem; font-weight: 680; color: var(--text); letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
+  .lo-pm-g b.far { color: var(--warn); }
   .lo-pm.out .lo-pm-g b { color: var(--faint); text-decoration: line-through; }
-  .lo-pm .lo-when, .lo-pm .lo-changed { font-size: 12px; }
-  .lo-pm .lo-why input { font-size: 16px; padding: 8px 10px; }
-  button.lo-btn.big { justify-self: stretch; width: 100%; min-height: 42px; font-size: 14px; border-radius: 5px; }
-  button.lo-extra { width: 100%; padding: 13px 4px; background: none; border: 0; border-top: 1px solid var(--line); color: var(--text);
-    font: inherit; font-size: 15px; text-align: left; cursor: pointer; }
-  button.lo-extra.bad { color: var(--crit); }
-`; }
+  .lo-pm .lo-when, .lo-pm .lo-changed { font-size: .74rem; }
+  .lo-pm .lo-why { max-width: none; }
+  .lo-pm .lo-why input { min-height: 40px; font-size: 16px; padding: 8px 12px; }
+  .lo-pm .lo-note { font-size: .8rem; }
+  button.lo-btn.big { justify-self: stretch; width: 100%; height: 44px; min-height: 44px; font-size: .9rem; border-radius: 10px; }
+  .lo-pbody > .lo-legend { margin: 2px 0; }
+  button.lo-extra { width: 100%; height: 44px; min-height: 0; margin-top: 4px; padding: 0 14px; border: 1px solid var(--line-strong); border-radius: 10px; background: rgba(var(--tint), .04);
+    color: var(--text-2); font: inherit; font-size: .9rem; font-weight: 550; text-align: center; cursor: pointer; }
+  button.lo-extra.bad { color: var(--crit); border-color: var(--crit-ln); background: var(--crit-bg); }
+  button.lo-extra.bad:hover:not(:disabled) { background: rgba(237, 157, 157, .2); border-color: var(--crit-ln); color: #ffb9b9; }
+  /* On white the pale-pink hover text would all but vanish: in light the red deepens instead. */
+  :root[data-theme="light"] button.lo-extra.bad:hover:not(:disabled) { background: rgba(200, 69, 63, .14); color: #a3342f; }`; }

@@ -1,0 +1,218 @@
+/* ==========================================================================
+   GM Hub — Season (standings, schedule, squad) (served as /hub/styles/web-season.css)
+
+   The hub's season.js draws the markup; this restyles it to the new look: one floating
+   14px panel split into the standings (left) and the chosen team (right), a segmented
+   League / My franchise switch, small selects, hairline rows and tabular figures.
+   ========================================================================== */
+
+/* ============ Season: standings + schedule ============ */
+/* #content sets padding:0 for the full-bleed views, so this one restores its own. The flex
+   column is what lets .sn-split take the remaining height and scroll its two panes
+   independently rather than growing the page. */
+#view-season { height: 100%; padding: 22px 28px 28px; }
+#season-content { height: 100%; display: flex; flex-direction: column; min-height: 0; }
+
+.sn-bar { display: flex; align-items: center; gap: 10px; padding: 0 0 16px; flex-wrap: wrap; }
+/* Reuses button.pv-tab from the Players mode bar so the active state reads the same way in
+   both places; here it is drawn as the segmented control of the mock (.tabs / .tab). */
+.sn-scope { display: inline-flex; gap: 4px; padding: 3px; border-radius: 9px; background: rgba(0, 0, 0, .2); }
+/* By day a black well would read as a grey smudge; a soft dark wash makes the same sunken
+   track the white chosen button sits in. */
+:root[data-theme="light"] .sn-scope { background: rgba(var(--tint), .06); }
+.sn-scope button.pv-tab {
+  border: 0; border-radius: 7px; padding: 6px 11px; background: transparent; color: var(--faint);
+  font-size: .76rem; font-weight: 500; white-space: nowrap; transition: .15s ease;
+}
+.sn-scope button.pv-tab:hover:not(:disabled) { color: var(--dim); background: transparent; border-color: transparent; }
+.sn-scope button.pv-tab.on, .sn-scope button.pv-tab.on:hover:not(:disabled) { color: var(--seg-on-tx); background: var(--seg-on); box-shadow: inset 0 0 0 1px rgba(var(--tint), .05); }
+.sn-sp { flex: 1; }
+.sn-own { font-size: .76rem; color: var(--faint); }
+.sn-select {
+  width: auto; min-height: 30px; padding: 4px 28px 4px 9px; font-size: .76rem; font-family: inherit;
+  background: var(--field); color: var(--text-2);
+  border: 1px solid var(--line-strong); border-radius: 8px; appearance: none; cursor: pointer;
+  background-image: var(--chevron);
+  background-position: calc(100% - 14px) 12px, calc(100% - 9px) 12px; background-size: 5px 5px, 5px 5px; background-repeat: no-repeat;
+}
+
+/* minmax(0,·) on both tracks: without it the schedule's long opponent names refuse to shrink
+   and push the whole split sideways instead of ellipsing. */
+.sn-split {
+  display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 0; border: 1px solid var(--line); border-radius: var(--radius);
+  background: linear-gradient(150deg, rgba(var(--tint), .017), transparent 48%), var(--surface);
+  box-shadow: var(--shadow); overflow: hidden;
+  flex: 1; min-height: 0;
+}
+.sn-left { border-right: 1px solid var(--line); padding: 14px 18px 18px; min-width: 0; overflow-y: auto; }
+.sn-right { padding: 16px 20px 20px; min-width: 0; overflow-y: auto; }
+.sn-left > .hint, .sn-right > .hint { font-size: .84rem; color: var(--dim); margin: 6px 0 12px; }
+.sn-left > .hint.quiet, .sn-right > .hint.quiet { font-size: .78rem; color: var(--faint); }
+
+.sn-tbl { display: grid; font-variant-numeric: tabular-nums; }
+/* W–L gets 62px, not the 46px a "27–33" needs, so a 3-digit season ("102–98") still fits and
+   the column never reflows mid-season. */
+.sn-tbl.league { grid-template-columns: 30px minmax(0,1.15fr) minmax(0,0.85fr) 64px 60px; }
+.sn-tbl.mine   { grid-template-columns: 88px minmax(0,1fr) 64px 60px 78px; }
+.sn-tbl > .h {
+  font-size: .64rem; text-transform: uppercase; letter-spacing: 0.08em;
+  color: var(--faint); font-weight: 700; padding: 2px 8px 10px;
+  border-bottom: 1px solid var(--line);
+}
+.sn-tbl > .h.r { text-align: right; }
+
+/* Each row is one button spanning every column, so the whole row is the click target. */
+.sn-row {
+  display: grid; grid-column: 1 / -1; grid-template-columns: subgrid;
+  align-items: baseline; text-align: left;
+  padding: 0; background: none; border: none; border-bottom: 1px solid var(--line-soft);
+  border-radius: 0; color: #aeb4b8; font-family: inherit; cursor: pointer; font-size: inherit;
+  transition: background-color .12s ease;
+}
+.sn-row .c { padding: 9px 8px; font-size: .78rem; overflow: hidden; }
+.sn-row .c.r { text-align: right; }
+.sn-row .ell { text-overflow: ellipsis; white-space: nowrap; }
+.sn-row .dim { color: var(--faint); }
+.sn-row .tm { color: var(--text); font-weight: 500; }
+.sn-row .tier { color: var(--faint); font-size: .64rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; }
+.sn-row .wl { font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--text-2); }
+.sn-row .of { color: var(--faint); font-size: .68rem; }
+.sn-row:hover:not(:disabled) { background: rgba(var(--tint), .025); border-color: var(--line-soft); color: #aeb4b8; }
+/* The row's plain cells are a light grey by night, which would all but vanish on white, so by
+   day they take the dim text colour instead. */
+:root[data-theme="light"] .sn-row,
+:root[data-theme="light"] .sn-row:hover:not(:disabled) { color: var(--dim); }
+/* The GM's own teams in the League table get a faint neutral wash plus a heavier name. In My
+   franchise every row is the GM's own, so a wash there would mark nothing and only tint the
+   whole table; it keeps just the heavier name. The My franchise exclusion sits inside :where()
+   so it adds no weight: the rule stays as light as .sn-row.sel, which comes later and so still
+   wins, and My franchise rows fall back to the plain hover wash. The own row's hover is a step
+   darker than its rest, so hovering it does not make it lighter. */
+.sn-row.own:not(:where(.sn-tbl.mine *)) { background: rgba(var(--tint), .035); }
+.sn-row.own:not(:where(.sn-tbl.mine *)):hover:not(:disabled) { background: rgba(var(--tint), .055); }
+.sn-row.own .tm { color: var(--text); font-weight: 650; }
+.sn-row.sel, .sn-row.sel:hover:not(:disabled) { background: rgba(67, 214, 231, .07); box-shadow: inset 2px 0 0 var(--accent); }
+.sn-row.sel .tm { color: var(--accent-soft); }
+.sn-star { color: var(--warn); font-style: normal; font-size: .62rem; vertical-align: 1px; }
+
+.sn-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; padding-bottom: 12px; border-bottom: 1px solid var(--line); margin-bottom: 14px; }
+.sn-head h1 { font-family: var(--font); font-weight: 700; font-size: 1.25rem; letter-spacing: -0.04em; line-height: 1.1; margin: 0; }
+.sn-meta { font-size: .74rem; color: var(--faint); font-variant-numeric: tabular-nums; }
+
+.sn-sched { display: grid; font-variant-numeric: tabular-nums; }
+.sn-m {
+  display: grid; grid-template-columns: 36px minmax(0,1.1fr) minmax(0,1fr) 52px 66px;
+  gap: 6px; align-items: baseline; padding: 7px 8px;
+  border-bottom: 1px solid var(--line-soft); font-size: .78rem; color: var(--text-2);
+}
+.sn-m .mno { color: var(--faint); font-size: .7rem; font-weight: 600; }
+.sn-m .opp, .sn-m .ofr { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sn-m .ofr { color: var(--faint); font-size: .72rem; }
+.sn-m .res { text-align: right; font-weight: 650; }
+.sn-m .res.w { color: var(--ok); }
+.sn-m .res.l { color: var(--crit); }
+.sn-m .res.d { color: var(--warn); }
+.sn-m .gls { text-align: right; color: var(--faint); font-size: .72rem; }
+
+.sn-tot { margin: 10px 0 0; font-size: .76rem; color: var(--dim); font-variant-numeric: tabular-nums; }
+.sn-tot strong { color: var(--text); font-weight: 650; }
+
+/* The squad, above everything else in the pane: after picking a team off a fixture list, who
+   they actually are is the first question. */
+.sn-sq { margin-bottom: 22px; }
+.sn-sq h2 {
+  font-family: var(--font); font-weight: 650; font-size: .92rem; letter-spacing: -.025em; margin: 0 0 8px;
+  display: flex; align-items: baseline; gap: 8px;
+}
+.sn-sqt {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) 50px 48px 36px 54px 52px 34px 34px 34px;
+  font-variant-numeric: tabular-nums;
+}
+.sn-sqt > .c.wl { white-space: nowrap; }
+.sn-sqt > .h {
+  font-size: .64rem; text-transform: uppercase; letter-spacing: 0.08em;
+  color: var(--faint); font-weight: 700; padding: 2px 6px 9px;
+  border-bottom: 1px solid var(--line);
+}
+.sn-sqt > .h.r { text-align: right; }
+.sn-sqt > .c {
+  padding: 8px 6px; font-size: .78rem; overflow: hidden; color: var(--text-2);
+  border-bottom: 1px solid var(--line-soft);
+}
+.sn-sqt > .c.r { text-align: right; }
+/* The squad, schedule and results lists stack in one pane, so their outer cells share the 8px
+   inset the schedule rows need for the next-up accent bar. Only the first and last of the nine
+   columns take it: the narrow stat columns between keep 6px so their figures still fit. */
+.sn-sqt > :nth-child(9n+1) { padding-left: 8px; }
+.sn-sqt > :nth-child(9n) { padding-right: 8px; }
+.sn-sqt > .c.dim { color: var(--faint); }
+.sn-sqt > .c.nm { text-overflow: ellipsis; white-space: nowrap; color: var(--text); font-weight: 500; }
+.sn-sqt .sq-multi { margin-left: 6px; color: var(--faint); font-size: .68rem; font-weight: 400; }
+/* A name is a way into that player's profile, so it has to look like one. */
+button.sq-open {
+  background: none; border: none; border-bottom: 1px solid var(--line-soft);
+  border-radius: 0; font: inherit; color: var(--text); text-align: left; cursor: pointer;
+  transition: color .12s ease;
+}
+button.sq-open:hover:not(:disabled) { color: var(--accent-soft); background: none; border-color: var(--line-soft); }
+button.sq-open:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 6px; }
+/* SBV is the one number here that ranks players against each other, so it carries the accent. */
+.sn-sqt > .c.sbv { color: var(--accent-soft); font-weight: 650; }
+/* A real zero before the season starts, not a value worth drawing the eye to. */
+.sn-sqt > .c.sbv.zero { color: var(--ghost); font-weight: 500; }
+.sn-sqt .none { color: var(--ghost); }
+
+/* The published fixture list. Sits above the results, because "who's next" is the question
+   this tab gets opened for; the results below are the record of what already happened. */
+.sn-fx { margin-bottom: 22px; }
+.sn-fx h2, .sn-res h2 {
+  font-family: var(--font); font-weight: 650; font-size: .92rem; letter-spacing: -.025em; margin: 0 0 8px;
+  display: flex; align-items: baseline; gap: 8px;
+}
+.sn-res { margin-top: 4px; }
+
+.sn-fxl { display: grid; font-variant-numeric: tabular-nums; }
+.sn-fxr {
+  display: grid; grid-template-columns: minmax(0,0.9fr) minmax(0,1.2fr) 100px 66px;
+  gap: 8px; align-items: baseline; padding: 7px 8px;
+  border-bottom: 1px solid var(--line-soft); font-size: .78rem; color: var(--text-2);
+}
+.sn-fxr .md { color: var(--dim); font-size: .74rem; }
+/* season.js marks these 'ell', but that rule only lives under .sn-row; without their own nowrap
+   a long match day or team name wraps and makes its row taller than the rest. */
+.sn-fxr .md, .sn-fxr .opp { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sn-fxr .dt { color: var(--dim); font-size: .74rem; text-align: right; white-space: nowrap; }
+.sn-fxr .tag { font-size: .6rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--faint); text-align: right; }
+
+/* Played match days recede so the eye lands on what is still to come. */
+.sn-fxr.past { opacity: 0.45; }
+/* Light text on white fades much further at the same opacity than it does in dark, so a finished
+   season read as disabled; a lighter fade keeps played rows readable while still receding. */
+:root[data-theme="light"] .sn-fxr.past { opacity: .62; }
+/* The next one up — the single most useful line on the page, so it gets the accent. */
+.sn-fxr.next {
+  background: var(--accent-bg);
+  box-shadow: inset 2px 0 0 var(--accent);
+  border-radius: 0 8px 8px 0; border-bottom-color: transparent;
+}
+.sn-fxr.next .md, .sn-fxr.next .dt { color: var(--accent-soft); }
+.sn-fxr.next .opp { color: var(--text); font-weight: 600; }
+
+/* On a phone the schedule list is only about 335px wide inside its card, and the desktop's fixed
+   date and tag columns plus 8px insets leave the match day too little room for "Match Day 14".
+   A date column sized to "Wed, Aug 26", a tag column sized to "PRESEASON" and a 4px inset hand
+   that width back to the two text columns. The tag column stays a fixed width rather than auto,
+   because each row is its own grid and auto would move the date column from row to row.
+   Results take the same 4px inset so the two lists still line up, and pay for it with a 4px
+   gap instead of 6px: the four gaps hand back the 8px the inset costs, so the team names keep
+   exactly the width they had with no inset (their phone columns are set with the other phone
+   rules in hub-phone-more.js). */
+#view-season[data-phone] .sn-fxr { grid-template-columns: minmax(0,.9fr) minmax(0,1.2fr) 70px 60px; gap: 6px; padding: 7px 4px; }
+#view-season[data-phone] .sn-m { padding: 7px 4px; gap: 4px; }
+
+@media (max-width: 900px) {
+  .sn-split { grid-template-columns: 1fr; }
+  .sn-left { border-right: none; border-bottom: 1px solid var(--line); }
+}

@@ -9,7 +9,7 @@
 // One card serves both pages, in the order the GM asked for: name, MMR and the button; then
 // the round and the flags; then the scouts' ratings; then what each scout wrote.
 
-const PHONE = window.matchMedia("(max-width: 720px)");
+const PHONE = window.matchMedia("(max-width: 760px)");
 const SLOTS = 4;   // the hub's PLANNED_SLOTS
 const CATS = [["POS", "Possession"], ["DEF", "Defensive rotations"], ["OFF", "Offensive rotations"], ["PER", "Personality"], ["DEC", "Decision making"]];
 const FLAGS = [["draft", "Draft"], ["sign", "Sign"], ["dnd", "DND"]];
@@ -40,7 +40,7 @@ function ratings(scores) {
   if (!scores?.some((v) => v != null)) return "";
   return `<div class="ph-rt">${CATS.map(([short, full], i) => {
     const v = scores[i];
-    return `<div class="${v == null ? "" : v >= 8 ? "hi" : v < 6 ? "lo" : ""}" title="${full}">${v == null ? "–" : fmt(v, 1)}<small>${short}</small></div>`;
+    return `<div class="${v == null ? "unset" : v >= 8 ? "hi" : v < 6 ? "lo" : ""}" title="${full}">${v == null ? "–" : fmt(v, 1)}<small>${short}</small></div>`;
   }).join("")}</div>`;
 }
 
@@ -108,7 +108,7 @@ function planner() {
   function keeper(e) {
     if (!e.keeperRound) return "";
     const r = Number(e.keeperRound), have = Number(data.ownedRoundCounts?.[String(r)] ?? 0), want = demand().get(r) ?? 0;
-    return `<span class="ph-keep ${have === 0 || want > have ? "short" : ""}" title="Keeper round">R${r}</span>`;
+    return `<span class="ph-keep r${r} ${have === 0 || want > have ? "short" : ""}" title="Keeper round">R${r}</span>`;
   }
 
   function flags(e) {
@@ -150,7 +150,7 @@ function planner() {
     const need = [...demand().entries()].map(([r, want]) => [r, want - Number(counts[String(r)] ?? 0)]).filter(([, short]) => short > 0).sort((a, b) => a[0] - b[0]);
     const picks = Object.keys(counts).map(Number).sort((a, b) => a - b).map((r) => {
       const have = Number(counts[String(r)]), short = (demand().get(r) ?? 0) > have;
-      return `<span class="ph-pk ${short ? "short" : ""}">R${r}${have > 1 ? `×${have}` : ""}</span>`;
+      return `<span class="ph-pk r${r} ${short ? "short" : ""}">R${r}${have > 1 ? `×${have}` : ""}</span>`;
     }).join("") || `<span class="ph-dim">no picks held</span>`;
 
     const body = tab === "roster" ? `
@@ -465,7 +465,7 @@ function longlist() {
       <div class="ph-row"><span class="ph-nm">${esc(e.playerName)}</span><span class="ph-dim">${esc(facts)}</span><span class="ph-sp"></span>
         <span class="ph-mmr">${e.mmr == null ? "" : num(e.mmr)}</span></div>
       <div class="ph-flags">
-        <select class="ph-fl rd" data-round="${e.entryId}" aria-label="The round you would take ${esc(e.playerName)} at"><option value="">Round –</option>${[1, 2, 3, 4, 5, 6].map((n) => `<option value="${n}" ${e.targetRound === n ? "selected" : ""}>Round ${n}</option>`).join("")}</select>
+        <label class="ph-fl rd ph-rdpick"><span aria-hidden="true">Round ${e.targetRound ?? "–"}</span><select data-round="${e.entryId}" aria-label="The round you would take ${esc(e.playerName)} at"><option value="">Round –</option>${[1, 2, 3, 4, 5, 6].map((n) => `<option value="${n}" ${e.targetRound === n ? "selected" : ""}>Round ${n}</option>`).join("")}</select></label>
         ${FLAGS.map(([k, label]) => `<button class="ph-fl ${e.designation === k ? k : ""}" data-flag="${k}" data-entry="${e.entryId}" aria-pressed="${e.designation === k}">${label}</button>`).join("")}
         <button class="ph-fl ${e.priority ? "pri" : ""}" data-flag="priority" data-entry="${e.entryId}" aria-pressed="${Boolean(e.priority)}" ${e.designation === "dnd" ? "disabled" : ""}>Priority</button>
       </div>
@@ -528,8 +528,11 @@ function longlist() {
     });
     root.querySelector("#ph-ll-add").addEventListener("click", openAdd);
     const entry = (id) => state.entries.find((e) => e.entryId === id);
-    root.querySelectorAll("select[data-round]").forEach((s) => s.addEventListener("change", () =>
-      act("longlist.setRound", { entryId: Number(s.dataset.round), round: s.value ? Number(s.value) : null })));
+    root.querySelectorAll("select[data-round]").forEach((s) => s.addEventListener("change", () => {
+      // The pill shows the pick straight away; the save that follows redraws the card anyway.
+      s.previousElementSibling.textContent = s.selectedOptions[0]?.textContent ?? "Round –";
+      act("longlist.setRound", { entryId: Number(s.dataset.round), round: s.value ? Number(s.value) : null });
+    }));
     root.querySelectorAll("button[data-flag]").forEach((b) => b.addEventListener("click", () => {
       const id = Number(b.dataset.entry), e = entry(id), k = b.dataset.flag;
       if (k === "priority") act("longlist.setPriority", { entryId: id, priority: !e.priority });
@@ -775,106 +778,168 @@ function longlist() {
 const style = document.createElement("style");
 style.textContent = `
   .ph-page { display: none; }
-  @media (max-width: 720px) {
+  @media (max-width: 760px) {
     #view-roster[data-phone] > #roster-content, #view-longlist[data-phone] > #longlist-content { display: none; }
     #view-roster[data-phone], #view-longlist[data-phone] { height: 100%; }
     .ph-page { display: flex; flex-direction: column; height: 100%; min-height: 0; }
     .ph-page[hidden] { display: none; }
   }
-  .ph-pin { flex: none; display: flex; flex-direction: column; gap: 7px; padding: 10px 12px; background: var(--surface); border-bottom: 1px solid var(--line); }
-  .ph-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 10px 10px 44px; display: flex; flex-direction: column; gap: 10px; }
+  /* the pinned head under the top bar, and the page that scrolls under it */
+  .ph-pin { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 10px 14px; background: rgba(var(--ground), .86); backdrop-filter: blur(14px); border-bottom: 1px solid var(--line); }
+  .ph-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 14px 44px; display: flex; flex-direction: column; gap: 12px; }
   .ph-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
   .ph-sp { flex: 1; }
-  .ph-dim { color: var(--faint); font-size: 12px; margin: 0; }
-  .ph-lbl { font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); font-weight: 600; margin: 0; }
-  .ph-nm { font-weight: 600; font-size: 15px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .ph-nm.big { font-family: var(--serif); font-weight: 500; font-size: 20px; }
-  .ph-tier { font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); font-weight: 700; }
-  .ph-mmr { font-variant-numeric: tabular-nums; color: var(--text); white-space: nowrap; }
-  .ph-rk { width: 18px; flex: none; text-align: center; color: var(--faint); font-variant-numeric: tabular-nums; }
-  button.ph-dd { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 8px 10px; background: var(--raised); border: 1px solid var(--line); border-radius: 6px; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
-  button.ph-icon { width: 38px; height: 38px; flex: none; background: var(--raised); border: 1px solid var(--line); border-radius: 6px; color: var(--dim); font-size: 18px; cursor: pointer; }
-  button.ph-icon.ph-dndq { border-color: #5a2f33; color: #c98a8f; }
-  .ph-pin select { flex: 1; min-width: 0; font: inherit; padding: 8px 6px; background: var(--raised); color: var(--dim); border: 1px solid var(--line); border-radius: 6px; }
-  .ph-pin .ph-find { width: 100%; font: inherit; font-size: 16px; padding: 8px 10px; background: var(--raised); color: var(--text); border: 1px solid var(--line); border-radius: 6px; }
+  .ph-dim { color: var(--faint); font-size: .74rem; margin: 0; }
+  .ph-lbl { font-size: .72rem; letter-spacing: .12em; text-transform: uppercase; color: var(--faint); font-weight: 750; margin: 0; }
+  .ph-nm { font-weight: 650; font-size: .92rem; letter-spacing: -.02em; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ph-nm.big { font-size: 1.15rem; letter-spacing: -.03em; }
+  /* a tier's name: a small badge in the tier's colour (tier-colors.js wraps it in span.tierc) */
+  .ph-tier { flex: none; font-size: .66rem; letter-spacing: .04em; text-transform: uppercase; font-weight: 750; color: var(--dim); }
+  .ph-tier > span.tierc { display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 6px; line-height: 1;
+    border: 1px solid color-mix(in srgb, var(--tierc) 40%, transparent); background: color-mix(in srgb, var(--tierc) 12%, transparent); }
+  .ph-mmr { font-variant-numeric: tabular-nums; font-weight: 700; color: var(--text); white-space: nowrap; }
+  .ph-rk { width: 20px; flex: none; text-align: center; color: var(--faint); font-size: .74rem; font-variant-numeric: tabular-nums; }
+  button.ph-dd { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: 40px; min-height: 0; padding: 0 12px;
+    background: rgba(var(--tint), .04); border: 1px solid var(--line-strong); border-radius: 10px; color: var(--text-2); font: inherit; font-size: .84rem; text-align: left; cursor: pointer; }
+  button.ph-dd .ph-nm { font-size: .84rem; }
+  button.ph-icon { width: 40px; height: 40px; min-height: 0; flex: none; display: grid; place-items: center; padding: 0; background: rgba(var(--tint), .04);
+    border: 1px solid var(--line-strong); border-radius: 10px; color: var(--dim); font-size: 18px; line-height: 1; cursor: pointer; }
+  button.ph-icon.ph-dndq { border-color: var(--crit-ln); color: var(--crit); background: var(--crit-bg); }
+  .ph-pin select { flex: 1; min-width: 0; min-height: 40px; padding: 4px 28px 4px 12px; font-size: 16px; }
+  .ph-capbar { height: 5px; border-radius: 99px; background: rgba(var(--tint), .055); overflow: hidden; }
+  .ph-capbar i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #5fc9a4, var(--ok)); }
+  .ph-capbar.tight i { background: linear-gradient(90deg, #d9a74a, var(--warn)); } .ph-capbar.over i { background: linear-gradient(90deg, var(--crit-strong), var(--crit)); }
+  /* By day the good and warning colours are darker, so the bar starts from a deeper shade of each to keep the same gentle rise. */
+  :root[data-theme="light"] .ph-capbar i { background: linear-gradient(90deg, #3faa83, var(--ok)); }
+  :root[data-theme="light"] .ph-capbar.tight i { background: linear-gradient(90deg, #c78f2a, var(--warn)); }
+  /* The light rule above outranks the plain over rule, so the over state has to be said again here or an over-cap bar would show green. */
+  :root[data-theme="light"] .ph-capbar.over i { background: linear-gradient(90deg, var(--crit-strong), var(--crit)); }
+  .ph-capline { font-variant-numeric: tabular-nums; font-size: .74rem; color: var(--dim); }
+  .ph-pin .ph-find { width: 100%; box-sizing: border-box; min-height: 40px; font: inherit; font-size: 16px; padding: 4px 12px;
+    background: var(--field); color: var(--text); border: 1px solid var(--line-strong); border-radius: 10px; }
   .ph-pin .ph-find::placeholder { color: var(--faint); }
+  .ph-pin .ph-find:focus-visible { outline: none; border-color: var(--accent-ln); box-shadow: 0 0 0 3px var(--accent-bg); }
   .ph-card[hidden] { display: none; }
-  .ph-capbar { height: 6px; border-radius: 3px; background: var(--raised); overflow: hidden; }
-  .ph-capbar i { display: block; height: 100%; background: var(--ok); }
-  .ph-capbar.tight i { background: var(--warn); } .ph-capbar.over i { background: var(--crit); }
-  .ph-capline { font-variant-numeric: tabular-nums; font-size: 13.5px; color: var(--dim); }
   .ph-capline b { color: var(--text); }
   .ph-left.ok { color: var(--ok); } .ph-left.tight { color: var(--warn); } .ph-left.over { color: var(--crit); }
-  .ph-picks { flex-wrap: wrap; gap: 5px; font-size: 12px; }
-  .ph-pk { padding: 2px 7px; border-radius: 3px; background: var(--raised); color: var(--dim); font-variant-numeric: tabular-nums; }
-  .ph-pk.short { color: var(--crit); outline: 1px solid #5a3a3e; }
-  .ph-need { color: var(--crit); font-size: 11.5px; }
-  .ph-seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
-  .ph-seg button { padding: 9px 2px; background: none; border: 0; color: var(--dim); font: inherit; font-size: 12.5px; cursor: pointer; white-space: nowrap; }
-  .ph-seg button.on { background: #1b2740; color: #bcd0f5; }
-  .ph-cards { display: flex; flex-direction: column; gap: 9px; }
-  .ph-card { background: var(--surface); border: 1px solid var(--line); border-radius: 7px; padding: 10px 11px; display: flex; flex-direction: column; gap: 8px;
+  .ph-picks { flex-wrap: wrap; gap: 6px; font-size: .74rem; }
+  /* pick and keeper chips, coloured by round (hot to cool), dashed red where a pick is missing */
+  .ph-pk, .ph-keep { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 7px; border-radius: 5px; flex: none;
+    font-size: .66rem; font-weight: 750; letter-spacing: .02em; font-variant-numeric: tabular-nums; line-height: 1;
+    --rc: var(--dim); color: var(--rc); border: 1px solid color-mix(in srgb, var(--rc) 40%, transparent); background: color-mix(in srgb, var(--rc) 12%, transparent); }
+  .ph-pk.r1, .ph-keep.r1 { --rc: var(--r1); } .ph-pk.r2, .ph-keep.r2 { --rc: var(--r2); } .ph-pk.r3, .ph-keep.r3 { --rc: var(--r3); }
+  .ph-pk.r4, .ph-keep.r4 { --rc: var(--r4); } .ph-pk.r5, .ph-keep.r5 { --rc: var(--r5); } .ph-pk.r6, .ph-keep.r6 { --rc: var(--r6); }
+  .ph-pk.short, .ph-keep.short { --rc: var(--crit); border-style: dashed; }
+  .ph-need { color: var(--crit); font-size: .74rem; }
+  /* segmented tabs */
+  .ph-seg { display: flex; gap: 4px; padding: 3px; border-radius: 9px; background: rgba(0, 0, 0, .2); }
+  /* A black wash on a white page reads as a heavy grey slab; a faint ink wash keeps the white chosen button standing out. */
+  :root[data-theme="light"] .ph-seg { background: rgba(var(--tint), .06); }
+  .ph-seg button { flex: 1; min-height: 0; padding: 8px 6px; background: transparent; border: 0; border-radius: 7px; color: var(--faint); font: inherit; font-size: .75rem; font-weight: 550; cursor: pointer; white-space: nowrap; text-align: center; }
+  .ph-seg button.on { color: var(--seg-on-tx); background: var(--seg-on); box-shadow: inset 0 0 0 1px rgba(var(--tint), .05); }
+  /* cards */
+  .ph-cards { display: flex; flex-direction: column; gap: 12px; }
+  .ph-card { position: relative; display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1px solid var(--line); border-radius: var(--radius); min-width: 0;
+    background: linear-gradient(150deg, rgba(var(--tint), .017), transparent 48%), var(--surface); box-shadow: var(--shadow);
     -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
-  .ph-card.lifted { position: relative; z-index: 5; border-color: var(--accent); box-shadow: 0 8px 22px rgba(0, 0, 0, .55); opacity: .96; }
-  .ph-dropline { height: 3px; border-radius: 2px; background: var(--accent); margin: -3px 0; }
-  .ph-btn { flex: none; font: inherit; font-size: 12px; padding: 6px 10px; border-radius: 5px; border: 1px solid var(--line); background: var(--raised); color: var(--dim); white-space: nowrap; cursor: pointer; }
-  .ph-btn.go { border-color: #35507f; background: #1b2740; color: #bcd0f5; }
-  .ph-btn.done { color: var(--ok); border-color: #2e5741; background: #16221b; }
+  .ph-card.lifted { z-index: 5; border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), var(--shadow-pop); opacity: .96; }
+  .ph-dropline { height: 2px; border-radius: 99px; background: var(--accent); box-shadow: var(--glow); margin: -1px 0; }
+  /* the longlist card's head: facts under the name, the MMR at the right */
+  .ph-longlist .ph-card > .ph-row:first-child { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "nm mmr" "facts mmr"; gap: 2px 10px; align-items: start; }
+  .ph-longlist .ph-card > .ph-row:first-child .ph-nm { grid-area: nm; }
+  .ph-longlist .ph-card > .ph-row:first-child .ph-dim { grid-area: facts; }
+  .ph-longlist .ph-card > .ph-row:first-child .ph-sp { display: none; }
+  .ph-longlist .ph-card > .ph-row:first-child .ph-mmr { grid-area: mmr; }
+  .ph-btn { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 32px; min-height: 0; padding: 0 10px; border-radius: 8px;
+    border: 1px solid var(--line-strong); background: rgba(var(--tint), .04); color: var(--text-2); font: inherit; font-size: .76rem; font-weight: 550; white-space: nowrap; cursor: pointer; }
+  .ph-btn.go { border-color: var(--accent-ln); background: var(--accent-bg); color: var(--accent-soft); font-weight: 600; }
+  .ph-btn.done { color: var(--ok); border-color: var(--ok-ln); background: var(--ok-bg); }
   .ph-btn:disabled { opacity: .4; }
+  /* By day a faded teal pill all but vanishes on white: a disabled button is drawn as a plain outline instead. */
+  :root[data-theme="light"] .ph-btn:disabled { opacity: 1; color: var(--faint); background: transparent; border-color: var(--line-strong); }
+  /* flags: pills, lit in their own colour when set */
   .ph-flags { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
-  .ph-fl { font: inherit; font-size: 11.5px; padding: 4px 9px; border-radius: 99px; border: 1px solid var(--line); background: none; color: var(--faint); cursor: pointer; }
+  .ph-fl { display: inline-flex; align-items: center; gap: 5px; height: 28px; min-height: 0; padding: 0 10px; border: 1px solid var(--line); border-radius: 99px;
+    background: transparent; color: var(--faint); font: inherit; font-size: .7rem; font-weight: 650; white-space: nowrap; line-height: 1; cursor: pointer; }
   span.ph-fl { cursor: default; }
-  .ph-fl.rd { border-radius: 4px; color: var(--text); background: var(--raised); display: inline-flex; align-items: center; gap: 5px; }
-  select.ph-fl.rd { font: inherit; font-size: 12.5px; padding: 6px 8px; border: 1px solid var(--line); }
-  .ph-fl.draft { border-color: #35507f; color: #bcd0f5; background: #1b2740; }
-  .ph-fl.sign { border-color: #2e5741; color: var(--ok); background: #16221b; }
-  .ph-fl.dnd { border-color: #5a3a3e; color: var(--crit); background: #241517; }
-  .ph-fl.pri { border-color: #4a3c22; color: #d9b775; background: #221d13; }
+  .ph-fl.rd { color: var(--text-2); border-color: var(--line-strong); background: rgba(var(--tint), .04); }
+  /* The round pill is a label showing the pick at the pills' size, with the real select laid over it unseen. The select keeps a 16px
+     font, because iOS Safari zooms the page into any field smaller than that when it gets focus. Three classes, so the
+     chevron is not wiped by the background the plain round pill sets, and no margin, as the page gives every label one. */
+  .ph-fl.rd.ph-rdpick { position: relative; margin: 0; padding: 0 24px 0 10px; cursor: pointer;
+    background-image: linear-gradient(45deg, transparent 50%, var(--faint) 50%), linear-gradient(135deg, var(--faint) 50%, transparent 50%);
+    background-position: calc(100% - 13px) calc(50% - 1px), calc(100% - 9px) calc(50% - 1px); background-size: 4px 4px; background-repeat: no-repeat; }
+  .ph-rdpick select { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; margin: 0; padding: 0; border: 0; opacity: 0; font-size: 16px; cursor: pointer; appearance: none; }
+  .ph-rdpick:has(select:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .ph-fl.draft { border-color: var(--info-ln); color: var(--info-tx); background: var(--info-bg); }
+  .ph-fl.sign { border-color: var(--ok-ln); color: var(--ok); background: var(--ok-bg); }
+  .ph-fl.dnd { border-color: var(--crit-ln); color: var(--crit); background: var(--crit-bg); }
+  .ph-fl.pri { border-color: var(--warn-ln); color: var(--warn); background: var(--warn-bg); }
   .ph-fl:disabled { opacity: .35; }
-  .ph-keep { font-size: 11px; padding: 2px 6px; border-radius: 3px; border: 1px solid #2e5741; color: var(--ok); flex: none; }
-  .ph-keep.short { border-color: #5a3a3e; color: var(--crit); }
-  .ph-rt { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
-  .ph-rt div { background: var(--raised); border-radius: 4px; padding: 5px 0 4px; text-align: center; font-variant-numeric: tabular-nums; font-size: 13.5px; }
-  .ph-rt small { display: block; font-size: 9px; letter-spacing: .05em; color: var(--faint); }
-  .ph-rt .hi { color: var(--ok); } .ph-rt .lo { color: var(--warn); }
-  .ph-cm { max-height: 92px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding: 7px 9px; background: var(--bg); border: 1px solid var(--line); border-radius: 5px;
-    font-size: 12.5px; color: var(--dim); -webkit-user-select: text; user-select: text; }
-  .ph-cm b { color: var(--text); font-size: 12px; }
-  .ph-cm span.out { opacity: .6; }
-  .ph-cm i, .ph-amb { color: #d9b775; font-style: normal; }
-  .ph-card > .ph-foot:last-child { margin-top: auto; }
-  .ph-own { margin: 0; font-size: 12.5px; color: var(--dim); border-left: 2px solid var(--line); padding-left: 8px; }
-  .ph-list { background: var(--surface); border: 1px solid var(--line); border-radius: 7px; }
-  button.ph-line { display: flex; align-items: center; gap: 8px; width: 100%; padding: 12px 11px; background: none; border: 0; border-bottom: 1px solid var(--line); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
-  button.ph-line:last-child { border-bottom: 0; }
-  .ph-und { color: var(--faint); font-style: italic; }
-  .ph-link { background: none; border: 0; padding: 0; color: var(--accent); font: inherit; font-size: 12.5px; cursor: pointer; }
-  .ph-plan { display: flex; flex-direction: column; gap: 5px; }
-  .ph-page textarea, .ph-sheet textarea, .ph-sheet input[type="text"] { width: 100%; box-sizing: border-box; background: var(--bg); border: 1px solid var(--line); border-radius: 5px; color: var(--text); font: inherit; font-size: 16px; padding: 9px 10px; resize: none; }
-  .ph-at { font-size: 12px; color: var(--faint); display: inline-flex; align-items: center; gap: 6px; }
-  .ph-at select { font: inherit; padding: 6px; background: var(--raised); color: var(--dim); border: 1px solid var(--line); border-radius: 5px; }
-  .ph-hint, .ph-empty { margin: 0; font-size: 12.5px; color: var(--faint); }
-  .ph-empty { padding: 18px 6px; color: var(--dim); }
-  .ph-flash { flex: none; margin: 0; padding: 0 12px; font-size: 12.5px; color: var(--warn); }
-  .ph-flash:not(:empty) { padding: 8px 12px calc(8px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--line); background: var(--surface); }
-  .ph-scrim { position: fixed; inset: 0; z-index: 50; background: rgba(0, 0, 0, .55); display: flex; align-items: flex-end; }
-  .ph-sheet { width: 100%; max-height: 86%; overflow-y: auto; background: var(--surface); border-top: 1px solid var(--line); border-radius: 14px 14px 0 0;
-    padding: 8px 14px calc(16px + env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; gap: 9px; }
-  .ph-bar { width: 36px; height: 4px; border-radius: 2px; background: var(--line); align-self: center; flex: none; }
-  .ph-act { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; padding: 13px 4px; background: none; border: 0; border-top: 1px solid var(--line);
-    color: var(--text); font: inherit; font-size: 15px; text-align: left; cursor: pointer; }
-  .ph-act small { color: var(--faint); font-size: 12px; }
-  .ph-act.go { color: var(--accent); } .ph-act.bad { color: var(--crit); } .ph-act.on { color: var(--accent); }
+  /* the scouts' ratings as tiles */
+  .ph-rt { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+  .ph-rt div { padding: 7px 4px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--inset); text-align: center;
+    font-variant-numeric: tabular-nums; font-size: .95rem; font-weight: 680; letter-spacing: -.04em; color: var(--text); }
+  .ph-rt small { display: block; margin-top: 2px; color: var(--faint); font-size: .62rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+  .ph-rt .hi { color: var(--ok); } .ph-rt .lo { color: var(--warn); } .ph-rt .unset { color: var(--ghost); }
+  .ph-cm { max-height: 96px; overflow-y: auto; display: grid; gap: 4px; padding: 8px 10px; border: 1px solid var(--line-soft); border-radius: 8px; background: var(--inset);
+    font-size: .74rem; color: var(--dim); -webkit-user-select: text; user-select: text; }
+  .ph-cm b { color: var(--text-2); font-weight: 600; }
+  .ph-cm span.out { opacity: .55; }
+  .ph-cm i, .ph-amb { color: var(--warn); font-style: normal; }
+  .ph-card > .ph-foot:last-child { margin-top: 2px; }
+  .ph-own { margin: 0; font-size: .76rem; color: var(--dim); border-left: 2px solid var(--line-strong); padding-left: 9px; }
+  /* the roster's four lines */
+  .ph-list { display: grid; gap: 6px; }
+  button.ph-line { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 46px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px;
+    background: rgba(var(--tint), .02); color: var(--text-2); font: inherit; font-size: .84rem; text-align: left; cursor: pointer; }
+  button.ph-line .ph-nm { font-size: .84rem; font-weight: 550; }
+  button.ph-line .ph-rk { width: 24px; text-align: right; font-size: .72rem; }
+  button.ph-line:has(.ph-und) { border-style: dashed; }
+  .ph-und { color: var(--faint); }
+  button.ph-line .ph-link { color: var(--faint); }
+  .ph-link { background: none; border: 0; min-height: 0; padding: 0; color: var(--accent); font: inherit; font-size: .74rem; cursor: pointer; }
+  .ph-plan { display: flex; flex-direction: column; gap: 5px; margin: 0; }
+  .ph-page textarea, .ph-sheet textarea, .ph-sheet input[type="text"] { width: 100%; box-sizing: border-box; min-height: 0; padding: 9px 12px; font-size: 16px; resize: none;
+    background: var(--field); color: var(--text-2); border: 1px solid var(--line-strong); border-radius: 10px; }
+  .ph-at { font-size: .74rem; color: var(--faint); display: inline-flex; align-items: center; gap: 6px; margin: 0; }
+  .ph-at select { width: auto; min-width: 72px; min-height: 36px; padding: 2px 28px 2px 10px; font-size: 16px; }
+  .ph-hint, .ph-empty { margin: 0; font-size: .78rem; color: var(--faint); }
+  .ph-empty { padding: 18px 6px; color: var(--dim); font-size: .86rem; }
+  .ph-flash { flex: none; margin: 0; padding: 0 14px; font-size: .8rem; color: var(--warn); }
+  .ph-flash:not(:empty) { padding: 8px 14px calc(8px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--line); background: rgba(var(--ground), .86); backdrop-filter: blur(14px); }
+  /* bottom sheets */
+  .ph-scrim { position: fixed; inset: 0; z-index: 50; background: rgba(4, 6, 8, .72); backdrop-filter: blur(6px); display: flex; align-items: flex-end; }
+  /* By day a near-black scrim turns the page into a dark slab; a lighter ink wash still sets the sheet apart. */
+  :root[data-theme="light"] .ph-scrim { background: rgba(16, 24, 32, .38); }
+  .ph-sheet { width: 100%; max-height: 90%; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding: 0 20px calc(18px + env(safe-area-inset-bottom, 0px));
+    border: 1px solid var(--line-strong); border-bottom: 0; border-radius: 16px 16px 0 0; box-shadow: var(--shadow-pop);
+    background: linear-gradient(150deg, rgba(var(--tint), .02), transparent 48%), var(--surface); animation: ph-rise .2s ease; }
+  @keyframes ph-rise { from { opacity: 0; transform: translateY(8px); } }
+  @media (prefers-reduced-motion: reduce) { .ph-sheet { animation: none; } }
+  .ph-bar { width: 40px; height: 4px; margin: 8px 0 -2px; border-radius: 99px; background: rgba(var(--tint), .14); align-self: center; flex: none; }
+  .ph-sheet > .ph-dim { margin-top: -6px; }
+  .ph-act { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 46px; margin: 0; padding: 9px 12px; border: 1px solid var(--line); border-radius: 10px;
+    background: rgba(var(--tint), .02); color: var(--text-2); font: inherit; font-size: .9rem; font-weight: 500; text-align: left; cursor: pointer; }
+  .ph-act > span:first-child { min-width: 0; }
+  .ph-act small { margin-left: auto; color: var(--faint); font-size: .74rem; white-space: nowrap; text-align: right; }
+  .ph-act.on { border-color: var(--accent-ln); background: var(--accent-bg); }
+  .ph-act.go { justify-content: center; flex-wrap: wrap; gap: 2px 10px; color: var(--accent-soft); border-color: var(--accent-ln); background: var(--accent-bg); font-weight: 600; }
+  .ph-act.go small { flex-basis: 100%; margin: 0; text-align: center; color: var(--accent-soft); opacity: .75; }
+  .ph-act.go small:empty { display: none; }
+  .ph-act.bad { justify-content: center; color: var(--crit); border-color: var(--crit-ln); background: var(--crit-bg); }
   .ph-act:disabled { opacity: .45; }
-  .ph-act select { font: inherit; padding: 6px 10px; background: var(--raised); color: var(--text); border: 1px solid var(--line); border-radius: 5px; }
-  .ph-results { display: flex; flex-direction: column; min-height: 120px; }
-  .ph-slide { display: flex; flex-direction: column; gap: 4px; padding: 7px 0; font-size: 13.5px; color: var(--dim); }
-  .ph-slide output { min-width: 26px; text-align: right; font-size: 17px; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; }
-  .ph-slide output.unset { color: var(--faint); font-weight: 400; }
-  .ph-slide input[type="range"] { width: 100%; height: 30px; margin: 0; accent-color: var(--accent); }
-  .ph-slide input[type="range"].unset { accent-color: var(--faint); opacity: .55; }
-  .ph-ticks { display: flex; justify-content: space-between; font-size: 10px; color: var(--faint); }
-  .ph-undo { background: none; border: 0; color: var(--accent); font: inherit; font-size: 12px; padding: 2px 6px; cursor: pointer; }
+  .ph-act select { margin-left: auto; width: auto; min-width: 84px; min-height: 36px; padding: 2px 28px 2px 10px; font-size: 16px; }
+  .ph-results { display: flex; flex-direction: column; gap: 6px; min-height: 120px; }
+  /* the sliders of the scouting sheet */
+  .ph-slide { display: flex; flex-direction: column; gap: 4px; padding: 2px 0; font-size: .84rem; color: var(--text-2); }
+  .ph-slide output { min-width: 2ch; text-align: right; font-size: 1rem; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; }
+  .ph-slide output.unset { color: var(--ghost); font-weight: 400; }
+  .ph-slide input[type="range"] { width: 100%; height: 4px; margin: 0; padding: 12px 0; box-sizing: content-box; background-clip: content-box; }
+  .ph-slide input[type="range"].unset { opacity: .45; }
+  .ph-slide input[type="range"].unset::-webkit-slider-thumb { background: var(--faint); box-shadow: none; }
+  .ph-ticks { display: flex; justify-content: space-between; color: var(--faint); font-size: .68rem; padding: 0 6px; margin-top: -8px; }
+  .ph-undo { background: none; border: 0; min-height: 0; color: var(--accent); font: inherit; font-size: .74rem; padding: 2px 6px; cursor: pointer; }
   .ph-undo[hidden] { display: none; }
   .ph-page button:focus-visible, .ph-sheet button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }`;
 document.head.appendChild(style);

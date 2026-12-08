@@ -128,37 +128,45 @@ export function mountWhatsNewSetting(version) {
 const style = document.createElement("style");
 style.textContent = `
   html.wn-locked { overflow: hidden; }
-  .wn-scrim { position: fixed; inset: 0; z-index: 46; background: rgba(6, 8, 10, .72); display: flex; align-items: flex-start;
-    justify-content: center; padding: 28px 16px; overflow-y: auto; }
-  .wn-card { width: min(560px, 100%); margin: auto 0; background: var(--surface); border: 1px solid var(--line); border-radius: 6px;
-    padding: 18px 20px 16px; display: flex; flex-direction: column; gap: 12px; box-shadow: 0 24px 60px -20px #000; color: var(--text);
-    font-family: var(--sans); font-size: 13px; }
+  .wn-scrim { position: fixed; inset: 0; z-index: 46; background: rgba(4, 6, 8, .72); backdrop-filter: blur(6px); display: flex; align-items: flex-start;
+    justify-content: center; padding: 20px; overflow-y: auto; }
+  /* By day a near-black scrim reads as a black sheet over a white page; a soft ink wash still sets the card apart. */
+  :root[data-theme="light"] .wn-scrim { background: rgba(16, 24, 32, .32); }
+  .wn-card { width: min(600px, 100%); margin: auto 0; border: 1px solid var(--line-strong); border-radius: 16px; overflow: hidden;
+    background: linear-gradient(150deg, rgba(var(--tint), .02), transparent 48%), var(--surface); box-shadow: var(--shadow-pop);
+    padding: 0; display: flex; flex-direction: column; color: var(--text); font-family: var(--font); font-size: .84rem; }
   .wn-card:focus { outline: none; }
-  .wn-head { display: flex; align-items: flex-start; gap: 8px; }
+  .wn-head { display: flex; align-items: center; gap: 12px; padding: 16px 20px; border-bottom: 1px solid var(--line); }
   .wn-title { flex: 1; min-width: 0; }
-  .wn-kicker { margin: 0 0 4px; font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
-  .wn-name { margin: 0; font-family: var(--serif); font-weight: 500; font-size: 24px; line-height: 1.1; color: var(--text); }
-  button.wn-close { flex: none; background: none; border: 1px solid transparent; color: var(--dim); font-size: 18px; line-height: 1;
-    padding: 4px 8px; border-radius: 3px; min-width: 32px; min-height: 32px; cursor: pointer; }
-  button.wn-close:hover { color: var(--text); border-color: var(--line); }
-  .wn-body { max-height: min(60vh, 520px); overflow-y: auto; padding-right: 4px; }
-  .wn-h { margin: 10px 0 6px; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--faint); font-weight: 500; }
+  .wn-kicker { margin: 0 0 3px; font-size: .68rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+  .wn-name { margin: 0; font-weight: 650; font-size: 1.05rem; letter-spacing: -.03em; line-height: 1.2; color: var(--text); }
+  button.wn-close { flex: none; width: 35px; height: 35px; display: grid; place-items: center; padding: 0; background: transparent; border: 1px solid transparent;
+    border-radius: 9px; color: var(--dim); font-size: 18px; line-height: 1; cursor: pointer; }
+  /* on a phone the close is a full-size tap target */
+  @media (max-width: 560px) { button.wn-close { width: 40px; height: 40px; } }
+  button.wn-close:hover { color: var(--text); border-color: var(--line); background: rgba(var(--tint), .035); }
+  .wn-body { max-height: min(60vh, 520px); overflow-y: auto; padding: 16px 20px 4px; }
+  .wn-h { margin: 14px 0 8px; font-size: .68rem; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); font-weight: 700; }
   .wn-h:first-child { margin-top: 0; }
-  .wn-list { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 7px; }
-  .wn-list li { line-height: 1.45; color: var(--text); }
-  .wn-p { margin: 0 0 8px; line-height: 1.45; }
+  .wn-list { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 8px; }
+  .wn-list li { line-height: 1.5; color: var(--text-2); }
+  .wn-list li::marker { color: var(--ghost); }
+  .wn-list strong { color: var(--text); font-weight: 650; }
+  .wn-p { margin: 0 0 8px; line-height: 1.5; color: var(--text-2); }
   .wn-dim { color: var(--dim); }
-  .wn-body code { font-family: var(--mono); font-size: 12px; background: var(--bg); border: 1px solid var(--line-soft); border-radius: 3px; padding: 0 4px; }
-  .wn-foot { display: flex; align-items: center; justify-content: flex-end; gap: 14px; padding-top: 4px; }
-  .wn-link { margin-right: auto; font-size: 12px; color: var(--dim); }
-  .wn-link:hover { color: var(--text); }
-  button.wn-ok { padding: 6px 16px; font: inherit; font-size: 13px; border-radius: 4px; background: #1b2740; border: 1px solid #35507f;
-    color: #bcd0f5; cursor: pointer; }
-  button.wn-ok:hover { background: #22304f; }
-  button.wn-ok:focus-visible, button.wn-close:focus-visible, .wn-link:focus-visible, button.wn-again:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  button.wn-again { padding: 4px 12px; font: inherit; font-size: 12.5px; border-radius: 3px; background: none;
-    border: 1px solid var(--line); color: var(--dim); cursor: pointer; }
-  button.wn-again:hover { color: var(--text); border-color: var(--dim); }
+  .wn-body code { font-family: var(--mono); font-size: .78rem; background: var(--inset); border: 1px solid var(--line); border-radius: 5px; padding: 0 5px; }
+  .wn-foot { display: flex; align-items: center; justify-content: flex-end; gap: 14px; padding: 14px 20px 18px; }
+  .wn-link { margin-right: auto; font-size: .78rem; color: var(--dim); text-decoration: none; }
+  .wn-link:hover { color: var(--text); text-decoration: underline; }
+  button.wn-ok { min-height: 36px; padding: 0 18px; font: inherit; font-size: .84rem; font-weight: 600; border-radius: 10px;
+    background: var(--accent-bg); border: 1px solid var(--accent-ln); color: var(--accent-soft); cursor: pointer; }
+  button.wn-ok:hover { background: rgba(67,214,231,.2); }
+  /* The light theme's accent is a deeper teal, so the hover wash follows it. */
+  :root[data-theme="light"] button.wn-ok:hover { background: rgba(8, 151, 170, .16); }
+  button.wn-ok:focus-visible, button.wn-close:focus-visible, .wn-link:focus-visible, button.wn-again:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--accent-ln); }
+  button.wn-again { min-height: 34px; padding: 0 14px; font: inherit; font-size: .82rem; font-weight: 500; border-radius: 9px; background: rgba(var(--tint), .03);
+    border: 1px solid var(--line-strong); color: var(--text-2); cursor: pointer; }
+  button.wn-again:hover { color: var(--text); background: rgba(var(--tint), .05); }
   @media (prefers-reduced-motion: no-preference) {
     .wn-scrim { animation: wn-fade .14s ease-out; }
     .wn-card { animation: wn-rise .16s ease-out; }
@@ -166,11 +174,12 @@ style.textContent = `
   @keyframes wn-fade { from { opacity: 0; } }
   @keyframes wn-rise { from { opacity: 0; transform: translateY(8px); } }
   @media (max-width: 560px) {
-    .wn-scrim { padding: 12px 10px; align-items: stretch; }
-    .wn-card { padding: 16px 14px 14px; margin: 0; width: 100%; }
-    .wn-name { font-size: 20px; }
-    .wn-body { max-height: none; }
-    button.wn-ok { min-height: 40px; }
+    .wn-scrim { padding: 10px; align-items: stretch; }
+    .wn-card { margin: 0; width: 100%; }
+    .wn-head { padding: 14px 16px; }
+    .wn-body { max-height: none; padding: 14px 16px 4px; }
+    .wn-foot { padding: 12px 16px 16px; }
+    button.wn-ok { min-height: 42px; }
   }`;
 document.head.appendChild(style);
 

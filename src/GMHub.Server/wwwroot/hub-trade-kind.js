@@ -379,37 +379,42 @@ async function redrawBoard() {
 
 const style = document.createElement("style");
 style.textContent = `
-  .tk-scrim .bd-dialog:not(.bd-wide) { max-width: 540px; }
+  .tk-scrim .bd-dialog:not(.bd-wide) { max-width: 520px; }
   .tk-scrim .bd-dialoghead { align-items: center; }
   .tk-scrim .bd-dialoghead .bd-close { margin-left: auto; }
   .tk-scrim .bd-dialoghead .bd-futtoggle + .bd-close { margin-left: 0; }
-  .tk-scrim .lane-trade_up .bd-lanename { color: #7fc79b; }
-  .tk-scrim .lane-trade_down .bd-lanename { color: #d9b775; }
-  .tk-back { background: none; border: 0; padding: 0 4px 0 0; font: inherit; font-size: 12px; color: var(--accent); cursor: pointer; }
-  .tk-back:hover { text-decoration: underline; }
-  .tk-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-  button.tk-choice { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; text-align: left;
-    padding: 14px 15px; min-height: 92px; background: var(--raised); color: var(--text);
-    border: 1px solid var(--line); border-radius: 6px; font: inherit; cursor: pointer; }
-  button.tk-choice b { font-size: 14px; font-weight: 600; }
-  button.tk-choice span { font-size: 12px; color: var(--dim); line-height: 1.45; }
-  .lane-trade_up button.tk-choice { box-shadow: inset 2px 0 0 #2f5b3f; }
-  .lane-trade_down button.tk-choice { box-shadow: inset 2px 0 0 #5b452a; }
-  .lane-trade_up button.tk-choice:is(:hover, :focus-visible) { border-color: #7fc79b; }
-  .lane-trade_down button.tk-choice:is(:hover, :focus-visible) { border-color: #d9b775; }
+  /* the lane's colour marks the dialog's title dot, as it does the lane head */
+  .tk-scrim .lane-trade_up { --lc: var(--ok); }
+  .tk-scrim .lane-trade_down { --lc: var(--warn); }
+  .tk-scrim .bd-dialoghead .bd-lanename::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 9px; vertical-align: 2px;
+    border-radius: 50%; background: var(--lc, var(--dim)); box-shadow: 0 0 8px color-mix(in srgb, var(--lc, var(--dim)) 60%, transparent); }
+  .tk-back { display: inline-flex; align-items: center; height: 30px; padding: 0 10px; margin-left: -8px; margin-right: 2px; font: inherit; font-size: .76rem; font-weight: 550;
+    background: transparent; border: 1px solid transparent; border-radius: 8px; color: var(--dim); cursor: pointer; white-space: nowrap; }
+  .tk-back:hover { background: rgba(var(--tint), .05); color: var(--text); text-decoration: none; }
+  .tk-choices { display: grid; grid-template-columns: 1fr; gap: 10px; }
+  button.tk-choice { display: grid; gap: 3px; width: 100%; text-align: left;
+    padding: 12px 14px; min-height: 0; background: rgba(var(--tint), .02); color: var(--text-2);
+    border: 1px solid var(--line); border-radius: 10px; font: inherit; font-size: .86rem; cursor: pointer;
+    transition: border-color .15s ease, background-color .15s ease; }
+  button.tk-choice b { font-size: .86rem; font-weight: 650; color: var(--text); }
+  button.tk-choice span { font-size: .76rem; color: var(--dim); line-height: 1.45; }
+  .lane-trade_up button.tk-choice, .lane-trade_down button.tk-choice { box-shadow: none; }
+  .lane-trade_up button.tk-choice:is(:hover, :focus-visible), .lane-trade_down button.tk-choice:is(:hover, :focus-visible) {
+    border-color: var(--accent-ln); background: var(--accent-bg); }
   button.bd-chip.tk-none { opacity: 0.32; cursor: default; }
-  .tk-ask { display: flex; flex-direction: column; gap: 3px; }
+  .tk-ask { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
   .tk-ask .bd-tier { margin: 0; }
-  .tk-q { font-size: 13.5px; color: var(--dim); }
-  .tk-q b { color: var(--text); font-weight: 600; }
+  .tk-q { font-size: .86rem; color: var(--dim); }
+  .tk-q b { color: var(--accent-soft); font-weight: 650; }
   .tk-rounds { display: flex; flex-wrap: wrap; gap: 8px; }
-  button.tk-round { padding: 8px 16px; font: inherit; font-size: 13px; font-weight: 600; background: var(--raised); color: var(--text);
-    border: 1px solid var(--line); border-radius: 4px; cursor: pointer; }
-  .lane-trade_up button.tk-round:is(:hover, :focus-visible):not(:disabled) { border-color: #7fc79b; }
-  .lane-trade_down button.tk-round:is(:hover, :focus-visible):not(:disabled) { border-color: #d9b775; }
-  @media (max-width: 720px) {
+  button.tk-round { display: inline-flex; align-items: center; justify-content: center; min-width: 110px; height: 36px; padding: 0 14px;
+    font: inherit; font-size: .82rem; font-weight: 550; background: rgba(var(--tint), .04); color: var(--text-2);
+    border: 1px solid var(--line-strong); border-radius: 10px; cursor: pointer; transition: .15s ease; }
+  .lane-trade_up button.tk-round:is(:hover, :focus-visible):not(:disabled), .lane-trade_down button.tk-round:is(:hover, :focus-visible):not(:disabled) {
+    border-color: var(--accent-ln); background: var(--accent-bg); color: var(--accent-soft); }
+  @media (max-width: 760px) {
     .tk-scrim { align-items: flex-end; padding: 0; }
-    .tk-scrim .bd-dialog, .tk-scrim .bd-dialog.bd-wide { max-width: none; max-height: 88vh; overflow-y: auto; border-radius: 14px 14px 0 0;
+    .tk-scrim .bd-dialog, .tk-scrim .bd-dialog.bd-wide { max-width: none; max-height: 88vh; overflow-y: auto; border-radius: 16px 16px 0 0; border-bottom: 0;
       padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
     .tk-scrim .bd-dialoghead { flex-wrap: wrap; }
     /* The hint takes a row of its own below, so Back, the title, futures and × stay on the first

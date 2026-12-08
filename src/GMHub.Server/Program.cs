@@ -129,7 +129,7 @@ app.Use(async (context, next) =>
 });
 
 var startedStamp = DateTime.UtcNow.Ticks.ToString();   // changes each time the server starts
-var prefKeys = new HashSet<string> { "players-columns", "player-profile", "scheduler" };   // the preferences a page may keep
+var prefKeys = new HashSet<string> { "players-columns", "player-profile", "scheduler", Appearance.PrefKey };   // the preferences a page may keep
 // Pages, scripts and styles are always checked with the server before a browser reuses its
 // saved copy. Without this a browser can go on running an old script for hours after the
 // server has a newer one — a fix is made here and the person looking at the page still sees
@@ -164,6 +164,28 @@ app.Use((context, next) =>
     return next();
 });
 
+// The server's own front page (sign-in, setup, the Team page, the scout's page) opens in the
+// theme its reader chose, written onto the page here so it never flashes the other one first.
+app.Use(async (context, next) =>
+{
+    var path = context.Request.Path.Value ?? "";
+    if (HttpMethods.IsGet(context.Request.Method) && (path == "/" || path.Equals("/index.html", StringComparison.OrdinalIgnoreCase)))
+    {
+        var file = Path.Combine(app.Environment.WebRootPath, "index.html");
+        if (File.Exists(file))
+        {
+            var page = await File.ReadAllTextAsync(file);
+            using (var connection = Open())
+                page = page.Replace("<html lang=\"en\">", Appearance.HtmlTag(Appearance.ThemeOf(connection, Caller(context, connection)?.DiscordId)));
+            context.Response.ContentType = "text/html; charset=utf-8";
+            context.Response.Headers.CacheControl = "no-cache";
+            await context.Response.WriteAsync(page);
+            return;
+        }
+    }
+    await next();
+});
+
 app.UseDefaultFiles();
 app.UseStaticFiles();
 
@@ -188,10 +210,13 @@ if (Directory.Exists(hubPages))
             context.Request.Path = path;
         }
 
-        // The hub's page, with the versioned address written into it.
+        // The hub's page, with the versioned address written into it. The page is the server's
+        // own (wwwroot/hub-page.html): the hub's screens and Settings markup, with every id the
+        // hub's scripts rely on, inside a sidebar shell of the server's. Those scripts, and
+        // everything else under /hub/, are still the hub's own files.
         if (path.Equals("/hub/", StringComparison.OrdinalIgnoreCase) || path.Equals("/hub/index.html", StringComparison.OrdinalIgnoreCase))
         {
-            var page = await File.ReadAllTextAsync(Path.Combine(hubPages, "index.html"));
+            var page = await File.ReadAllTextAsync(Path.Combine(app.Environment.WebRootPath, "hub-page.html"));
             context.Response.ContentType = "text/html; charset=utf-8";
             // The desktop app's page says nothing about screen width, because a window has no
             // need to. A phone's browser does: without this line it draws the page as though it
@@ -213,6 +238,8 @@ if (Directory.Exists(hubPages))
             // drawn without waiting to ask. With none, the page is exactly as it always was.
             using (var connection = Open())
             {
+                // The reader's own theme, light or dark (Settings > Appearance), from the first paint.
+                page = page.Replace("<html lang=\"en\">", Appearance.HtmlTag(Appearance.ThemeOf(connection, Caller(context, connection)?.DiscordId)));
                 if (Branding.Version(connection) is { } stamp)
                 {
                     var franchise = WebUtility.HtmlEncode(SettingsRepository.Get(connection, Setup.FranchiseKey) ?? "");
@@ -223,7 +250,7 @@ if (Directory.Exists(hubPages))
                     page = page.Replace("</head>",
                         $"  <link rel=\"icon\" href=\"/branding/icon?v={stamp}\" />\n"
                         + $"  <link rel=\"apple-touch-icon\" href=\"/branding/icon?v={stamp}\" />\n"
-                        + "  <meta name=\"theme-color\" content=\"#0d1013\" />\n"
+                        + "  <meta name=\"theme-color\" content=\"#07090b\" />\n"
                         + $"  <meta name=\"gmhub-brand\" content=\"{stamp}\" data-franchise=\"{franchise}\" />\n</head>");
                 }
             }
@@ -231,8 +258,22 @@ if (Directory.Exists(hubPages))
             return;
         }
 
-        // The two scripts that are the server's own, served in among the hub's: the bridge in
-        // place of the desktop one, and the Current Rosters screen the browser version adds.
+        // The server's own files, served in among the hub's: the bridge in place of the desktop
+        // one, the screens and pieces the browser version adds, and the page's stylesheets.
+        var ownStyle = path.Equals("/hub/styles/web-shell.css", StringComparison.OrdinalIgnoreCase) ? "hub-shell.css"
+            : path.Equals("/hub/styles/web-teams.css", StringComparison.OrdinalIgnoreCase) ? "hub-teams.css"
+            : path.Equals("/hub/styles/web-longlist.css", StringComparison.OrdinalIgnoreCase) ? "hub-longlist.css"
+            : path.Equals("/hub/styles/web-players.css", StringComparison.OrdinalIgnoreCase) ? "hub-players.css"
+            : path.Equals("/hub/styles/web-offseason.css", StringComparison.OrdinalIgnoreCase) ? "hub-offseason.css"
+            : path.Equals("/hub/styles/web-season.css", StringComparison.OrdinalIgnoreCase) ? "hub-season.css"
+            : path.Equals("/hub/styles/web-settings.css", StringComparison.OrdinalIgnoreCase) ? "hub-settings.css"
+            : null;
+        if (ownStyle is not null)
+        {
+            context.Response.ContentType = "text/css; charset=utf-8";
+            await context.Response.SendFileAsync(Path.Combine(app.Environment.WebRootPath, ownStyle));
+            return;
+        }
         var own = path.Equals("/hub/scripts/bridge.js", StringComparison.OrdinalIgnoreCase) ? "hub-bridge.js"
             : path.Equals("/hub/scripts/web-rosters.js", StringComparison.OrdinalIgnoreCase) ? "hub-rosters.js"
             : path.Equals("/hub/scripts/web-columns.js", StringComparison.OrdinalIgnoreCase) ? "hub-columns.js"
@@ -250,7 +291,10 @@ if (Directory.Exists(hubPages))
             : path.Equals("/hub/scripts/web-ratings.js", StringComparison.OrdinalIgnoreCase) ? "hub-ratings.js"
             : path.Equals("/hub/scripts/web-tradekind.js", StringComparison.OrdinalIgnoreCase) ? "hub-trade-kind.js"
             : path.Equals("/hub/scripts/web-brand.js", StringComparison.OrdinalIgnoreCase) ? "hub-brand.js"
+            : path.Equals("/hub/scripts/web-shell.js", StringComparison.OrdinalIgnoreCase) ? "hub-shell.js"
             : path.Equals("/hub/scripts/web-whatsnew.js", StringComparison.OrdinalIgnoreCase) ? "hub-whatsnew.js"
+            // The theme and the franchise's backdrop: the same file the server's own pages load as /appearance.js.
+            : path.Equals("/hub/scripts/web-appearance.js", StringComparison.OrdinalIgnoreCase) ? "appearance.js"
             // The one hub page the server serves its own copy of: the Longlist, with the
             // newest-first order, the free agent and draft eligible filters and the find box.
             : path.Equals("/hub/scripts/longlist.js", StringComparison.OrdinalIgnoreCase) ? "hub-longlist.js"
@@ -446,6 +490,104 @@ IResult RemoveBranding(HttpContext http, LiveUpdates live)
 app.MapPost("/api/branding/remove", RemoveBranding);
 app.MapDelete("/api/branding", RemoveBranding);
 
+// ---- the franchise's backdrop ----
+//
+// What is behind the panels on every page (Settings > Appearance). Chosen by the GM, seen by
+// everyone, signed in or not, like the logo: it is not a secret. Each person can turn it off
+// for themselves in their own appearance preference. See Backdrop.
+
+app.MapGet("/api/backdrop", () =>
+{
+    using var connection = Open();
+    return Results.Ok(new
+    {
+        settings = Backdrop.Get(connection),
+        picture = Backdrop.PictureVersion(connection),
+        logo = Branding.Version(connection),
+        minImageDim = Backdrop.MinImageDim,
+    });
+});
+
+app.MapPost("/api/backdrop", async (HttpContext http, LiveUpdates live) =>
+{
+    using var connection = Open();
+    if (Caller(http, connection)?.IsOwner != true) return GmOnly();
+    BackdropSettings? sent;
+    try { sent = await http.Request.ReadFromJsonAsync<BackdropSettings>(); }
+    catch (System.Text.Json.JsonException) { sent = null; }
+    if (sent is null) return Results.BadRequest(new { error = "The backdrop did not arrive whole. Try again." });
+    var (settings, problem) = Backdrop.Check(sent);
+    if (problem is not null) return Results.BadRequest(new { error = problem });
+    if (settings!.Kind == "image" && Backdrop.PictureVersion(connection) is null)
+        return Results.BadRequest(new { error = "Upload a picture first." });
+    if (settings.Kind == "watermark" && Branding.Version(connection) is null)
+        return Results.BadRequest(new { error = "Put up a franchise logo first (Settings > Franchise logo)." });
+    Backdrop.Set(connection, settings);
+    live.Publish("backdrop.saved", new { });
+    return Results.Ok(new { settings, picture = Backdrop.PictureVersion(connection) });
+});
+
+// The picture, shrunk by the page and sent as base64 in JSON, like the logo.
+app.MapPost("/api/backdrop/picture", async (HttpContext http, LiveUpdates live) =>
+{
+    Member? me;
+    using (var connection = Open()) me = Caller(http, connection);
+    if (me?.IsOwner != true) return GmOnly();
+
+    using var buffer = new MemoryStream();
+    var chunk = new byte[16384];
+    int read;
+    while ((read = await http.Request.Body.ReadAsync(chunk)) > 0)
+    {
+        buffer.Write(chunk, 0, read);
+        if (buffer.Length > Backdrop.MaxUploadBytes) return Results.BadRequest(new { error = "That picture is larger than 4 MB. Choose a smaller picture." });
+    }
+    string? text;
+    try
+    {
+        using var sent = System.Text.Json.JsonDocument.Parse(buffer.ToArray());
+        text = sent.RootElement.ValueKind == System.Text.Json.JsonValueKind.Object
+            && sent.RootElement.TryGetProperty("image", out var v) && v.ValueKind == System.Text.Json.JsonValueKind.String ? v.GetString() : null;
+    }
+    catch (System.Text.Json.JsonException) { return Results.BadRequest(new { error = "The picture did not arrive whole. Choose it again." }); }
+
+    var (image, type, problem) = Backdrop.CheckPicture(text);
+    if (problem is not null) return Results.BadRequest(new { error = problem });
+    using var db = Open();
+    var stamp = Backdrop.SetPicture(db, image!, type!, me);
+    live.Publish("backdrop.saved", new { });
+    return Results.Ok(new { picture = stamp });
+});
+
+// Taking the picture down; a backdrop that was the picture goes back to the default glow.
+IResult RemoveBackdropPicture(HttpContext http, LiveUpdates live)
+{
+    using var connection = Open();
+    if (Caller(http, connection)?.IsOwner != true) return GmOnly();
+    Backdrop.RemovePicture(connection);
+    if (Backdrop.Get(connection).Kind == "image") Backdrop.Set(connection, Backdrop.Default);
+    live.Publish("backdrop.saved", new { });
+    return Results.Ok(new { settings = Backdrop.Get(connection), picture = (string?)null });
+}
+app.MapPost("/api/backdrop/picture/remove", RemoveBackdropPicture);
+app.MapDelete("/api/backdrop/picture", RemoveBackdropPicture);
+
+app.MapGet("/branding/backdrop", (HttpContext http) =>
+{
+    using var connection = Open();
+    var headers = http.Response.Headers;
+    headers.XContentTypeOptions = "nosniff";
+    if (Backdrop.GetPicture(connection) is not { } kept) return Results.NotFound();
+    var stamp = kept.Version;
+    var tag = $"\"{stamp}-backdrop\"";
+    headers.ETag = tag;
+    headers.CacheControl = http.Request.Query["v"] == stamp ? "public, max-age=31536000, immutable" : "no-cache";
+    headers.ContentSecurityPolicy = "default-src 'none'; sandbox";
+    if (http.Request.Headers.IfNoneMatch.ToString().Contains(tag, StringComparison.Ordinal))
+        return Results.StatusCode(StatusCodes.Status304NotModified);
+    return Results.Bytes(kept.Image, kept.ImageType);
+});
+
 // The pictures themselves. The icon is also the site's own icon wherever a browser or a phone
 // looks for one by its usual name.
 app.MapGet("/branding/logo", (HttpContext http) => BrandingPicture(http, icon: false));
@@ -512,11 +654,11 @@ app.MapGet("/api/events", async (HttpContext http, LiveUpdates live, Cancellatio
 
 // What a scout link opens. Nothing is used up by looking: the link is only spent when
 // whoever opened it finishes logging in.
-app.MapGet("/join/{code}", (string code) =>
+app.MapGet("/join/{code}", (HttpContext http, string code) =>
 {
     using var connection = Open();
     if (!Team.InviteIsGood(connection, code))
-        return Page("This scout link has already been used or has run out. Ask the GM for a new one.");
+        return Page(http, "This scout link has already been used or has run out. Ask the GM for a new one.");
 
     var franchise = SettingsRepository.Get(connection, Setup.FranchiseKey) ?? "this franchise";
     // Posted in Discord, the link shows who it is from: the franchise's name, and its logo
@@ -524,11 +666,9 @@ app.MapGet("/join/{code}", (string code) =>
     var stamp = Branding.Version(connection);
     var head = Branding.PreviewTags($"Scout for {franchise}", "Log in with Discord to ask to join. The GM then accepts you.",
         ServerAddress.Read(SettingsRepository.Get(connection, Setup.AddressKey)).Address, stamp);
-    var logo = stamp is null ? ""
-        : $"<img src=\"/branding/logo?v={stamp}\" alt=\"\" style=\"display:block;height:48px;width:auto;max-width:200px;object-fit:contain;margin:0 0 14px\">";
-    return Page(
+    return Page(http,
         $"You have been invited to scout for {franchise}. Log in with Discord to ask to join. The GM then accepts you.",
-        ($"/auth/discord/start?invite={Uri.EscapeDataString(code)}", "Log in with Discord"), head, logo);
+        ($"/auth/discord/start?invite={Uri.EscapeDataString(code)}", "Log in with Discord"), head);
 });
 
 app.MapGet("/api/team", (HttpContext http, SyncService sync) =>
@@ -671,12 +811,12 @@ app.MapGet("/auth/discord/callback", async (HttpContext http, PendingLogins pend
     // Looked up before anything else: a reply whose state this server did not issue is not
     // part of any login it started, whatever else it carries.
     var started = pending.Complete(query["state"]);
-    if (started is null) return Page("That login link has expired or was already used. Go back and try again.");
-    if (query.ContainsKey("error")) return Page("Login was cancelled.");
-    if (string.IsNullOrEmpty(query["code"])) return Page("Discord did not send a login back. Go back and try again.");
+    if (started is null) return Page(http, "That login link has expired or was already used. Go back and try again.");
+    if (query.ContainsKey("error")) return Page(http, "Login was cancelled.");
+    if (string.IsNullOrEmpty(query["code"])) return Page(http, "Discord did not send a login back. Go back and try again.");
 
     var user = await discord.RedeemAsync(query["code"]!, started.Value.RedirectUri, started.Value.Verifier, ct);
-    if (user is null) return Page("Discord refused the login. Go back and try again.");
+    if (user is null) return Page(http, "Discord refused the login. Go back and try again.");
 
     using var connection = Open();
     // No setup code: on a server with no owner, the first person to finish signing in is it.
@@ -688,12 +828,12 @@ app.MapGet("/auth/discord/callback", async (HttpContext http, PendingLogins pend
         // Someone new, arriving by a scout link. The link is spent here and they wait for
         // the GM. Someone already on the team who opens a link leaves it unused.
         if (!Team.Join(connection, invite, user.Id, user.Name))
-            return Page("This scout link has already been used or has run out. Ask the GM for a new one.");
+            return Page(http, "This scout link has already been used or has run out. Ask the GM for a new one.");
         member = Members.Find(connection, user.Id);
         live.Changed();   // the GM sees them appear under Invite confirmations at once
     }
     if (member is null)
-        return Page("This server already has an owner, and this Discord account isn't on its team. Ask the GM for a scout link.");
+        return Page(http, "This server already has an owner, and this Discord account isn't on its team. Ask the GM for a scout link.");
 
     Members.Rename(connection, user.Id, user.Name);
     LonglistRepository.NameScout(connection, user.Id, user.Name);   // the name shown beside their ratings
@@ -1804,18 +1944,51 @@ string? GoogleAccount()
 }
 
 // A plain page with one message and one way on. With no action given, the way on is back to
-// the server's front page. `head` and `above` are HTML already made safe by the caller: tags
-// for the page's head, and what shows above the message.
-IResult Page(string message, (string Href, string Label)? action = null, string head = "", string above = "") => Results.Content(
-    "<!doctype html><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
-    + $"<title>GM Hub Server</title>{head}<body style=\"font-family:Arial,sans-serif;background:#0d1013;color:#e7ebee;padding:40px;line-height:1.5;max-width:520px\">"
-    + above
-    + $"<p>{WebUtility.HtmlEncode(message)}</p>"
-    + (action is { } go
-        ? $"<p><a style=\"display:inline-block;color:#fff;background:#5865f2;padding:9px 18px;border-radius:4px;text-decoration:none\" href=\"{WebUtility.HtmlEncode(go.Href)}\">{WebUtility.HtmlEncode(go.Label)}</a></p>"
-        : "<p><a style=\"color:#bcd0f5\" href=\"/\">Back to GM Hub Server</a></p>")
-    + "</body>",
-    "text/html; charset=utf-8");
+// the server's front page. `head` is HTML already made safe by the caller: tags for the page's
+// head. The page has the sign-in card's look (server.css): the franchise's logo and name on
+// top once the GM has put a logo up, the title, the message and the one button. Like the
+// front page and the hub, it opens in its reader's own theme (dark for anyone not signed in)
+// and loads appearance.js, which draws the franchise's backdrop: a scout link is the first
+// page a new scout sees, and it should look like the rest of the franchise's server.
+IResult Page(HttpContext http, string message, (string Href, string Label)? action = null, string head = "")
+{
+    string? stamp, franchise;
+    string theme;
+    using (var connection = Open())
+    {
+        stamp = Branding.Version(connection);
+        franchise = stamp is null ? null : SettingsRepository.Get(connection, Setup.FranchiseKey);
+        theme = Appearance.ThemeOf(connection, Caller(http, connection)?.DiscordId);
+    }
+    var brand = stamp is null ? ""
+        : $"<img class=\"card-logo\" src=\"/branding/logo?v={stamp}\" alt=\"\">"
+          + (string.IsNullOrEmpty(franchise) ? "" : $"<p class=\"eyebrow\">{WebUtility.HtmlEncode(franchise)}</p>");
+    var title = stamp is null ? "GM Hub Server" : "GM Hub";
+    // The tab follows the same rule as the hub page: the franchise's name once a logo is up.
+    var tab = stamp is null ? "GM Hub Server" : string.IsNullOrEmpty(franchise) ? "GM Hub" : $"{franchise} · GM Hub";
+    var go = action is { } a
+        ? $"<a class=\"button discord\" href=\"{WebUtility.HtmlEncode(a.Href)}\">{WebUtility.HtmlEncode(a.Label)}</a>"
+        : "<a class=\"button\" href=\"/\">Back to GM Hub Server</a>";
+    return Results.Content(
+        "<!doctype html>" + Appearance.HtmlTag(theme)
+        + "<head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
+        + $"<title>{WebUtility.HtmlEncode(tab)}</title>"
+        + "<link rel=\"preconnect\" href=\"https://fonts.googleapis.com\"><link rel=\"preconnect\" href=\"https://fonts.gstatic.com\" crossorigin>"
+        + "<link rel=\"stylesheet\" href=\"https://fonts.googleapis.com/css2?family=Inter:wght@100..900&amp;display=swap\">"
+        + "<link rel=\"stylesheet\" href=\"/server.css\">"
+        // A module, so it runs once the page is read; it needs no sign-in to draw the backdrop.
+        + "<script type=\"module\" src=\"/appearance.js\"></script>"
+        + head
+        + "</head><body><main><section class=\"card page-card\">"
+        + brand
+        + $"<h1>{title}</h1>"
+        + $"<p class=\"dim\">{WebUtility.HtmlEncode(message)}</p>"
+        + $"<div class=\"row\">{go}</div>"
+        + "</section></main>"
+        + $"<footer class=\"build\">GM Hub Server · {Stage} · v{WebUtility.HtmlEncode(version)}</footer>"
+        + "</body></html>",
+        "text/html; charset=utf-8");
+}
 
 // A reply to one of the hub's requests, written the way the desktop app writes them so the// pages read the same field names in both.IResult HubReply(object? result) => Results.Text(    System.Text.Json.JsonSerializer.Serialize(new { result }, new System.Text.Json.JsonSerializerOptions { PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase }),    "application/json");
 // One of the logo's pictures, or 404 when there is no logo. Always said to be the kind of

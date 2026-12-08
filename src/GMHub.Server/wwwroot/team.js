@@ -176,8 +176,19 @@ export async function home({ app, esc, get, post, reload }) {
     const note = (m) => m.you ? "you" : m.online ? "active now"
       : m.lastSeenUtc ? `last seen ${ago(m.lastSeenUtc)}` : "has not signed in";
 
+    // Each section is one panel: a lined head with its title, its rows, and its footnote in a
+    // lined foot, so nothing is left loose on the page. On a phone the sections sit under
+    // headings, in folds or in the waiting box that already name them, so there they have no
+    // head of their own.
+    const head = (phone, title, aside = "") => phone ? "" : `<div class="bhead"><h2>${title}</h2>${aside}</div>`;
+    const foot = (text) => `<p class="meta bfoot">${text}</p>`;
+
     const VIEWS = {
-      members: () => `<div class="block">${data.members.map((m) => `
+      // The head counts who is around right now (the green dots); the page's own heading
+      // already says how many members there are.
+      members: (phone) => `<div class="block">${head(phone, "Members",
+          `<span class="meta">${data.members.filter((m) => m.online).length} active now</span>`)}
+        <div class="lines">${data.members.map((m) => `
         <div class="line"><span class="dot ${m.online ? "" : "off"}"></span><span class="av">${esc((m.name || "?")[0].toUpperCase())}</span>
           <span class="nm">${esc(m.name)}</span><span class="tag ${m.role}">${ROLE[m.role]}</span><span class="meta">${note(m)}</span><span class="sp"></span>
           ${m.role === "gm" || !data.canManage ? "" : `
@@ -196,27 +207,33 @@ export async function home({ app, esc, get, post, reload }) {
                 ? `<span class="warn">No tiers assigned — ${esc(m.name)} sees a blank page.</span>` : ""}
             </div>`}
         </div>`).join("")}</div>
-        <p class="meta">A scout only sees, and can only add, players in the tiers lit up beside their name. AGMs and the GM see every tier.</p>`,
+        ${foot("A scout only sees, and can only add, players in the tiers lit up beside their name. AGMs and the GM see every tier.")}</div>`,
 
-      confirm: () => data.pending.length ? `<div class="block">${data.pending.map((p) => `
+      // On a phone this is only drawn inside the box for whoever is waiting, which says what
+      // it is; the footnote is left to the desktop tab.
+      confirm: (phone) => `<div class="block">${head(phone, "Invite confirmations",
+          data.pending.length ? `<span class="count">${data.pending.length} waiting</span>` : "")}
+        ${data.pending.length ? `<div class="lines">${data.pending.map((p) => `
         <div class="line"><span class="av">${esc((p.name || "?")[0].toUpperCase())}</span><span class="nm">${esc(p.name)}</span>
           <span class="dim">wants to join</span><span class="meta">asked ${ago(p.askedUtc)}</span><span class="sp"></span>
           <button class="yes" data-accept="${esc(p.id)}" data-name="${esc(p.name)}">Accept</button>
           <button class="no" data-decline="${esc(p.id)}" data-name="${esc(p.name)}">Decline</button>
-        </div>`).join("")}</div>
-        <p class="meta">Everyone you accept joins as a scout. Make someone an AGM from the Members tab. Until accepted they can see nothing.</p>`
-        : `<p class="empty">Nobody is waiting. When someone opens a scout link you sent them and logs in, they appear here.</p>`,
+        </div>`).join("")}</div>`
+        : `<p class="empty">Nobody is waiting. When someone opens a scout link you sent them and logs in, they appear here.</p>`}
+        ${phone ? "" : foot("Everyone you accept joins as a scout. Make someone an AGM from the Members tab. Until accepted they can see nothing.")}</div>`,
 
-      invites: () => `<div class="row"><button class="go" data-copy>Copy scout link</button>
-          <span class="meta">Each click makes a new link for one person and copies it, ready to paste to them.</span></div>
-        ${data.invites.length ? `<div class="block">${data.invites.map((c) => `
+      // On a phone the big button above the folds makes new links, so the fold only lists them.
+      invites: (phone) => `<div class="block">${head(phone, "Invites")}
+        ${phone ? "" : `<div class="row"><button class="go" data-copy>Copy scout link</button>
+          <span class="meta">Each click makes a new link for one person and copies it, ready to paste to them.</span></div>`}
+        ${data.invites.length ? `<div class="lines">${data.invites.map((c) => `
           <div class="line"><span class="code">${esc(c.link)}</span>
             <span class="meta">made ${ago(c.createdUtc)} · not used yet · deletes itself in ${until(c.expiresUtc)}</span>
             <span class="sp"></span><button data-forget="${esc(c.code)}" title="Delete this link now">Delete</button></div>`).join("")}</div>`
           : `<p class="empty">No unused links. Links disappear from here once someone uses them or they run out.</p>`}
-        <p class="meta">A link works once. Whoever opens it logs in with Discord in their browser and joins as a scout once you accept them. A link nobody uses within ${data.inviteHours} hours is deleted by the server.</p>`,
+        ${foot(`A link works once. Whoever opens it logs in with Discord in their browser and joins as a scout once you accept them. A link nobody uses within ${data.inviteHours} hours is deleted by the server.`)}</div>`,
 
-      server: () => { const s = data.server.sync; return `<div class="block"><div class="kv">
+      server: (phone) => { const s = data.server.sync; return `<div class="block">${head(phone, "Server")}<div class="kv">
           <span>Web address</span>${data.canManageServer
             ? `<span class="row"><input type="text" id="address" class="addr" value="${esc(data.server.addressGiven ?? "")}"
                   placeholder="yourname.example.com" autocomplete="off" spellcheck="false" aria-label="This server's web address">
@@ -238,7 +255,7 @@ export async function home({ app, esc, get, post, reload }) {
     // waiting to be let in, then the button for a new scout link, then the members. Links
     // not yet used, and the server's details, are folded away underneath. Someone who cannot
     // manage the team (an AGM) is shown the same page without the parts that are the GM's.
-    const phone = window.matchMedia("(max-width: 720px)");
+    const phone = window.matchMedia("(max-width: 760px)");
     const openFolds = new Set();   // which folds are open, kept across the page redrawing itself
     phone.addEventListener("change", () => { if (data) render(); });
     root.addEventListener("toggle", (e) => {
@@ -255,13 +272,13 @@ export async function home({ app, esc, get, post, reload }) {
         <div class="row head"><h1>Team</h1><span class="meta">${esc(data.franchise ?? "")} · ${data.members.length} member${data.members.length === 1 ? "" : "s"}</span></div>
         <div class="phone-team">
           ${data.canManage && data.pending.length ? `<div class="waiting"><b>${data.pending.length === 1
-              ? `${esc(data.pending[0].name)} wants to join` : `${data.pending.length} people want to join`}</b>${VIEWS.confirm()}</div>` : ""}
+              ? `${esc(data.pending[0].name)} wants to join` : `${data.pending.length} people want to join`}</b>${VIEWS.confirm(true)}</div>` : ""}
           ${data.canManage ? `<button class="go biglink" data-copy>Copy a new scout link</button>
             <p class="meta">Makes a link for one person and copies it, ready to paste to them.</p>` : ""}
           <h2 class="sub">Members</h2>
-          ${VIEWS.members()}
-          ${data.canManage ? fold("links", `Unused links <span class="meta">${data.invites.length}</span>`, VIEWS.invites()) : ""}
-          ${fold("server", `Server <span class="meta">${esc(synced)} · v${esc(data.server.version)}</span>`, `${VIEWS.server()}
+          ${VIEWS.members(true)}
+          ${data.canManage ? fold("links", `Unused links <span class="meta">${data.invites.length}</span>`, VIEWS.invites(true)) : ""}
+          ${fold("server", `Server <span class="meta">${esc(synced)} · v${esc(data.server.version)}</span>`, `${VIEWS.server(true)}
             ${me.canViewAs && !me.viewingAs ? `<label class="va-phone">View as <select data-viewas-pick aria-label="View as">
               <option value="">GM</option><option value="agm">AGM</option><option value="scout">Scout</option></select></label>` : ""}`)}
         </div>
@@ -279,7 +296,7 @@ export async function home({ app, esc, get, post, reload }) {
         <div class="row head"><h1>Team</h1><span class="meta">${esc(data.franchise ?? "")} · ${data.members.length} member${data.members.length === 1 ? "" : "s"}</span></div>
         <div class="tabs">${tabs.map(([k, label]) => `<button class="${k === tab ? "on" : ""}" data-tab="${k}">${label}${
           k === "confirm" && data.pending.length ? `<span class="count">${data.pending.length}</span>` : ""}</button>`).join("")}</div>
-        <div class="body">${VIEWS[tab]()}</div>
+        <div class="body">${VIEWS[tab](false)}</div>
         <p class="flash ${bad ? "bad" : ""}" role="status">${esc(flash)}</p>`;
     }
 

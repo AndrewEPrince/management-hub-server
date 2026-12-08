@@ -1,14 +1,9 @@
 // The franchise's logo on the hub's pages — a browser-version addition.
 //
-// Once the GM has put a logo up (Settings › Franchise logo), a block at the top left spans the
-// status line and the top row of tabs: the logo, the franchise's name, and "GM Hub" under it.
-// Clicking it goes to Teams, the hub's home. The tab is titled with the franchise's name and
-// carries the logo's icon. With no logo, none of this is here and the hub is exactly as it
-// always was.
-//
-// The hub's own elements are moved, never rebuilt: #status-bar and #main-nav are put inside a
-// grid beside the block, and keep their ids and everything the hub and the other scripts hung
-// on them. Taking the logo down puts them back where they were.
+// Once the GM has put a logo up (Settings › Franchise logo), it goes into the sidebar's brand
+// mark (#brand-mark in hub-page.html) with the franchise's name beside it (#brand-name). The
+// tab is titled with the franchise's name and carries the logo's icon. With no logo, the mark
+// shows its initials and the hub is exactly as it always was.
 //
 // The phone's bar and menu (hub-mobile.js) show the logo too; they follow onBrand below.
 
@@ -63,92 +58,36 @@ function tab() {
   }
 }
 
-// ---- the block at the top left, on a computer ----
+// ---- the sidebar's brand mark ----
 
 function block() {
-  const bar = document.getElementById("status-bar");
-  const nav = document.getElementById("main-nav");
-  if (!bar || !nav) return;
-  let top = document.getElementById("wb-top");
-
+  // The page (hub-page.html) has a brand block in its sidebar already: the logo goes into its
+  // mark, and the name beside it. Nothing is moved.
+  const brandMark = document.getElementById("brand-mark");
+  if (!brandMark) return;
+  let img = brandMark.querySelector("img");
   if (!brand.hasLogo) {
-    if (top) { top.before(bar, nav); top.remove(); }
+    if (img) { img.remove(); brandMark.textContent = brandMark.dataset.initials ?? "GM"; }
     return;
   }
-
-  if (!top) {
-    top = el("div");
-    top.id = "wb-top";
-    const button = el("button", "wb-brand");
-    button.type = "button";
-    button.title = "Go to Teams";
-    // Teams is in the second row, which may be hidden; pressing its tab still opens it.
-    button.addEventListener("click", () => document.querySelector('#sub-nav button[data-view="roster"]')?.click());
-    const img = el("img");
+  if (!img) {
+    brandMark.dataset.initials = brandMark.textContent;
+    brandMark.textContent = "";
+    img = el("img");
     img.alt = "";
-    const words = el("span", "wb-words");
-    words.append(el("span", "wb-name"), el("small", null, "GM Hub"));
-    button.append(img, words);
-    const rows = el("div", "wb-rows");
-    bar.before(top);
-    rows.append(bar, nav);
-    top.append(button, rows);
+    brandMark.append(img);
   }
-  const img = top.querySelector(".wb-brand img");
-  if (img.getAttribute("src") !== logoUrl(brand)) { img.src = logoUrl(brand); img.onload = fit; }
-  top.querySelector(".wb-name").textContent = brand.franchise ?? "";
-  fit();
+  if (img.getAttribute("src") !== logoUrl(brand)) img.src = logoUrl(brand);
+  const name = document.getElementById("brand-name");
+  if (name && brand.franchise) name.textContent = brand.franchise;
 }
 
-// The block takes width from the top row of tabs, which does not wrap well: a tab whose label
-// breaks onto two lines makes the row taller and uneven. So the tabs keep to one line, and when
-// they do not all fit beside the block, the block makes room: first the name goes (it is still
-// in the tab's title) and a wide logo is drawn narrower, then, if even that is too much, the
-// block steps aside and the row is exactly as it is with no logo.
-function fit() {
-  const top = document.getElementById("wb-top");
-  const nav = document.getElementById("main-nav");
-  if (!top || !nav) return;
-  top.classList.remove("wb-compact", "wb-off");
-  const over = () => nav.scrollWidth > nav.clientWidth + 1;
-  if (!over()) return;
-  top.classList.add("wb-compact");
-  if (over()) top.classList.add("wb-off");
-}
-
-let fitting = 0;
-const fitSoon = () => { cancelAnimationFrame(fitting); fitting = requestAnimationFrame(fit); };
-window.addEventListener("resize", fitSoon);
-// Other scripts add tabs to the row after this one has run (Current Rosters, Scheduler, Team),
-// and the name's font arrives late: each changes how much room the row needs.
-const mainNav = document.getElementById("main-nav");
-if (mainNav) new MutationObserver(fitSoon).observe(mainNav, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["hidden"] });
-document.fonts?.ready.then(fitSoon);
-
+// The name and "GM Hub" under it, as the Settings preview (mountBrandSettings) draws them.
 const style = el("style");
 style.textContent = `
-  #wb-top { display: grid; grid-template-columns: auto minmax(0, 1fr); flex: none; }
-  #wb-top > .wb-rows { grid-column: 2; display: flex; flex-direction: column; min-width: 0; }
-  #wb-top > .wb-rows > #main-nav { flex: 1; align-items: flex-end; padding-left: 10px; }
-  #wb-top button.wb-brand { display: flex; align-items: center; gap: 11px; margin: 0; padding: 6px 16px 6px 14px;
-    background: none; border: 0; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); border-radius: 0;
-    color: inherit; font: inherit; text-align: left; cursor: pointer; }
-  #wb-top button.wb-brand:hover .wb-name { color: #fff; }
-  #wb-top button.wb-brand:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-  .wb-brand img { display: block; flex: none; height: 44px; width: auto; max-width: 160px; object-fit: contain; }
   .wb-words { display: flex; flex-direction: column; min-width: 0; }
-  .wb-name { font: 500 19px/1.05 var(--serif); color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 240px; }
-  .wb-words small { font: 11px/1.2 var(--sans); color: var(--faint); margin-top: 3px; }
-  #wb-top:not(.wb-off) #main-nav > * { white-space: nowrap; }
-  #wb-top.wb-compact .wb-words { display: none; }
-  #wb-top.wb-compact .wb-brand img { max-width: 96px; }
-  #wb-top.wb-off > .wb-brand { display: none; }
-  #wb-top.wb-off > .wb-rows > #main-nav { padding-left: 14px; }
-  /* A phone has one bar of its own (hub-mobile.js), with the logo in it: no block. */
-  @media (max-width: 720px) {
-    #wb-top { display: block; }
-    #wb-top > .wb-brand { display: none !important; }
-  }`;
+  .wb-name { font: 650 1.05rem/1.1 var(--font); letter-spacing: -.03em; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 240px; }
+  .wb-words small { font: 600 .68rem/1.2 var(--font); letter-spacing: .04em; text-transform: uppercase; color: var(--faint); margin-top: 3px; }`;
 document.head.appendChild(style);
 
 block();
@@ -451,33 +390,39 @@ const settingsStyle = el("style");
 settingsStyle.textContent = `
   .wbs { display: flex; flex-direction: column; gap: 12px; }
   .wbs [hidden] { display: none !important; }
-  .wbs-look { display: flex; flex-wrap: wrap; align-items: stretch; gap: 12px; }
-  .wbs-head { display: flex; align-items: center; gap: 11px; padding: 8px 16px 8px 12px; background: var(--bg);
-    border: 1px solid var(--line); border-radius: 6px; min-width: 0; }
+  .wbs-look { display: flex; flex-wrap: wrap; align-items: stretch; gap: 10px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--inset); }
+  .wbs-head { display: flex; align-items: center; gap: 12px; padding: 10px 14px 10px 12px; background: var(--surface);
+    border: 1px solid var(--line); border-radius: 10px; min-width: 0; }
   .wbs-logo { display: block; flex: none; height: 44px; width: auto; max-width: 160px; object-fit: contain; }
-  .wbs-tabs { display: flex; align-items: center; gap: 14px; padding: 8px 12px; background: #15181c; border: 1px solid var(--line); border-radius: 6px; }
-  .wbs-tab { display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 7px 7px 0 0; background: #1d2126;
-    font-size: 12.5px; color: #e7ebee; max-width: 230px; white-space: nowrap; overflow: hidden; }
+  .wbs-tabs { display: flex; align-items: center; gap: 14px; padding: 8px 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+  .wbs-tab { display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 8px 8px 0 0; background: var(--hover);
+    font-size: .74rem; color: var(--text-2); max-width: 230px; white-space: nowrap; overflow: hidden; }
   .wbs-title { overflow: hidden; text-overflow: ellipsis; }
-  .wbs-big { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 10.5px; color: var(--faint); }
-  .wbs .wbs-i16 { width: 16px; height: 16px; flex: none; }
-  .wbs .wbs-i32 { width: 32px; height: 32px; flex: none; }
-  .wbs-none { margin: 0; font-size: 13px; color: var(--dim); padding: 10px 12px; border: 1px dashed var(--line); border-radius: 5px; }
+  .wbs-big { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: .68rem; color: var(--faint); }
+  .wbs .wbs-i16 { width: 16px; height: 16px; flex: none; border-radius: 3px; }
+  .wbs .wbs-i32 { width: 32px; height: 32px; flex: none; border-radius: 6px; }
+  .wbs-none { margin: 0; font-size: .82rem; color: var(--faint); padding: 18px; border: 1px dashed var(--line-strong); border-radius: 12px; text-align: center; }
   .wbs-edit { display: flex; flex-direction: column; gap: 8px; }
   .wbs-edit .set-hint { margin: 0; }
-  .wbs-crop { position: relative; align-self: flex-start; line-height: 0; overflow: hidden; cursor: grab; touch-action: none; user-select: none;
-    background: repeating-conic-gradient(#1c2228 0% 25%, #14181d 0% 50%) 0 0 / 16px 16px; border: 1px solid var(--line); }
+  .wbs-crop { position: relative; align-self: flex-start; line-height: 0; overflow: hidden; border-radius: 8px; cursor: grab; touch-action: none; user-select: none;
+    background: repeating-conic-gradient(var(--raised) 0% 25%, var(--inset) 0% 50%) 0 0 / 16px 16px; border: 1px solid var(--line); }
   .wbs-crop:active { cursor: grabbing; }
   .wbs-whole { display: block; }
   /* Outside the square is dimmed, so the part that becomes the icon stands out. */
   .wbs-square { position: absolute; box-shadow: inset 0 0 0 2px var(--accent), 0 0 0 2000px rgba(0, 0, 0, .6); pointer-events: none;
     background: transparent; }
+  /* On the light page the dimming is a little lighter: still plainly outside, without a black block. */
+  :root[data-theme="light"] .wbs-square { box-shadow: inset 0 0 0 2px var(--accent), 0 0 0 2000px rgba(16, 24, 32, .45); }
   .wbs-slide { width: min(320px, 100%); accent-color: var(--accent); }
   .wbs-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-  .wbs-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 9px 12px; font-size: 13px;
-    color: #d9b775; background: #221d13; border: 1px solid #4a3c22; border-radius: 5px; }
+  .wbs-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 14px; font-size: .82rem;
+    color: var(--warn); background: var(--warn-bg); border: 1px solid var(--warn-ln); border-radius: 10px; }
   .wbs-confirm span { flex: 1 1 220px; }
-  .wbs-said { margin: 0; min-height: 1.2em; font-size: 12.5px; color: var(--dim); }
+  .wbs-confirm button { color: var(--warn); border-color: var(--warn-ln); background: transparent; }
+  .wbs-confirm button:hover:not(:disabled) { color: var(--warn); border-color: var(--warn); background: rgba(240, 197, 111, .1); }
+  /* The light page's amber is darker, so the hover wash follows it. */
+  :root[data-theme="light"] .wbs-confirm button:hover:not(:disabled) { background: rgba(168, 112, 12, .12); }
+  .wbs-said { margin: 0; min-height: 1.2em; font-size: .78rem; color: var(--dim); }
   .wbs-said.bad { color: var(--crit); }
   .wbs-said:empty { min-height: 0; }
   .wbs-rules { margin: 0; }`;

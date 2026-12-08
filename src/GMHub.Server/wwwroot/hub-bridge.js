@@ -17,6 +17,9 @@ import "./web-mobile.js";
 import "./web-tiers.js";
 // The Scheduler: a top tab, so imported before the hub wires the top row, like Current Rosters.
 import "./web-scheduler.js";
+// The server's shell around the hub's screens: the sidebar's active item, the breadcrumb,
+// the phone drawer (see hub-shell.js).
+import "./web-shell.js";
 // The DND list: players the franchise will not draft, with why. It is a choice under Show on
 // the Longlist (see hub-dnd.js).
 import "./web-dnd.js";
@@ -29,6 +32,9 @@ import "./web-tradekind.js";
 // The "What's new" card a GM or AGM sees once, the first time they open the server after it
 // has moved to a new release (see hub-whatsnew.js).
 import { mountWhatsNewSetting } from "./web-whatsnew.js";
+// Each person's light or dark theme and the franchise's backdrop (see appearance.js, served
+// here as web-appearance.js): the switch in the top bar and Settings > Appearance.
+import { themeToggle, mountAppearanceSettings, refreshBackdrop } from "./web-appearance.js";
 
 // Tryouts asks for a day and times for a new session, and shows them (see hub-tryout-times.js).
 setTimeout(() => import("./web-tryouts.js").catch(() => {}), 0);
@@ -206,15 +212,15 @@ export async function call(method, params = {}) {
 const nav = document.getElementById("main-nav");
 if (nav && !nav.querySelector(".web-team")) {
   const style = document.createElement("style");
-  style.textContent = `#main-nav a.web-team { color: var(--dim); padding: 9px 15px; font-size: 13.5px; text-decoration: none;
-      border-bottom: 2px solid transparent; }
+  style.textContent = `#main-nav a.web-team { color: var(--dim); padding: 9px 15px; font-size: .88rem; text-decoration: none; }
     #main-nav a.web-team:hover { color: var(--text); }`;
   document.head.appendChild(style);
   const team = document.createElement("a");
   team.className = "web-team";
   team.href = "/?team";
   team.textContent = "Team";
-  nav.appendChild(team);
+  // Under Manage in the sidebar (hub-page.html), else at the end of the top row.
+  (nav.querySelector('.nav-group[data-nav-group="manage"]') ?? nav).appendChild(team);
 }
 
 // "View as", for the GM: look at the hub the way an AGM does, or go to the scouting page as
@@ -289,6 +295,15 @@ fetch("/api/me").then((res) => (res.ok ? res.json() : null)).then((me) => {
     added.push(profiles);
     mountProfileSettings(profiles.lastElementChild);
 
+    // Appearance: the theme (each person's own) and the backdrop (the GM's choice for everyone).
+    // Drawn and run by web-appearance.js.
+    const theme = section("web-set-theme", "Theme",
+      "Light or dark. This is your own: it follows you to every device you sign in on, and changes nobody else's.", null);
+    const backdrop = section("web-set-backdrop", "Backdrop",
+      me.role === "gm" ? "What sits behind the panels on every page, for everyone on the team." : "What sits behind the panels on every page. The GM chooses it for the team.", null);
+    added.unshift(theme, backdrop);
+    mountAppearanceSettings(theme.lastElementChild, backdrop.lastElementChild, me.role === "gm");
+
     // Above the sheet links, which are long and rarely changed.
     if (sheets) sheets.before(...added);
     else document.getElementById("view-settings")?.append(...added);
@@ -306,11 +321,12 @@ fetch("/api/me").then((res) => (res.ok ? res.json() : null)).then((me) => {
       : block.id === "web-set-players" ? "players"
       : block.id === "web-set-profiles" ? "profiles"
       : block.id === "web-set-brand" ? "brand"
+      : block.id === "web-set-theme" || block.id === "web-set-backdrop" ? "appearance"
       : "general";
     const blocks = [...settings.querySelectorAll(".set-block")];
     blocks.forEach((b) => { b.dataset.tab = tabOf(b); });
 
-    const names = [["general", "General"], ["brand", "Franchise logo"], ["players", "Players"], ["profiles", "Player profiles"], ["sheets", "Source sheets"]]
+    const names = [["general", "General"], ["appearance", "Appearance"], ["brand", "Franchise logo"], ["players", "Players"], ["profiles", "Player profiles"], ["sheets", "Source sheets"]]
       .filter(([key]) => blocks.some((b) => b.dataset.tab === key));
     const bar = document.createElement("nav");
     bar.className = "web-settabs";
@@ -331,10 +347,11 @@ fetch("/api/me").then((res) => (res.ok ? res.json() : null)).then((me) => {
 
     const tabStyle = document.createElement("style");
     tabStyle.textContent = `
-      .web-settabs { display: flex; flex-wrap: wrap; gap: 3px; margin: 0 0 22px; padding-bottom: 9px; border-bottom: 1px solid var(--line); }
-      .web-settabs button { background: none; border: 1px solid transparent; border-radius: 4px; color: var(--faint); padding: 4px 12px; font-size: 12.5px; }
-      .web-settabs button:hover:not(.active) { color: var(--dim); }
-      .web-settabs button.active { background: #1b2740; border-color: #35507f; color: #bcd0f5; }
+      .web-settabs { display: flex; gap: 2px; margin: 0 0 22px; border-bottom: 1px solid var(--line); overflow-x: auto; }
+      .web-settabs button { position: relative; background: none; border: 0; border-radius: 0; color: var(--dim); padding: 10px 14px; font-size: .84rem; font-weight: 500; white-space: nowrap; }
+      .web-settabs button:hover:not(:disabled) { color: var(--text-2); background: none; }
+      .web-settabs button.active { color: var(--text); }
+      .web-settabs button.active::after { content: ""; position: absolute; left: 10px; right: 10px; bottom: -1px; height: 2px; border-radius: 99px; background: var(--accent); box-shadow: var(--glow); }
       ${names.map(([key]) => `#view-settings[data-webtab="${key}"] .set-block:not([data-tab="${key}"]) { display: none; }`).join("\n      ")}`;
     document.head.appendChild(tabStyle);
   }
@@ -352,15 +369,14 @@ fetch("/api/me").then((res) => (res.ok ? res.json() : null)).then((me) => {
   }
   const style = document.createElement("style");
   style.textContent = `
-    .web-set-soon { font-size: 12.5px; color: var(--dim); padding: 10px 12px; border: 1px dashed var(--line); border-radius: 5px; }
-    .web-viewas { display: inline-flex; align-items: baseline; gap: 6px; color: var(--faint); }
-    .web-viewas select { font: inherit; background: var(--surface, #14181d); color: var(--dim); border: 1px solid var(--line);
-      border-radius: 3px; padding: 0 4px; }
+    .web-set-soon { font-size: .82rem; color: var(--faint); padding: 18px; border: 1px dashed var(--line-strong); border-radius: 12px; text-align: center; }
+    .web-viewas { display: inline-flex; align-items: center; gap: 8px; color: var(--faint); font-size: .76rem; }
+    .web-viewas select { font: inherit; font-size: .76rem; font-weight: 600; color: var(--text-2); }
     .web-viewing { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
-      padding: 7px 14px; font-size: 13px; color: #d9b775; background: #221d13; border-bottom: 1px solid #4a3c22; }
-    .web-viewing button { font: inherit; font-size: 12.5px; cursor: pointer; background: none; color: #d9b775;
-      border: 1px solid #4a3c22; border-radius: 3px; padding: 3px 11px; }
-    .web-viewing button:hover { border-color: #d9b775; }`;
+      padding: 9px 34px; font-size: .8rem; color: var(--warn); background: var(--warn-bg); border-bottom: 1px solid var(--warn-ln); }
+    .web-viewing button { font: inherit; font-size: .76rem; font-weight: 600; cursor: pointer; background: none; color: var(--warn);
+      border: 1px solid var(--warn-ln); border-radius: 8px; padding: 0 10px; height: 30px; }
+    .web-viewing button:hover { border-color: var(--warn); background: var(--warn-bg); }`;
   document.head.appendChild(style);
 
   if (me.viewingAs) {
@@ -372,7 +388,8 @@ fetch("/api/me").then((res) => (res.ok ? res.json() : null)).then((me) => {
     back.textContent = "Back to GM view";
     back.addEventListener("click", () => viewAs(null));
     bar.append(said, back);
-    document.getElementById("app-shell")?.prepend(bar);
+    // Above the page: in the sidebar layout that is the main column, not the whole shell.
+    (document.getElementById("app-main") ?? document.getElementById("app-shell"))?.prepend(bar);
     return;
   }
 
@@ -385,7 +402,9 @@ fetch("/api/me").then((res) => (res.ok ? res.json() : null)).then((me) => {
   for (const [value, text] of [["", "GM"], ["agm", "AGM"], ["scout", "Scout"]]) pick.add(new Option(text, value));
   pick.addEventListener("change", () => { if (pick.value) viewAs(pick.value); });
   label.append(pick);
-  document.getElementById("auth-box")?.before(label);
+  // In the topbar (hub-page.html), else beside the sign-in on the status line.
+  const slot = document.getElementById("top-actions");
+  if (slot) slot.prepend(label); else document.getElementById("auth-box")?.before(label);
 }).catch(() => {});
 
 // The sync log, folded away. After a sync the hub writes a line per sheet and per warning
@@ -402,11 +421,20 @@ if (syncLog && !syncLog.closest("details")) {
 
   const style = document.createElement("style");
   style.textContent = `
-    .web-synclog { margin-top: 14px; }
-    .web-synclog summary { cursor: pointer; font-size: 12.5px; color: var(--dim); }
+    .web-synclog { margin-top: 14px; border: 1px solid var(--line); border-radius: var(--radius, 14px); background: var(--surface); }
+    .web-synclog summary { list-style: none; display: flex; align-items: center; gap: 10px; padding: 12px 16px; cursor: pointer; font-size: .86rem; font-weight: 600; color: var(--text-2); }
+    .web-synclog summary::-webkit-details-marker { display: none; }
+    .web-synclog summary::before { content: "›"; color: var(--faint); transition: transform .15s; }
+    .web-synclog[open] summary::before { transform: rotate(90deg); }
     .web-synclog summary:hover { color: var(--text); }
     .web-synclog summary.problem { color: var(--crit); }
-    .web-synclog #sync-result { margin-top: 8px; }`;
+    .web-synclog #sync-result { margin: 0 16px 16px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--inset); color: var(--dim); font-family: var(--mono); font-size: .74rem; line-height: 1.55; white-space: pre-wrap; }
+    .web-synclog #sync-result.error { color: var(--crit); }
+    /* On a phone a second frame inside the card costs the log about 60px a line, so there the
+       log fills the card under a rule instead, and its lines wrap far less. */
+    @media (max-width: 760px) {
+      .web-synclog #sync-result { margin: 0; padding: 12px 16px 14px; border: 0; border-top: 1px solid var(--line); border-radius: 0 0 var(--radius, 14px) var(--radius, 14px); }
+    }`;
   document.head.appendChild(style);
 
   const describe = () => {
@@ -537,30 +565,30 @@ function updateBar() {
   if (bar) return bar;
   const style = document.createElement("style");
   style.textContent = `
-    .web-update { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px;
-      padding: 6px 14px 8px; font-size: 13px; color: var(--text); background: var(--raised, #191e24);
-      border-bottom: 1px solid var(--line); }
+    .web-update { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px;
+      padding: 9px 34px; font-size: .8rem; color: var(--accent-soft); background: var(--accent-bg);
+      border-bottom: 1px solid var(--accent-ln); }
     .web-update[hidden] { display: none; }
     .web-update .web-update-said { flex: 1 1 auto; min-width: 0; }
-    .web-update .web-update-pct { font-variant-numeric: tabular-nums; color: var(--dim); }
+    .web-update .web-update-pct { font-variant-numeric: tabular-nums; opacity: .8; }
     .web-update .web-update-pct:empty { display: none; }
-    .web-update .web-update-track { position: absolute; left: 0; right: 0; bottom: 0; height: 3px;
-      background: var(--line-soft, #1c2228); overflow: hidden; }
-    .web-update .web-update-fill { height: 100%; width: 0; background: var(--accent); transition: width .3s ease; }
-    .web-update.waiting .web-update-fill { width: 30% !important; animation: web-update-slide 1.3s ease-in-out infinite; }
-    .web-update.done { color: var(--ok); }
-    .web-update.done .web-update-fill { background: var(--ok); }
-    .web-update.failed { color: var(--crit); background: color-mix(in srgb, var(--crit) 10%, var(--surface, #14181d)); }
+    .web-update .web-update-track { position: absolute; left: 0; right: 0; bottom: -1px; height: 3px;
+      background: rgba(var(--tint), .06); overflow: hidden; }
+    .web-update .web-update-fill { height: 100%; width: 0; background: var(--accent); box-shadow: var(--glow); transition: width .3s ease; }
+    .web-update.waiting .web-update-fill { width: 30% !important; animation: web-update-slide 1.4s linear infinite; }
+    .web-update.done { color: var(--ok); background: var(--ok-bg); border-color: var(--ok-ln); }
+    .web-update.done .web-update-fill { background: var(--ok); box-shadow: none; }
+    .web-update.failed { color: var(--crit); background: var(--crit-bg); border-color: var(--crit-ln); }
     .web-update.failed .web-update-track { display: none; }
-    .web-update button { font: inherit; font-size: 12.5px; cursor: pointer; background: none; color: inherit;
-      border: 1px solid currentColor; border-radius: 3px; padding: 2px 10px; opacity: .85; }
-    .web-update button:hover, .web-update button:focus-visible { opacity: 1; }
+    .web-update button { font: inherit; font-size: .76rem; font-weight: 600; cursor: pointer; background: none; color: inherit;
+      border: 1px solid currentColor; border-radius: 8px; padding: 0 10px; height: 30px; opacity: .85; }
+    .web-update button:hover, .web-update button:focus-visible { opacity: 1; background: rgba(var(--tint), .06); }
     @keyframes web-update-slide { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
     @media (prefers-reduced-motion: reduce) {
       .web-update.waiting .web-update-fill { animation: none; width: 100% !important; opacity: .5; }
       .web-update .web-update-fill { transition: none; }
     }
-    @media (max-width: 640px) { .web-update { font-size: 12px; padding: 5px 10px 7px; } }`;
+    @media (max-width: 760px) { .web-update { font-size: .76rem; padding: 8px 14px; } }`;
   document.head.appendChild(style);
 
   bar = document.createElement("div");
@@ -583,7 +611,7 @@ function updateBar() {
   track.appendChild(fill);
   bar.append(said, pct, close, track);
   bar.parts = { said, pct, close, fill };
-  (document.getElementById("app-shell") ?? document.body).prepend(bar);
+  (document.getElementById("app-main") ?? document.getElementById("app-shell") ?? document.body).prepend(bar);
   return bar;
 }
 
@@ -657,6 +685,14 @@ function reloadWhenBack(version) {
   setTimeout(look, 2500);
 }
 on("server.restarting", ({ version }) => reloadWhenBack(version));
+// The GM saved a new backdrop: every open page shows it.
+on("backdrop.saved", () => refreshBackdrop());
+
+// The light/dark switch, in the top bar beside the sync status.
+{
+  const pill = document.getElementById("sync-pill");
+  if (pill && !document.querySelector("#top-actions .gm-theme-toggle")) pill.before(themeToggle());
+}
 on("updates.progress", (p) => showUpdate(p));
 
 // On opening a page: an update already under way (or one that just failed) is shown, and a

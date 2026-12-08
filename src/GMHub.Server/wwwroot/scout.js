@@ -30,7 +30,7 @@ export async function scoutPage({ root, top, esc, get, post, live, gone }) {
   let noteTimer = null, noteFor = null;
   const history = new Map(); // entry id -> { all, seasons } | "loading" | "failed"
 
-  const phone = window.matchMedia("(max-width: 720px)");
+  const phone = window.matchMedia("(max-width: 760px)");
   phone.onchange = () => render();
 
   const stateOf = (p) => { const n = p.ratings.filter((r) => r != null).length; return n === 0 ? "new" : n === CATS.length ? "done" : "part"; };

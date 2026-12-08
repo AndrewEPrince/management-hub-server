@@ -1,0 +1,612 @@
+/* ==========================================================================
+   GM Hub — the shell and the design system (served as /hub/styles/web-shell.css)
+
+   Near-black ground with a faint cyan glow at the top, floating 14px panels, hairline
+   borders, deep soft shadows, Inter with tight letter-spacing, a glowing cyan accent (only
+   for what is active or primary), mint for good, amber for warnings, soft red for bad.
+   Dark by default; each person can choose light (the light tokens below, Settings > Appearance).
+
+   The token NAMES are the hub's own (--bg, --surface, --line, --accent, …) so every rule the
+   hub's screens and the server's scripts wrote against them lands in the new palette without
+   being touched. The mock's extra tokens are added beside them.
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   1. TOKENS
+   -------------------------------------------------------------------------- */
+:root {
+  color-scheme: dark;
+
+  /* the hub's names, the new palette */
+  --bg: #07090b;
+  --surface: #121518;
+  --raised: #171a1e;
+  --line: rgba(var(--tint), 0.07);
+  --line-soft: rgba(var(--tint), 0.045);
+  --text: #f5f7f8;
+  --dim: #8b9299;
+  --faint: #5d656d;
+  --accent: #43d6e7;
+  --ok: #8be0c2;
+  --warn: #f0c56f;
+  --crit: #ed9d9d;
+  /* Inter throughout. The hub used Arial's even digits to keep numeric columns aligned;
+     tabular figures do that here (see .num and the screens' font-variant-numeric). */
+  --font: Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --sans: var(--font);
+  --serif: var(--font);
+  --mono: ui-monospace, "Cascadia Mono", Consolas, "SF Mono", monospace;
+
+  /* the mock's extras */
+  --hover: #1c2024;
+  --inset: #0c0f12;
+  --line-strong: rgba(var(--tint), 0.11);
+  --text-2: #dfe3e5;
+  --ghost: #454c52;
+  --accent-soft: #70f0ef;
+  --accent-ink: #051013;          /* text on a solid accent fill */
+  --accent-2: #4889ff;            /* blue: second series, "info" */
+  --accent-2-soft: #6da3ff;
+  --crit-strong: #e0705a;
+
+  /* tinted sets (bg / border / text) for badges, flags and banners */
+  --accent-bg: rgba(67, 214, 231, 0.12);  --accent-ln: rgba(67, 214, 231, 0.32);
+  --info-bg:   rgba(72, 137, 255, 0.14);  --info-ln:   rgba(72, 137, 255, 0.36);  --info-tx: #a8c4ff;
+  --ok-bg:     rgba(139, 224, 194, 0.12); --ok-ln:     rgba(139, 224, 194, 0.32);
+  --warn-bg:   rgba(240, 197, 111, 0.12); --warn-ln:   rgba(240, 197, 111, 0.34);
+  --crit-bg:   rgba(237, 157, 157, 0.12); --crit-ln:   rgba(237, 157, 157, 0.34);
+  --purple:    #c9a8ec; --purple-bg: rgba(201, 168, 236, 0.12); --purple-ln: rgba(201, 168, 236, 0.34);
+  --discord: #5865f2;
+
+  /* league-fixed tier colours (tier-colors.js) */
+  --tier-amateur: #F3A9A9;  --tier-contender: #D64694; --tier-prospect: #E67E22;
+  --tier-challenger: #CEB337; --tier-rival: #2ECC71;  --tier-veteran: #33FFDA;
+  --tier-elite: #3498DB;    --tier-master: #9B59B6;   --tier-premier: #D600D6; --tier-legend: #D8D7D9;
+
+  /* keeper-round scale 1 → 6 (hot → cool) */
+  --r1: #e0705a; --r2: #d3853f; --r3: #d3a13f; --r4: #b3ac52; --r5: #82ab6b; --r6: #4fae7f;
+
+  --shadow: 0 20px 50px rgba(0, 0, 0, 0.28);
+  --shadow-pop: 0 18px 60px rgba(0, 0, 0, 0.55);
+  --glow: 0 0 12px rgba(67, 214, 231, 0.45);
+
+  --radius: 14px;  --radius-sm: 9px;  --radius-xs: 6px;
+  --sidebar-w: 236px;  --topbar-h: 72px;
+
+  /* the select's chevron, drawn with two gradients so no image is needed */
+  --chevron: linear-gradient(45deg, transparent 50%, #6f777d 50%), linear-gradient(135deg, #6f777d 50%, transparent 50%);
+
+  font-family: var(--font);
+}
+
+/* The light theme: the same design, by day. Chosen by each person for themselves (Settings >
+   Appearance, or the switch in the top bar) and written onto <html> by the server as it sends
+   the page. Only tokens change here; every rule is written against them. The three triplets
+   (--tint, --ground, --surface-rgb) are what the many soft white washes of the dark theme are
+   written with, as rgba(var(--tint), .04): by day they become soft dark washes instead. */
+:root {
+  --tint: 255, 255, 255;
+  --ground: 7, 9, 11;
+  --surface-rgb: 18, 21, 24;
+  --field: #111417;         /* inputs, selects and text boxes */
+  --seg-on: #202428;        /* the chosen button of a segmented row */
+  --seg-on-tx: #e7e9ea;
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  --tint: 16, 24, 32;
+  --ground: 243, 245, 247;
+  --surface-rgb: 255, 255, 255;
+  --field: #ffffff;
+  --seg-on: #ffffff;
+  --seg-on-tx: #0f1418;
+
+  --bg: #f3f5f7;
+  --surface: #ffffff;
+  --raised: #f8fafb;
+  --line: rgba(16, 24, 32, 0.09);
+  --line-soft: rgba(16, 24, 32, 0.06);
+  --line-strong: rgba(16, 24, 32, 0.15);
+  --text: #0f1418;
+  --text-2: #27313a;
+  --dim: #5a6570;
+  --faint: #86909a;
+  --ghost: #b4bcc3;
+  --hover: #eef1f4;
+  --inset: #f1f4f6;
+
+  --accent: #0897aa;
+  --accent-soft: #067f8f;
+  --accent-ink: #ffffff;
+  --accent-2: #2f6fe0;
+  --accent-2-soft: #2f6fe0;
+  --ok: #17885f;
+  --warn: #a8700c;
+  --crit: #c8453f;
+  --crit-strong: #d0553d;
+
+  --accent-bg: rgba(8, 151, 170, 0.10);   --accent-ln: rgba(8, 151, 170, 0.38);
+  --info-bg:   rgba(47, 111, 224, 0.09);  --info-ln:   rgba(47, 111, 224, 0.34);  --info-tx: #2456b8;
+  --ok-bg:     rgba(23, 136, 95, 0.10);   --ok-ln:     rgba(23, 136, 95, 0.34);
+  --warn-bg:   rgba(168, 112, 12, 0.10);  --warn-ln:   rgba(168, 112, 12, 0.36);
+  --crit-bg:   rgba(200, 69, 63, 0.08);   --crit-ln:   rgba(200, 69, 63, 0.34);
+  --purple:    #7b49b5; --purple-bg: rgba(123, 73, 181, 0.09); --purple-ln: rgba(123, 73, 181, 0.32);
+
+  /* the league's tier colours, darkened where the bright ones vanish on white */
+  --tier-amateur: #d06d6d;  --tier-contender: #c13582; --tier-prospect: #d06a10;
+  /* (Legend and Challenger are a step darker still: the paler grey and gold read as disabled
+     text and placeholders, and Legend fills the Players list's first screen) */
+  --tier-challenger: #857011; --tier-rival: #1f9c55;  --tier-veteran: #0f9c84;
+  --tier-elite: #2a7fc0;    --tier-master: #8546a6;   --tier-premier: #b000b0; --tier-legend: #66656a;
+
+  --r1: #cf5a42; --r2: #c06f26; --r3: #b48216; --r4: #8f8a2c; --r5: #5e8f45; --r6: #2f8e60;
+
+  --shadow: 0 10px 30px rgba(20, 30, 40, 0.07);
+  --shadow-pop: 0 18px 50px rgba(20, 30, 40, 0.18);
+  --glow: 0 0 10px rgba(8, 151, 170, 0.25);
+
+  --chevron: linear-gradient(45deg, transparent 50%, #86909a 50%), linear-gradient(135deg, #86909a 50%, transparent 50%);
+}
+:root[data-theme="light"] body { background: radial-gradient(circle at 58% -15%, rgba(8, 151, 170, 0.07), transparent 28rem), var(--bg); }
+
+/* --------------------------------------------------------------------------
+   2. BASE
+   -------------------------------------------------------------------------- */
+*, *::before, *::after { box-sizing: border-box; }
+html { min-width: 320px; background: var(--bg); -webkit-text-size-adjust: 100%; }
+html, body {
+  margin: 0; height: 100%;
+  color: var(--text);
+  font-family: var(--sans); font-size: 15px; line-height: 1.4; letter-spacing: -0.01em;
+}
+body { background: radial-gradient(circle at 58% -15%, rgba(67, 214, 231, 0.08), transparent 28rem), var(--bg); }
+/* The browser's own [hidden] rule reaches HTML elements only: the page's sheet of <symbol>s
+   is an <svg hidden>, which would otherwise be drawn as an empty 300×150 box above the shell. */
+[hidden] { display: none; }
+svg[hidden] { display: none !important; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; text-underline-offset: 2px; }
+strong, b { font-weight: 650; }
+h1, h2, h3, h4 { letter-spacing: -0.03em; }
+.num, .tabular { font-variant-numeric: tabular-nums; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+::selection { background: rgba(67, 214, 231, .3); }
+* { scrollbar-width: thin; scrollbar-color: #2a2f34 transparent; }
+/* by day the selection is the deeper teal and the scrollbar thumb a pale grey, not a dark bar */
+:root[data-theme="light"] ::selection { background: rgba(8, 151, 170, .22); }
+:root[data-theme="light"] * { scrollbar-color: #c3cad0 transparent; }
+
+/* --------------------------------------------------------------------------
+   3. GLOBAL CONTROLS
+   The hub's screens style bare elements, so the bare elements carry the new look:
+   36px-tall fields and buttons, 10px corners, hairline borders, a cyan focus ring.
+   -------------------------------------------------------------------------- */
+button, select, input[type="text"], input[type="search"], input[type="number"], input[type="date"], input[type="time"], input[type="url"], input[type="email"], textarea {
+  background: rgba(var(--tint), 0.04); color: var(--text-2);
+  border: 1px solid var(--line-strong); border-radius: 10px;
+  padding: 7px 12px; font-size: .84rem; font-family: inherit; letter-spacing: inherit; line-height: 1.3;
+  transition: border-color .15s ease, background-color .15s ease, color .15s ease, box-shadow .15s ease;
+}
+/* (bare buttons take their height from their padding, as the hub's chips and tabs expect;
+   fields are 36px tall like the mock's) */
+select, input[type="text"], input[type="search"], input[type="number"], input[type="date"], input[type="time"], input[type="url"], input[type="email"], textarea { min-height: 36px; background: var(--field); outline: 0; }
+button { cursor: pointer; font-weight: 550; }
+button:hover:not(:disabled) { border-color: rgba(var(--tint), 0.16); background-color: rgba(var(--tint), 0.08); color: var(--text); }
+button:disabled { opacity: 0.35; cursor: default; }
+select:hover, input:hover, textarea:hover { border-color: rgba(var(--tint), 0.16); }
+select:focus, input:focus, textarea:focus { border-color: var(--accent-ln); box-shadow: 0 0 0 3px var(--accent-bg); outline: 0; }
+input::placeholder, textarea::placeholder { color: var(--faint); }
+input:disabled, select:disabled, textarea:disabled { opacity: .45; }
+textarea { min-height: 72px; resize: vertical; line-height: 1.45; }
+/* the select's own arrow goes; the mock's chevron is drawn in its place */
+select {
+  appearance: none; padding-right: 32px; cursor: pointer;
+  background-image: var(--chevron); background-position: calc(100% - 16px) calc(50% - 2px), calc(100% - 11px) calc(50% - 2px);
+  background-size: 5px 5px, 5px 5px; background-repeat: no-repeat;
+}
+select.sm { min-height: 30px; padding: 4px 28px 4px 9px; font-size: .76rem; border-radius: 8px; background-position: calc(100% - 14px) calc(50% - 2px), calc(100% - 9px) calc(50% - 2px); }
+select option { background: var(--raised); color: var(--text); }
+/* checkboxes and radios: a dark box with a glowing cyan square when on */
+input[type="checkbox"], input[type="radio"] {
+  appearance: none; width: 17px; height: 17px; margin: 0; flex: none; vertical-align: -3px;
+  display: inline-grid; place-items: center; cursor: pointer;
+  border: 1px solid var(--line-strong); border-radius: 5px; background: var(--field); accent-color: var(--accent);
+  transition: border-color .15s ease, background-color .15s ease;
+}
+input[type="checkbox"]::after, input[type="radio"]::after { content: ""; width: 9px; height: 9px; border-radius: 2px; background: var(--accent); box-shadow: var(--glow); transform: scale(0); transition: transform .12s; }
+input[type="checkbox"]:checked, input[type="radio"]:checked { border-color: var(--accent-ln); background: var(--accent-bg); }
+input[type="checkbox"]:checked::after, input[type="radio"]:checked::after { transform: scale(1); }
+input[type="radio"], input[type="radio"]::after { border-radius: 50%; }
+input[type="checkbox"]:disabled, input[type="radio"]:disabled { opacity: .4; cursor: default; }
+input[type="checkbox"]:focus-visible, input[type="radio"]:focus-visible { box-shadow: 0 0 0 3px rgba(67, 214, 231, .18); }
+:root[data-theme="light"] input[type="checkbox"]:focus-visible, :root[data-theme="light"] input[type="radio"]:focus-visible { box-shadow: 0 0 0 3px rgba(8, 151, 170, .18); }
+input[type="range"] { appearance: none; width: 100%; height: 4px; padding: 0; min-height: 0; border: 0; border-radius: 99px; background: rgba(var(--tint), .1); }
+input[type="range"]::-webkit-slider-thumb { appearance: none; width: 22px; height: 22px; border-radius: 50%; background: var(--accent-soft); border: 3px solid var(--bg); box-shadow: var(--glow); cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+label { display: block; font-size: .76rem; font-weight: 600; color: var(--dim); margin-bottom: 5px; }
+code { font-family: var(--mono); font-size: .86em; padding: 1px 6px; border: 1px solid var(--line); border-radius: 4px; background: var(--inset); }
+
+.hint { color: var(--dim); font-size: .84rem; }
+.hint.error { color: var(--crit); }
+.hint.quiet { font-size: .78rem; color: var(--faint); margin: 0; }
+.flash { min-height: 1.4em; color: var(--warn); font-size: .8rem; }
+
+/* the screens, and the page heading every screen can reuse */
+.view { display: none; }
+.view.active { display: block; }
+.view h1 { font-size: clamp(1.65rem, 2.3vw, 2.25rem); font-weight: 700; letter-spacing: -0.045em; line-height: 1.1; margin: 0 0 18px; }
+.page-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; margin-bottom: 24px; }
+.page-heading h1 { margin: 0; }
+.page-heading .actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.eyebrow { margin: 0 0 8px; color: var(--accent); font-size: .72rem; font-weight: 750; letter-spacing: .12em; text-transform: uppercase; }
+.eyebrow.quiet { color: var(--faint); }
+.subhead { margin: 8px 0 0; color: var(--dim); font-size: .86rem; }
+.section-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 26px 0 12px; }
+.section-head h2 { margin: 0; font-size: .95rem; font-weight: 650; }
+
+/* --------------------------------------------------------------------------
+   4. THE SHELL — sidebar, topbar, content
+   The old shell's ids keep their place here (status bar, tab rows) so nothing written
+   against them is left dangling; they are drawn the new way, or not at all.
+   -------------------------------------------------------------------------- */
+#app-shell { display: grid; grid-template-columns: var(--sidebar-w) minmax(0, 1fr); height: 100%; }
+
+/* the old tab rows: the second one is kept in the page for the scripts that press its buttons */
+#status-bar { display: none; }
+#status-bar .ok { color: var(--ok); }
+#status-bar .error { color: var(--crit); }
+#main-nav { display: block; }
+#main-nav button { font-family: inherit; }
+#main-nav button.active { color: var(--text); }
+#sub-nav { display: none !important; }
+#sub-nav[hidden] { display: none; }
+#sub-nav button { display: none; }
+#sub-nav button[hidden] { display: none; }
+#sub-nav button:hover:not(.active) { color: var(--dim); }
+#sub-nav button.active { color: var(--text); }
+.status-sp { flex: 1; }
+
+/* sidebar */
+.sidebar {
+  position: fixed; inset: 0 auto 0 0; width: var(--sidebar-w); display: flex; flex-direction: column; padding: 22px 16px 18px;
+  border-right: 1px solid var(--line); background: rgba(var(--ground), 0.93); backdrop-filter: blur(18px); z-index: 20; overflow-y: auto;
+}
+button.brand { display: flex; align-items: center; gap: 11px; width: 100%; min-height: 0; margin: 0; padding: 0 10px 24px; border: 0; border-radius: 0; background: none; text-align: left; font-size: inherit; font-weight: 720; letter-spacing: -0.04em; color: var(--text); }
+button.brand:hover:not(:disabled) { background: none; border-color: transparent; color: var(--text); }
+button.brand:hover .brand-name { color: var(--text); }
+button.brand:focus-visible { outline-offset: -2px; border-radius: 10px; }
+.brand-mark {
+  flex: none; display: grid; place-items: center; width: 30px; height: 30px; border: 1px solid rgba(112, 240, 239, 0.28); border-radius: 9px; overflow: hidden;
+  background: linear-gradient(145deg, rgba(67, 214, 231, 0.22), rgba(67, 214, 231, 0.04));
+  box-shadow: inset 0 1px rgba(var(--tint), .08), 0 0 24px rgba(67, 214, 231, .08);
+  color: var(--accent-soft); font-size: .66rem; font-weight: 800; letter-spacing: 0;
+}
+/* the bright cyan edge all but vanishes on white, so by day the mark takes the deeper teal */
+:root[data-theme="light"] .brand-mark {
+  border-color: var(--accent-ln);
+  background: linear-gradient(145deg, rgba(8, 151, 170, 0.16), rgba(8, 151, 170, 0.03));
+  box-shadow: none;
+}
+.brand-mark img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.brand-copy { min-width: 0; }
+.brand-name { display: block; font-size: .95rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.brand-sub { display: block; margin-top: 1px; color: var(--faint); font-size: .68rem; font-weight: 600; letter-spacing: .04em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.nav-label { margin: 16px 10px 8px; color: var(--faint); font-size: .72rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.nav-label:first-child { margin-top: 0; }
+.nav-group { display: grid; gap: 3px; }
+/* (the Team link's selectors out-specify the style hub-bridge.js writes for the old top row) */
+#main-nav .nav-item, #main-nav .nav-group a.web-team {
+  position: relative; display: flex; align-items: center; gap: 11px; width: 100%; min-height: 40px; margin: 0; padding: 0 11px; border: 0; border-radius: 10px;
+  background: transparent; color: var(--dim); font-size: .88rem; font-weight: 500; line-height: 1.3; text-align: left; text-decoration: none; transition: color .18s ease, background-color .18s ease;
+}
+/* (only colour and ground fade: a transition on every property would also ease in the visibility
+   these inherit from the phone's drawer, and the item would still be hidden at the moment the
+   opening drawer moves focus onto it) */
+#main-nav .nav-item:hover, #main-nav .nav-group a.web-team:hover { color: var(--text-2); background: rgba(var(--tint), .035); text-decoration: none; border-color: transparent; }
+#main-nav .nav-item.active { color: var(--text); background: linear-gradient(90deg, rgba(67,214,231,.14), rgba(var(--tint), .055)); }
+:root[data-theme="light"] #main-nav .nav-item.active { background: linear-gradient(90deg, rgba(8,151,170,.12), rgba(var(--tint), .035)); }
+:root[data-theme="light"] #main-nav .nav-item.active::before { box-shadow: none; }
+#main-nav .nav-item.active::before { content: ""; position: absolute; left: 0; width: 2px; height: 18px; border-radius: 99px; background: var(--accent); box-shadow: 0 0 12px var(--accent); }
+#main-nav .nav-item:focus-visible, #main-nav a.web-team:focus-visible { outline-offset: -2px; }
+#main-nav .nav-item svg, #main-nav .nav-group a.web-team svg { width: 17px; height: 17px; flex: none; opacity: .9; }
+#main-nav .nav-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nav-badge { margin-left: auto; color: var(--faint); font-size: .72rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.nav-badge.hot { color: var(--accent); }
+
+/* the profile footer: avatar | name over role | log out. The hub's #auth-box (a name and
+   its "log out" link, or "Log in with Discord") is laid out by the grid rather than moved. */
+.sidebar-footer { margin-top: auto; padding-top: 18px; border-top: 1px solid var(--line); }
+.profile { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-auto-rows: min-content; column-gap: 10px; row-gap: 2px; align-items: center; padding: 8px 9px; }
+.profile-copy, #auth-box { display: contents; }
+/* (the avatar's gradient is bright in both themes, so its initials keep a fixed dark ink) */
+.avatar { grid-column: 1; grid-row: 1 / span 2; flex: none; width: 32px; height: 32px; display: grid; place-items: center; border-radius: 50%; color: #051013; background: linear-gradient(135deg, #75f1ea, #2a94c8); font-size: .72rem; font-weight: 800; letter-spacing: 0; }
+.avatar:empty { background: rgba(var(--tint), .06); }
+.auth-name { grid-column: 2; grid-row: 1; min-width: 0; color: var(--text); font-size: .8rem; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.profile-role { grid-column: 2; grid-row: 2; min-width: 0; display: flex; align-items: center; gap: 6px; color: var(--faint); font-size: .7rem; white-space: nowrap; }
+.profile-role:empty { display: none; }
+.auth-msg { grid-column: 2 / span 2; color: var(--faint); font-size: .72rem; }
+button.auth-link {
+  grid-column: 3; grid-row: 1 / span 2; min-height: 0; margin: 0; padding: 0 8px; height: 26px;
+  border: 1px solid transparent; border-radius: 7px; background: transparent;
+  font: inherit; font-size: .7rem; font-weight: 550; color: var(--faint); text-decoration: none; white-space: nowrap; cursor: pointer;
+}
+button.auth-link:hover:not(:disabled) { color: var(--text); background: rgba(var(--tint), .05); border-color: var(--line); }
+button#auth-in { grid-column: 2 / span 2; grid-row: auto; justify-self: start; color: var(--accent-soft); border-color: var(--accent-ln); background: var(--accent-bg); }
+
+/* the page beside the sidebar */
+.app-main { grid-column: 2; min-width: 0; display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.topbar {
+  flex: none; z-index: 15; height: var(--topbar-h); display: flex; align-items: center; gap: 24px; padding: 0 34px;
+  border-bottom: 1px solid var(--line); background: rgba(var(--ground), 0.7); backdrop-filter: blur(18px);
+}
+/* The menu button opens the phone's drawer and has nothing to do on a computer. It is also an
+   .icon-button, whose display: grid comes later in this file, so the topbar qualifies the
+   selector here (and in the phone block) to outrank it. */
+.topbar .menu-button { display: none; }
+.crumbs { display: flex; align-items: center; gap: 9px; color: var(--dim); font-size: .82rem; white-space: nowrap; min-width: 0; }
+.crumbs strong { color: var(--text-2); font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+.crumbs span { color: var(--ghost); }
+/* the Players crumb, while a profile is open, goes back to the list: it shows that it can be pressed */
+#crumb-page[role="button"]:hover, #crumb-page[role="button"]:focus-visible { color: var(--accent); }
+.top-actions { margin-left: auto; display: flex; align-items: center; gap: 7px; min-width: 0; }
+
+/* sync status + live dot + version */
+.sync-pill { display: inline-flex; align-items: center; gap: 8px; height: 35px; padding: 0 11px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: rgba(var(--tint), .03); color: var(--dim); font-size: .76rem; white-space: nowrap; }
+#sync-status { color: var(--dim); font-variant-numeric: tabular-nums; }
+#sync-status:empty::before { content: "sync"; color: var(--faint); }
+.sync-pill.syncing #sync-status { color: var(--accent-soft); }
+#app-version { color: var(--faint); font-variant-numeric: tabular-nums; letter-spacing: 0.02em; }
+#app-version:not(:empty)::before { content: "· "; }
+#app-version:empty { display: none; }
+/* the bridge line is a dot here; its words become the dot's title (web-shell.js) */
+#bridge-status { width: 7px; height: 7px; border-radius: 50%; background: var(--faint); flex: none; font-size: 0; color: transparent; overflow: hidden; }
+#bridge-status.ok { background: var(--ok); box-shadow: 0 0 8px rgba(139, 224, 194, .6); }
+#bridge-status.error { background: var(--crit); box-shadow: 0 0 8px rgba(237, 157, 157, .5); }
+.sync-pill.syncing #bridge-status { background: var(--accent); box-shadow: var(--glow); animation: pulse 1.2s ease-in-out infinite; }
+.dot { width: 7px; height: 7px; border-radius: 50%; background: var(--faint); flex: none; }
+.dot.live { background: var(--ok); box-shadow: 0 0 8px rgba(139, 224, 194, .6); }
+.dot.syncing { background: var(--accent); box-shadow: var(--glow); animation: pulse 1.2s ease-in-out infinite; }
+.dot.off { background: var(--crit); box-shadow: 0 0 8px rgba(237, 157, 157, .5); }
+.dot.warn { background: var(--warn); }
+/* by day the dots are the deeper green and red, so their halos follow, and fainter */
+:root[data-theme="light"] #bridge-status.ok, :root[data-theme="light"] .dot.live { box-shadow: 0 0 6px rgba(23, 136, 95, .35); }
+:root[data-theme="light"] #bridge-status.error, :root[data-theme="light"] .dot.off { box-shadow: 0 0 6px rgba(200, 69, 63, .3); }
+/* (the two rules above outrank the syncing glow, which must still win while a sync runs) */
+:root[data-theme="light"] .sync-pill.syncing #bridge-status { box-shadow: var(--glow); }
+@keyframes pulse { 50% { opacity: .35; } }
+
+/* update notice (only when a newer release exists). updates.js writes its words:
+   "update to vX" / "vX available", then "starting…", the stages, "vX installed — restarting…",
+   or "update failed — open the release"; web-shell.js reads those into .busy / .failed. */
+button#update-notice, .update-notice {
+  display: inline-flex; align-items: center; gap: 7px; height: 35px; min-height: 0; margin: 0; padding: 0 12px;
+  border: 1px solid var(--accent-ln); border-radius: var(--radius-sm); background: var(--accent-bg); color: var(--accent-soft);
+  font-size: .76rem; font-family: inherit; font-weight: 600; white-space: nowrap; line-height: 1;
+}
+button#update-notice::before, .update-notice::before {
+  content: ""; flex: none; width: 14px; height: 14px; background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4v11m-5-4 5 5 5-5M5 20h14'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4v11m-5-4 5 5 5-5M5 20h14'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+button#update-notice:hover:not(:disabled), .update-notice:hover { background: rgba(67,214,231,.18); border-color: var(--accent-ln); color: var(--accent-soft); }
+:root[data-theme="light"] button#update-notice:hover:not(:disabled), :root[data-theme="light"] .update-notice:hover { background: rgba(8,151,170,.16); }
+button#update-notice[hidden], .update-notice[hidden] { display: none; }
+button#update-notice.busy, .update-notice.busy { color: var(--dim); border-color: var(--line); background: rgba(var(--tint), .03); cursor: default; }
+button#update-notice.busy::before, .update-notice.busy::before { background: none; border: 2px solid var(--accent-ln); border-top-color: var(--accent); border-radius: 50%; -webkit-mask: none; mask: none; animation: spin .8s linear infinite; }
+button#update-notice.busy:hover:not(:disabled) { background: rgba(var(--tint), .03); color: var(--dim); border-color: var(--line); }
+button#update-notice.failed, .update-notice.failed { color: var(--crit); border-color: var(--crit-ln); background: var(--crit-bg); }
+button#update-notice.failed:hover:not(:disabled) { background: rgba(237,157,157,.2); color: var(--crit); border-color: var(--crit-ln); }
+:root[data-theme="light"] button#update-notice.failed:hover:not(:disabled) { background: rgba(200,69,63,.14); }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* "View as" (GM only), in the topbar */
+.topbar .web-viewas { display: inline-flex; align-items: center; gap: 8px; margin: 0 4px 0 0; color: var(--faint); font-size: .76rem; font-weight: 500; white-space: nowrap; }
+.topbar .web-viewas select { min-height: 35px; height: 35px; min-width: 96px; padding: 4px 28px 4px 10px; font-size: .76rem; font-weight: 600; color: var(--text-2); border-radius: var(--radius-sm); background-position: calc(100% - 14px) calc(50% - 2px), calc(100% - 9px) calc(50% - 2px); }
+
+/* banners above the topbar: viewing-as (amber) and the server update (accent), both
+   prepended to #app-main by hub-bridge.js and hidden until needed */
+#app-main > .web-viewing, #app-main > .web-update { flex: none; position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 9px 34px; font-size: .8rem; border-bottom: 1px solid var(--line); }
+/* the id selector above outranks the plain [hidden] rules, so the bars need their own hidden rule
+   or hub-bridge's Close button and the six-second auto-hide would never take effect */
+#app-main > .web-viewing[hidden], #app-main > .web-update[hidden] { display: none; }
+#app-main > .web-viewing { justify-content: space-between; background: var(--warn-bg); color: var(--warn); border-color: var(--warn-ln); }
+#app-main > .web-viewing button { height: 30px; min-height: 0; padding: 0 10px; font-size: .76rem; font-weight: 600; color: var(--warn); border: 1px solid var(--warn-ln); border-radius: 8px; background: transparent; }
+#app-main > .web-viewing button:hover:not(:disabled) { color: var(--warn); border-color: var(--warn); background: var(--warn-bg); }
+#app-main > .web-update { background: var(--accent-bg); color: var(--accent-soft); border-color: var(--accent-ln); }
+#app-main > .web-update .web-update-said { flex: 1 1 auto; min-width: 0; }
+#app-main > .web-update .web-update-pct { color: inherit; opacity: .8; font-variant-numeric: tabular-nums; }
+#app-main > .web-update .web-update-track { position: absolute; left: 0; right: 0; bottom: -1px; height: 3px; background: rgba(var(--tint), .06); overflow: hidden; }
+#app-main > .web-update .web-update-fill { height: 100%; width: 0; background: var(--accent); box-shadow: var(--glow); transition: width .3s ease; }
+#app-main > .web-update.waiting .web-update-fill { width: 30% !important; animation: slide 1.4s linear infinite; }
+#app-main > .web-update button { height: 30px; min-height: 0; padding: 0 10px; font-size: .76rem; font-weight: 600; color: inherit; border: 1px solid currentColor; border-radius: 8px; background: transparent; opacity: .85; }
+#app-main > .web-update button:hover:not(:disabled) { color: inherit; border-color: currentColor; background: rgba(var(--tint), .06); opacity: 1; }
+#app-main > .web-update.done { background: var(--ok-bg); color: var(--ok); border-color: var(--ok-ln); }
+#app-main > .web-update.done .web-update-fill { background: var(--ok); box-shadow: none; }
+#app-main > .web-update.failed { background: var(--crit-bg); color: var(--crit); border-color: var(--crit-ln); }
+#app-main > .web-update.failed .web-update-track { display: none; }
+@keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
+
+/* the screens. #content is the one scroll container, as it was: full-height screens
+   (Teams, Players, Longlist, Current Rosters, Season) take height from it and scroll their
+   own panes, and app.js resets its scrollTop on every change of screen. Each screen
+   supplies its own padding. */
+#content { flex: 1; min-height: 0; overflow: auto; padding: 0; }
+
+/* --------------------------------------------------------------------------
+   5. SHARED COMPONENTS (the mock's; none of these names are used by the hub's screens)
+   -------------------------------------------------------------------------- */
+.icon-button { width: 35px; height: 35px; min-height: 0; display: grid; place-items: center; padding: 0; border: 1px solid transparent; border-radius: var(--radius-sm); background: transparent; color: var(--dim); }
+.icon-button:hover:not(:disabled) { color: var(--text); border-color: var(--line); background: rgba(var(--tint), .035); }
+.icon-button svg { width: 17px; height: 17px; }
+.icon-button.sm { width: 28px; height: 28px; } .icon-button.sm svg { width: 14px; height: 14px; }
+
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 36px; padding: 0 14px; border: 1px solid var(--line-strong); border-radius: 10px; background: rgba(var(--tint), .04); color: var(--text-2); font-size: .82rem; font-weight: 550; white-space: nowrap; transition: .15s ease; text-decoration: none; }
+.btn:hover { background: rgba(var(--tint), .08); border-color: rgba(var(--tint), .16); color: var(--text); text-decoration: none; }
+.btn:disabled, .btn[aria-disabled="true"] { opacity: .4; cursor: default; pointer-events: none; }
+.btn svg { width: 15px; height: 15px; }
+.btn.sm { height: 30px; min-height: 0; padding: 0 10px; font-size: .76rem; border-radius: 8px; }
+.btn.xs { height: 24px; min-height: 0; padding: 0 8px; font-size: .7rem; border-radius: 7px; }
+.btn.lg { height: 44px; padding: 0 20px; font-size: .9rem; }
+.btn.block { display: flex; width: 100%; }
+.btn-primary, button.primary { border-color: transparent; background: linear-gradient(135deg, var(--accent-soft), var(--accent)); color: var(--accent-ink); font-weight: 650; box-shadow: 0 0 20px rgba(67,214,231,.25); }
+.btn-primary:hover, button.primary:hover:not(:disabled) { background: linear-gradient(135deg, #8df6f3, #5de0ee); border-color: transparent; color: var(--accent-ink); box-shadow: 0 0 26px rgba(67,214,231,.4); }
+.btn-go { border-color: var(--accent-ln); background: var(--accent-bg); color: var(--accent-soft); }
+.btn-go:hover { background: rgba(67,214,231,.2); border-color: var(--accent-ln); color: var(--accent-soft); }
+/* By day the primary fill is the deeper teal under white ink: its hover brightens a little
+   rather than turning the pale cyan the dark theme uses, which white ink would vanish on,
+   and its cyan halo is held back. */
+:root[data-theme="light"] .btn-primary, :root[data-theme="light"] button.primary { box-shadow: 0 1px 2px rgba(20, 30, 40, .12), 0 4px 14px rgba(8, 151, 170, .18); }
+:root[data-theme="light"] .btn-primary:hover, :root[data-theme="light"] button.primary:hover:not(:disabled) { background: linear-gradient(135deg, #078a9b, #0aa8bc); box-shadow: 0 1px 2px rgba(20, 30, 40, .12), 0 6px 18px rgba(8, 151, 170, .26); }
+:root[data-theme="light"] .btn-go:hover { background: rgba(8,151,170,.16); }
+.btn-quiet { border-color: transparent; background: transparent; color: var(--dim); }
+.btn-quiet:hover { background: rgba(var(--tint), .05); color: var(--text); border-color: transparent; }
+.btn-danger { border-color: var(--crit-ln); background: var(--crit-bg); color: var(--crit); }
+.btn-danger:hover { background: rgba(237,157,157,.2); border-color: var(--crit-ln); color: #ffb9b9; }
+/* the dark theme's hover lightens the red text, which would fade to pink on white */
+:root[data-theme="light"] .btn-danger:hover { background: rgba(200,69,63,.14); color: var(--crit-strong); }
+.btn-ok { border-color: var(--ok-ln); background: var(--ok-bg); color: var(--ok); }
+.btn-discord { border-color: transparent; background: var(--discord); color: #fff; }
+.btn-discord:hover { background: #6772f3; border-color: transparent; color: #fff; }
+.btn.armed { border-color: var(--crit); color: var(--crit); background: var(--crit-bg); }
+.text-link { border: 0; min-height: 0; padding: 0; background: transparent; color: var(--accent); font-size: .74rem; }
+.text-link:hover:not(:disabled) { text-decoration: underline; text-underline-offset: 2px; background: transparent; border-color: transparent; color: var(--accent-soft); }
+.text-link.danger { color: var(--crit); }
+
+.badge { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px; border: 1px solid var(--line-strong); border-radius: 6px; background: rgba(var(--tint), .04); color: var(--dim); font-size: .68rem; font-weight: 650; letter-spacing: .02em; white-space: nowrap; line-height: 1; }
+.badge.sm { height: 18px; padding: 0 6px; font-size: .62rem; }
+.badge.ok   { color: var(--ok);   border-color: var(--ok-ln);   background: var(--ok-bg); }
+.badge.warn { color: var(--warn); border-color: var(--warn-ln); background: var(--warn-bg); }
+.badge.crit { color: var(--crit); border-color: var(--crit-ln); background: var(--crit-bg); }
+.badge.info { color: var(--info-tx); border-color: var(--info-ln); background: var(--info-bg); }
+.badge.accent { color: var(--accent-soft); border-color: var(--accent-ln); background: var(--accent-bg); }
+.badge.purple { color: var(--purple); border-color: var(--purple-ln); background: var(--purple-bg); }
+.badge.dot::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.role { text-transform: uppercase; letter-spacing: .08em; }
+.role.gm { color: var(--accent-soft); border-color: var(--accent-ln); background: var(--accent-bg); }
+.role.agm { color: var(--info-tx); border-color: var(--info-ln); background: var(--info-bg); }
+.role.scout { color: var(--ok); border-color: var(--ok-ln); background: var(--ok-bg); }
+.role.pending { color: var(--warn); border-color: var(--warn-ln); background: var(--warn-bg); }
+
+/* underline tabs (page-level sections, e.g. Settings) */
+.tabline { display: flex; gap: 2px; border-bottom: 1px solid var(--line); margin-bottom: 20px; overflow-x: auto; }
+.tabline button { position: relative; min-height: 0; border: 0; border-radius: 0; background: none; padding: 10px 14px; color: var(--dim); font-size: .84rem; font-weight: 500; white-space: nowrap; }
+.tabline button:hover:not(:disabled) { color: var(--text-2); background: none; }
+.tabline button.active { color: var(--text); }
+.tabline button.active::after { content: ""; position: absolute; left: 10px; right: 10px; bottom: -1px; height: 2px; border-radius: 99px; background: var(--accent); box-shadow: var(--glow); }
+
+/* segmented pills */
+.tabs { display: inline-flex; gap: 4px; padding: 3px; border-radius: 9px; background: rgba(0,0,0,.2); }
+/* by day the row is a pale grey well and the chosen white pill is lifted by a hairline shadow */
+:root[data-theme="light"] .tabs { background: rgba(var(--tint), .06); }
+:root[data-theme="light"] .tab.active, :root[data-theme="light"] .tab[aria-selected="true"], :root[data-theme="light"] .tab[aria-pressed="true"] { box-shadow: 0 1px 2px rgba(20, 30, 40, .12), inset 0 0 0 1px rgba(var(--tint), .06); }
+.tab { min-height: 0; border: 0; border-radius: 7px; padding: 7px 10px; background: transparent; color: var(--faint); font-size: .75rem; white-space: nowrap; }
+.tab:hover:not(:disabled) { color: var(--dim); background: transparent; }
+.tab.active, .tab[aria-selected="true"], .tab[aria-pressed="true"] { color: var(--seg-on-tx); background: var(--seg-on); box-shadow: inset 0 0 0 1px rgba(var(--tint), .05); }
+
+.panel { border: 1px solid var(--line); border-radius: var(--radius); background: linear-gradient(150deg, rgba(var(--tint), .017), transparent 48%), var(--surface); box-shadow: var(--shadow); min-width: 0; }
+.panel-body { padding: 20px; }
+.panel-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 38px; padding: 16px 20px 0; }
+.panel-head.lined { padding-bottom: 14px; border-bottom: 1px solid var(--line); }
+.panel-title { margin: 0; font-size: .92rem; font-weight: 650; letter-spacing: -.025em; }
+.panel-note { margin: 5px 0 0; color: var(--faint); font-size: .7rem; }
+.panel-foot { display: flex; align-items: center; gap: 10px; padding: 12px 20px; border-top: 1px solid var(--line); color: var(--faint); font-size: .76rem; }
+.panel.inset { background: var(--inset); box-shadow: none; }
+.panel.quiet { box-shadow: none; }
+
+/* dialogs over a scrim, toasts in the corner, empty and loading states */
+.scrim { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: 20px; background: rgba(4, 6, 8, .72); backdrop-filter: blur(6px); }
+/* a near-black veil would black out a light page: by day it is a soft slate one */
+:root[data-theme="light"] .scrim { background: rgba(16, 24, 32, .32); }
+.dialog { width: min(100%, 520px); max-height: calc(100vh - 40px); display: flex; flex-direction: column; border: 1px solid var(--line-strong); border-radius: 16px; background: linear-gradient(150deg, rgba(var(--tint), .02), transparent 48%), var(--surface); box-shadow: var(--shadow-pop); overflow: hidden; }
+.dialog.wide { width: min(100%, 860px); } .dialog.xwide { width: min(100%, 1100px); }
+.dialog-head { display: flex; align-items: center; gap: 12px; padding: 16px 20px; border-bottom: 1px solid var(--line); }
+.dialog-head h2 { margin: 0; font-size: 1rem; font-weight: 650; flex: 1; min-width: 0; }
+.dialog-head .meta { color: var(--faint); font-size: .74rem; }
+.dialog-body { padding: 18px 20px; overflow-y: auto; display: grid; gap: 14px; }
+.dialog-foot { display: flex; align-items: center; gap: 8px; padding: 14px 20px; border-top: 1px solid var(--line); }
+.dialog-foot .btn-primary, .dialog-foot .right { margin-left: auto; }
+.dialog .close { margin-left: auto; }
+.confirm-box { padding: 12px 14px; border: 1px solid var(--warn-ln); border-radius: 10px; background: var(--warn-bg); color: var(--warn); font-size: .82rem; display: grid; gap: 10px; }
+
+.toasts { position: fixed; right: 20px; bottom: 20px; z-index: 90; display: grid; gap: 8px; width: min(100% - 40px, 380px); }
+.toast { display: flex; align-items: center; gap: 12px; padding: 11px 14px; border: 1px solid var(--line-strong); border-radius: 12px; background: rgba(23, 26, 30, .97); box-shadow: var(--shadow-pop); font-size: .8rem; color: var(--text-2); animation: rise .2s ease; }
+:root[data-theme="light"] .toast { background: rgba(255, 255, 255, .97); }
+.toast .text-link { margin-left: auto; font-weight: 650; }
+.toast.ok { border-color: var(--ok-ln); } .toast.crit { border-color: var(--crit-ln); } .toast.warn { border-color: var(--warn-ln); }
+@keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+
+.empty-state { display: grid; justify-items: center; gap: 10px; padding: 48px 20px; text-align: center; color: var(--dim); font-size: .86rem; }
+.empty-state .glyph { width: 46px; height: 46px; display: grid; place-items: center; border: 1px solid var(--accent-ln); border-radius: 12px; background: var(--accent-bg); color: var(--accent-soft); box-shadow: 0 0 24px var(--accent-bg); }
+.empty-state .glyph svg { width: 20px; height: 20px; }
+.empty-state h3 { margin: 0; color: var(--text); font-size: 1rem; }
+.empty-state p { margin: 0; max-width: 380px; color: var(--dim); }
+.loading { color: var(--faint); font-size: .84rem; }
+.loading::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 8px; border-radius: 50%; border: 2px solid var(--accent-ln); border-top-color: var(--accent); animation: spin .8s linear infinite; vertical-align: -1px; }
+
+/* --------------------------------------------------------------------------
+   6. NARROW SCREENS: the sidebar is a drawer behind the menu button
+   -------------------------------------------------------------------------- */
+.drawer-scrim { display: none; }
+/* Up to a small laptop or a tablet, the 236px sidebar would squeeze the two-column screens
+   (Teams, Longlist, Players) until their text breaks, so it becomes the drawer a phone uses and
+   the page keeps its computer layout across the full width. hub-shell.js opens it at the same
+   width (DRAWER). */
+@media (max-width: 1100px) {
+  #app-shell { grid-template-columns: 1fr; }
+  .app-main { grid-column: 1; }
+  /* The shut drawer is parked just off the left edge. Its shadow would still reach some 70px
+     onto the page (a grey band down every light screen, over the sheets too, as the drawer sits
+     above them), so the shadow belongs to the open drawer only. Shut, it is also hidden, so Tab
+     and screen readers cannot wander into links nobody can see; the hiding waits for the slide
+     out to finish, and opening shows it at once, so the focus the menu button moves in lands. */
+  .sidebar { width: min(82vw, 300px); z-index: 60; transform: translateX(-102%); visibility: hidden; box-shadow: none; transition: transform .22s ease, box-shadow .22s ease, visibility 0s linear .22s; padding-top: calc(18px + env(safe-area-inset-top, 0px)); padding-bottom: calc(18px + env(safe-area-inset-bottom, 0px)); padding-left: calc(16px + env(safe-area-inset-left, 0px)); }
+  html.menu-open .sidebar { transform: translateX(0); visibility: visible; box-shadow: 20px 0 60px rgba(0,0,0,.5); transition: transform .22s ease, box-shadow .22s ease, visibility 0s; }
+  .drawer-scrim { display: block; position: fixed; inset: 0; z-index: 59; background: rgba(0,0,0,.55); opacity: 0; pointer-events: none; transition: opacity .2s; }
+  html.menu-open .drawer-scrim { opacity: 1; pointer-events: auto; }
+  /* by day the drawer's shadow and the veil behind it are lighter, as the page is */
+  :root[data-theme="light"].menu-open .sidebar { box-shadow: 20px 0 60px rgba(20, 30, 40, .16); }
+  :root[data-theme="light"] .drawer-scrim { background: rgba(16, 24, 32, .28); }
+  html.menu-open, html.menu-open body { overflow: hidden; }
+  .topbar .menu-button { display: grid; }
+}
+/* PHONE */
+@media (max-width: 760px) {
+  :root { --topbar-h: 60px; }
+  /* the drawer's log out is the only way out on a phone: a bordered button at tap size, not
+     the computer's small text link */
+  button.auth-link { height: 40px; padding: 0 14px; font-size: .78rem; color: var(--text-2); border-color: var(--line-strong); background: rgba(var(--tint), .04); }
+  .topbar { padding: 0 14px; gap: 10px; padding-top: env(safe-area-inset-top, 0px); height: calc(var(--topbar-h) + env(safe-area-inset-top, 0px));
+    padding-left: max(14px, env(safe-area-inset-left, 0px)); padding-right: max(14px, env(safe-area-inset-right, 0px)); }
+  /* the top bar's two buttons at the phone's 40px tap size. The theme switch is drawn as a
+     30px box to match the sync pill beside it: a 5px clear border widens what a thumb can hit,
+     and its hairline is an inset shadow on the box inside. (Its own rule is appearance.js's
+     button.gm-theme-toggle, which .top-actions outranks.) */
+  .topbar .menu-button { margin-left: -6px; width: 40px; height: 40px; }
+  .top-actions .gm-theme-toggle { width: 40px; height: 40px; margin: 0 -5px; border: 5px solid transparent; border-radius: 14px; background-clip: padding-box; box-shadow: inset 0 0 0 1px var(--line-strong); }
+  .top-actions .gm-theme-toggle:hover:not(:disabled) { border-color: transparent; }
+  /* the keyboard ring goes round the 30px box that is drawn, not the clear border around it,
+     with the same 2px gap as every other ring (5px of clear border, less 2) */
+  .top-actions .gm-theme-toggle:focus-visible { outline-offset: -3px; }
+  .crumbs { font-size: .95rem; flex: 1; }
+  .crumbs > :not(.current) { display: none; }
+  .crumbs .current { color: var(--text); font-weight: 650; }
+  .topbar .web-viewas { display: none; }
+  .sync-pill { padding: 0 8px; font-size: .7rem; height: 30px; }
+  .sync-pill #app-version { display: none; }
+  button#update-notice, .update-notice { height: 30px; padding: 0 9px; font-size: .7rem; }
+  #app-main > .web-viewing, #app-main > .web-update { padding: 8px 14px; font-size: .76rem; }
+  input, select, textarea { font-size: 16px; } /* no iOS zoom */
+  .scrim { place-items: end center; padding: 0; }
+  .dialog, .dialog.wide, .dialog.xwide { width: 100%; max-height: 90vh; border-radius: 16px 16px 0 0; border-bottom: 0; padding-bottom: env(safe-area-inset-bottom, 0px); animation: rise .2s ease; }
+  .dialog::before { content: ""; flex: none; align-self: center; width: 40px; height: 4px; margin: 8px 0 -4px; border-radius: 99px; background: rgba(var(--tint), .14); }
+  .toasts { right: 12px; left: 12px; width: auto; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); }
+}
+/* A page without a phone layout yet keeps its computer layout and is panned sideways
+   (the phone scripts mark the pages that have one with data-phone, at 760px). */
+@media (max-width: 760px) {
+  #content { -webkit-overflow-scrolling: touch; }
+  #content > .view:not([data-phone]) { min-width: 820px; }
+}
+@media (prefers-reduced-motion: reduce) { .sidebar, html.menu-open .sidebar, .drawer-scrim { transition: none; } .sync-pill.syncing #bridge-status, .dot.syncing, #app-main > .web-update.waiting .web-update-fill { animation: none; } }
