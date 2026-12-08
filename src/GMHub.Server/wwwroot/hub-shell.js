@@ -14,7 +14,7 @@
 
 import { onBrand } from "./web-brand.js";
 
-const DRAWER = window.matchMedia("(max-width: 760px)");
+const DRAWER = window.matchMedia("(max-width: 1100px)");   // hub-shell.css section 6
 
 const TITLES = {
   current: "Current Rosters", roster: "Teams", players: "Players", season: "Season", scheduler: "Scheduler",
@@ -160,6 +160,14 @@ const initials = (name) => {
   return words.length === 1 ? words[0].slice(0, 3).toUpperCase() : words.slice(0, 3).map((w) => w[0]).join("").toUpperCase();
 };
 
+// A person's avatar takes the first letter of the first and last words, so a one-word name like
+// "Andrew" reads "A" (as the Team page draws it) rather than a three-letter word such as "AND".
+const personInitials = (name) => {
+  const words = String(name ?? "").trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return "?";
+  return (words.length === 1 ? words[0][0] : words[0][0] + words[words.length - 1][0]).toUpperCase();
+};
+
 // The version under the brand's name, as the mock has it ("GM HUB · v0.3.0"). It is read from
 // the hub's own #app-version (app.js writes it after its first ping), so the two agree.
 const versionLine = () => document.getElementById("app-version")?.textContent.trim() ?? "";
@@ -196,7 +204,7 @@ fetch("/api/me").then((res) => (res.ok ? res.json() : null)).then((me) => {
   if (!me) return;
   if (me.franchise && !franchise) { franchise = me.franchise; brandWords(); }
   const avatar = document.getElementById("avatar");
-  if (avatar) avatar.textContent = initials(me.name);
+  if (avatar) avatar.textContent = personInitials(me.name);
   const role = document.getElementById("profile-role");
   if (role) {
     role.textContent = "";

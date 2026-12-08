@@ -71,9 +71,13 @@ button.ll-opt[data-filter^="tier:"].on::before { display: none; }
   font-size: .62rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--faint);
 }
 .ll-flash { margin: 0; font-size: .78rem; color: var(--warn); min-height: 1.4em; }
-/* the flash line is the rail's last item and is blank between messages, so it takes no room (nor
-   the rail's 18px gap) until it has something to say; the Tier label's extra height then still
-   lets the rail fit a 1000px-high window without scrolling */
+/* The flash line ("X added", "X is on the shortlist", "Could not shortlist") comes last in the
+   rail's markup, but the floating rail is taller than the window once there are more than about
+   four tiers, so the line would land below its visible bottom. Order lifts it to just under the
+   add box, where the person just typed, so it is always in view. It is blank between messages,
+   so it takes no room (nor the rail's 18px gap) until it has something to say. */
+.ll-rail > h1, .ll-rail > .ll-add { order: -2; }
+.ll-rail > .ll-flash { order: -1; }
 .ll-flash:empty { display: none; }
 
 .ll-add { position: relative; }
@@ -82,21 +86,25 @@ button.ll-opt[data-filter^="tier:"].on::before { display: none; }
   background: var(--field); color: var(--text-2); border: 1px solid var(--line-strong); border-radius: 10px;
 }
 .ll-results {
-  position: absolute; left: 0; top: calc(100% + 4px); z-index: 20; width: 300px; padding: 4px;
+  position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 20; width: auto; padding: 4px;
   background: rgba(12, 15, 18, 0.98); border: 1px solid var(--line-strong); border-radius: 10px; box-shadow: var(--shadow-pop);
   max-height: 260px; overflow-y: auto;
 }
 /* the dark list is near-black; on a light page it is a white card like the others */
 :root[data-theme="light"] .ll-results { background: rgba(var(--surface-rgb), 0.98); }
 button.ll-result {
-  display: grid; grid-template-columns: minmax(0, 1fr) 44px 70px; gap: 8px; align-items: center; width: 100%; text-align: left;
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; row-gap: 1px; align-items: center; width: 100%; text-align: left;
   padding: 8px 10px; font-size: .8rem; font-family: inherit;
   background: none; border: 0; border-radius: 7px; color: var(--text-2);
 }
 button.ll-result:hover:not(:disabled) { background: var(--hover); border-color: transparent; color: var(--text); }
 .ll-result .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ll-result .mm { text-align: right; font-variant-numeric: tabular-nums; color: var(--dim); }
+.ll-result .mm { text-align: right; font-variant-numeric: tabular-nums; color: var(--dim); white-space: nowrap; }
 .ll-result .tr { color: var(--faint); font-size: .68rem; font-weight: 650; }
+/* The list now fits inside the rail (whose scrolling would clip anything wider), which leaves no
+   room for three columns, so on an add-a-player row the tier drops to a small second line under
+   the name and MMR. The DND search's rows have no MMR column and keep their own two-column look. */
+.ll-result .mm + .tr { grid-column: 1 / -1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .ll-main { overflow-y: auto; padding: 24px 28px 48px; min-height: 0; }
 .ll-main > .hint.quiet { display: grid; justify-items: center; padding: 48px 20px; text-align: center; color: var(--dim); font-size: .86rem; max-width: none; }
@@ -108,6 +116,12 @@ button.ll-result:hover:not(:disabled) { background: var(--hover); border-color: 
 }
 .ll-top, .ll-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .ll-top { align-items: center; gap: 8px; }
+/* A card's top line never wraps: a long name shortens with an ellipsis instead, so the remove ×
+   (a 28px box, wider again in its armed "remove?" state) stays at the top right and the rows of
+   neighbouring cards still line up. The scouting panel's own header keeps its wrapping. */
+.ll-card > .ll-top { flex-wrap: nowrap; }
+.ll-card > .ll-top > .ll-nm { flex: 0 1 auto; }
+.ll-card > .ll-top > .ll-mm, .ll-card > .ll-top > .ll-meta, .ll-card > .ll-top > button.ll-x { flex-shrink: 0; }
 .ll-sp { flex: 1; }
 .ll-nm { font-size: .92rem; font-weight: 650; letter-spacing: -.02em; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ll-mm { font-size: .8rem; font-weight: 700; color: var(--text-2); font-variant-numeric: tabular-nums; }

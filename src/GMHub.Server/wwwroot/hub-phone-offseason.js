@@ -174,7 +174,9 @@ style.textContent = `
     #view-trade[data-phone] .tc-bar h1::before, #view-board[data-phone] .bd-bar h1::before, #view-invites[data-phone] .iv-bar h2::before,
     #view-draft[data-phone] #draft-content::before, #view-draft[data-phone] #draft-content::after { display: none; }
     #view-invites[data-phone] .iv-bar h2, #view-tryout[data-phone] .ty-title { font-size: 1.15rem; letter-spacing: -.03em; }
-    .po-seg { display: flex; gap: 4px; padding: 3px; border-radius: 9px; background: rgba(0, 0, 0, .2); }
+    /* A faint wash inside a drawn edge, so the tabs read as one control on the dark bar too. A black well under
+       the bar's blur showed no edge and left a dark smudge beside the tabs not chosen. */
+    .po-seg { display: flex; gap: 4px; padding: 3px; border-radius: 9px; background: rgba(var(--tint), .04); box-shadow: inset 0 0 0 1px var(--line); }
     .po-seg[hidden] { display: none; }
     /* The tabs not chosen are still tabs to tap, so they take the same grey as the desktop tabs, not the faint one that reads as disabled. */
     .po-seg button { flex: 1; min-height: 0; padding: 8px 6px; background: transparent; border: 0; border-radius: 7px; color: var(--dim); font: inherit; font-size: .75rem; font-weight: 550; white-space: nowrap; cursor: pointer; }
@@ -215,10 +217,16 @@ style.textContent = `
     #view-trade[data-phone]:not(.pot-message) .tc-out { display: none; }
     #view-trade[data-phone] .tc-out { margin-top: 0; padding-top: 0; border-top: 0; }
     #view-trade[data-phone] .tp-row { grid-template-columns: 40px minmax(0, 1fr) auto 28px; grid-template-areas: "dir name val del" "dir to to to"; gap: 3px 8px; padding: 9px 8px; }
-    #view-trade[data-phone] .tp-dir { grid-area: dir; } #view-trade[data-phone] .tp-name { grid-area: name; }
-    #view-trade[data-phone] .tp-val { grid-area: val; } #view-trade[data-phone] .tp-del { grid-area: del; }
-    #view-trade[data-phone] .tp-to { grid-area: to; font-size: .74rem; }
-    #view-trade[data-phone] :is(.tp-tier, .tp-mmr, .tp-keep) { display: none; }
+    /* These are kept to the rows: the search hits use the same class names, and a hit's grid has no named areas,
+       so the name would fall into a 0px column and the hit would show only the franchise. */
+    #view-trade[data-phone] .tp-row .tp-dir { grid-area: dir; } #view-trade[data-phone] .tp-row .tp-name { grid-area: name; }
+    #view-trade[data-phone] .tp-row .tp-val { grid-area: val; } #view-trade[data-phone] .tp-row .tp-del { grid-area: del; }
+    #view-trade[data-phone] .tp-row .tp-to { grid-area: to; font-size: .74rem; }
+    #view-trade[data-phone] .tp-row :is(.tp-tier, .tp-mmr, .tp-keep) { display: none; }
+    /* A hit is one row a thumb can tap: the name, the MMR and the franchise it comes from. */
+    #view-trade[data-phone] .tp-hit { grid-template-columns: minmax(0, 1fr) auto minmax(0, 38%); align-items: center; min-height: 44px; gap: 8px; }
+    #view-trade[data-phone] .tp-hit :is(.tp-tier, .tp-keep) { display: none; }
+    #view-trade[data-phone] .tp-hit :is(.tp-name, .tp-from) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     #view-trade[data-phone] .tp-search input { width: 100%; box-sizing: border-box; font-size: 16px; }
 
     /* ---- Trade Board: the lanes one under another, dialogs as bottom sheets ---- */
@@ -259,12 +267,17 @@ style.textContent = `
       padding: calc(16px + env(safe-area-inset-top, 0px)) 16px calc(84px + env(safe-area-inset-bottom, 0px)); }
     #view-tryout[data-phone] button.ty-sess { min-height: 44px; padding: 10px 12px; font-size: .9rem; white-space: normal; }
     #view-tryout[data-phone] button.ty-newbtn { min-height: 32px; padding: 0 12px; font-size: .78rem; }
-    #view-tryout[data-phone] .ty-bar { flex-wrap: wrap; padding-bottom: 10px; }
+    /* Once the bar wraps, the title sits centred on the date and Rename beside it, as it did before; the desktop
+       keeps its bottom alignment, and the small bottom margins that served it would pull the controls up here. */
+    #view-tryout[data-phone] .ty-bar { flex-wrap: wrap; align-items: center; padding-bottom: 10px; }
+    #view-tryout[data-phone] .ty-bar > .web-tywhen, #view-tryout[data-phone] .ty-bar > button.pv-tab, #view-tryout[data-phone] .ty-bar > .web-tygo { margin-bottom: 0; }
     #view-tryout[data-phone] .ty-bar .ty-tag { display: none; }
     #view-tryout[data-phone].poy-round .ty-roster, #view-tryout[data-phone].poy-players .ty-runner { display: none; }
     #view-tryout[data-phone] .ty-roster { margin-top: 0; }
     #view-tryout[data-phone] .ty-runner { padding: 12px; }
-    #view-tryout[data-phone] .ty-lobbies, #view-tryout[data-phone] .ty-cards { grid-template-columns: 1fr; }
+    /* minmax(0, ...) lets the column be narrower than a long name that will not wrap, so the name ends in "…"
+       instead of pushing every card, its × and its notes past the right edge. */
+    #view-tryout[data-phone] .ty-lobbies, #view-tryout[data-phone] .ty-cards { grid-template-columns: minmax(0, 1fr); }
     #view-tryout[data-phone] .ty-vs { grid-template-columns: 1fr 1fr; grid-template-areas: "b o" "s s"; gap: 10px; }
     #view-tryout[data-phone] .ty-side.b { grid-area: b; } #view-tryout[data-phone] .ty-side.o { grid-area: o; }
     #view-tryout[data-phone] .ty-p { font-size: .92rem; padding: 3px 0; }

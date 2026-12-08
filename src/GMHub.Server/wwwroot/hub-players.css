@@ -205,8 +205,12 @@ span.pv-axisf { color: var(--faint); font-size: 9px; }
 .pv-tk { font-size: .8rem; color: var(--text-2); }
 .pv-tv { font-size: .8rem; font-weight: 650; color: var(--text); text-align: right; font-variant-numeric: tabular-nums; }
 .pv-tb { font-size: .7rem; color: var(--faint); min-width: 96px; text-align: right; }
+/* Kept on one line: on the phone "low = good" would otherwise split after the "=", doubling the
+   row's height. When it does not fit beside the label it moves down whole, as in main. No left
+   margin: players.js already puts a space before it, and a margin would indent it once wrapped. */
 .pv-flip {
-  margin-left: 6px; color: var(--warn); font-size: .62rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase;
+  display: inline-block; white-space: nowrap;
+  margin-left: 0; color: var(--warn); font-size: .62rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase;
   border: 0; border-radius: 0; padding: 0; vertical-align: 0;
 }
 
@@ -447,9 +451,11 @@ button.pc-close:hover { color: var(--text); background: rgba(var(--tint), .05); 
 }
 .pv-pinname:hover { color: var(--accent-soft); background: none; border-color: transparent; }
 .pv-pinmeta { font-size: .7rem; color: var(--faint); margin-left: auto; white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* The only way to drop one pin without clearing them all, so it is drawn in --faint as in main;
+   --ghost all but vanished on both themes. */
 .pv-unpin {
-  width: 22px; height: 22px; padding: 0; font-size: .8rem; line-height: 1;
-  background: none; border: 0; border-radius: 6px; color: var(--ghost);
+  width: 22px; height: 22px; padding: 0; font-size: .9rem; line-height: 1;
+  background: none; border: 0; border-radius: 6px; color: var(--faint);
 }
 .pv-unpin:hover { color: var(--crit); background: var(--crit-bg); border-color: transparent; }
 /* The profile side of the Players tab: mode bar above, scrolling profile below, as ONE grid

@@ -238,7 +238,9 @@ export function mountAppearanceSettings(themeHost, backdropHost, isGm) {
     if (said) said.textContent = ok ? "Saved. It follows you to every device you sign in on." : "Not saved: the server could not be reached. Try again.";
   });
 
-  let draft = null, colours = [], said = "", busy = false;
+  // The per-person tick has its own message line under it, so its answer is not read as being
+  // about the team-wide backdrop, and an AGM or scout (who has no Save row) sees it too.
+  let draft = null, colours = [], said = "", mineSaid = "", busy = false;
 
   const drawBackdrop = () => {
     const kept = franchise?.settings ?? { kind: "default", dim: 0, blur: 0, glass: false };
@@ -246,7 +248,8 @@ export function mountAppearanceSettings(themeHost, backdropHost, isGm) {
     const changed = draft && JSON.stringify(draft) !== JSON.stringify(kept);
     const mine = `<label class="checkline gm-mine"><input type="checkbox" data-mine ${prefs.backdrop !== false ? "checked" : ""}>
       <span>Show the franchise's backdrop</span></label>
-      <p class="set-hint">Only for you. Off shows the plain background on every device you sign in on.</p>`;
+      <p class="set-hint">Only for you. Off shows the plain background on every device you sign in on.</p>
+      <p class="set-hint gm-said gm-mine-said" role="status">${esc(mineSaid)}</p>`;
     if (!isGm) {
       const name = KINDS.find((k) => k[0] === kept.kind)?.[1] ?? "Default glow";
       const extra = kept.kind === "preset" ? `: ${PRESETS.find((p) => p[0] === kept.preset)?.[1] ?? ""}` : "";
@@ -254,6 +257,9 @@ export function mountAppearanceSettings(themeHost, backdropHost, isGm) {
       return;
     }
     const min = s.kind === "image" ? franchise?.minImageDim ?? 40 : 0;
+    // "Your own picture" before any picture is up has nothing to preview or save, so only the
+    // upload button (and Undo, to go back) stays live.
+    const noPic = s.kind === "image" && !franchise?.picture;
     const opts = s.kind === "colour"
       ? `<div class="gm-opts">${(colours.length ? colours : ["#43d6e7"]).map((c, i) => {
           // Each logo colour is named by its place, so the choices read apart on screen and to a screen reader.
@@ -274,13 +280,13 @@ export function mountAppearanceSettings(themeHost, backdropHost, isGm) {
         <span class="gm-sw" data-sw="${k}"></span><span><b>${n}</b><small>${note}</small></span></button>`).join("")}</div>
       ${opts}
       <div class="gm-sliders">
-        <label class="gm-slider"><span>Dim <em>${s.dim}%</em></span><input type="range" data-dim min="${min}" max="90" step="5" value="${Math.max(s.dim, min)}" ${s.kind === "default" ? "disabled" : ""}></label>
-        <label class="gm-slider"><span>Blur <em>${s.kind === "image" ? s.blur : 0}px</em></span><input type="range" data-blur min="0" max="20" step="1" value="${s.kind === "image" ? s.blur : 0}" ${s.kind === "image" ? "" : "disabled"}></label>
+        <label class="gm-slider"><span>Dim <em>${s.dim}%</em></span><input type="range" data-dim min="${min}" max="90" step="5" value="${Math.max(s.dim, min)}" ${s.kind === "default" || noPic ? "disabled" : ""}></label>
+        <label class="gm-slider"><span>Blur <em>${s.kind === "image" ? s.blur : 0}px</em></span><input type="range" data-blur min="0" max="20" step="1" value="${s.kind === "image" ? s.blur : 0}" ${s.kind === "image" && !noPic ? "" : "disabled"}></label>
       </div>
       ${s.kind === "image" ? `<p class="set-hint">A picture can't be dimmed below ${min}%, so text stays readable.</p>` : ""}
-      <label class="checkline gm-glass-tick"><input type="checkbox" data-glass ${s.glass ? "checked" : ""} ${s.kind === "default" ? "disabled" : ""}><span>Glass panels: the backdrop shows faintly through them</span></label>
+      <label class="checkline gm-glass-tick"><input type="checkbox" data-glass ${s.glass ? "checked" : ""} ${s.kind === "default" || noPic ? "disabled" : ""}><span>Glass panels: the backdrop shows faintly through them</span></label>
       <div class="gm-actions">
-        <button type="button" class="primary" data-save ${changed && !busy ? "" : "disabled"}>Save for everyone</button>
+        <button type="button" class="primary" data-save ${changed && !busy && !noPic ? "" : "disabled"}>Save for everyone</button>
         <button type="button" data-undo ${changed && !busy ? "" : "disabled"}>Undo changes</button>
         <span class="set-hint gm-said" role="status">${esc(said)}</span>
       </div>
@@ -354,7 +360,9 @@ export function mountAppearanceSettings(themeHost, backdropHost, isGm) {
     paint();
     const label = t.closest(".gm-slider")?.querySelector("em");
     if (label) label.textContent = t.matches("[data-dim]") ? `${t.value}%` : `${t.value}px`;
-    for (const b of backdropHost.querySelectorAll("[data-save], [data-undo]")) b.disabled = busy;
+    const save = backdropHost.querySelector("[data-save]"), undo = backdropHost.querySelector("[data-undo]");
+    if (save) save.disabled = busy || (draft.kind === "image" && !franchise?.picture);
+    if (undo) undo.disabled = busy;
   });
   backdropHost.addEventListener("change", async (e) => {
     const t = e.target;
@@ -364,7 +372,7 @@ export function mountAppearanceSettings(themeHost, backdropHost, isGm) {
     if (t.matches("[data-mine]")) {
       prefs.backdrop = t.checked;
       paint();
-      said = (await savePrefs()) ? (t.checked ? "The backdrop is back on for you." : "The backdrop is off for you.") : "Not saved: the server could not be reached.";
+      mineSaid = (await savePrefs()) ? (t.checked ? "The backdrop is back on for you." : "The backdrop is off for you.") : "Not saved: the server could not be reached.";
       return drawBackdrop();
     }
     if (t.matches("[data-picture]") && t.files?.[0]) {
@@ -402,7 +410,9 @@ style.textContent = `
   #gm-backdrop { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; background: var(--bg); }
   :root.gm-has-backdrop body { background: none; }
   .gm-bd-img { position: absolute; inset: calc(var(--gm-bd-blur, 0px) * -2.5); filter: blur(var(--gm-bd-blur, 0px)); transition: filter .25s; }
-  .gm-bd-mark { position: absolute; right: -6vw; bottom: -14vh; width: min(46vw, 900px); height: auto; opacity: .07; }
+  .gm-bd-mark { position: absolute; right: -6vw; bottom: -14vh; width: min(46vw, 900px); height: auto; opacity: .07;
+    /* Faded to nothing at the edges, so a square logo with its own background never draws a box. */
+    -webkit-mask-image: radial-gradient(closest-side, #000 55%, transparent); mask-image: radial-gradient(closest-side, #000 55%, transparent); }
   html[data-theme="light"] .gm-bd-mark { opacity: .09; }
   .gm-bd-dim { position: absolute; inset: 0; background: rgb(var(--ground, 7, 9, 11)); opacity: var(--gm-bd-dim, 0); transition: opacity .25s; }
   /* Glass: the surfaces let the backdrop through, softened. Written as :root.gm-glass and put
@@ -482,6 +492,8 @@ style.textContent = `
   .gm-now { margin: 0 0 10px; color: var(--text-2); }
   .gm-warn { color: var(--warn); }
   .gm-mine { margin-top: 16px; }
+  /* The tick's own message line takes no room until there is something to say. */
+  .gm-mine-said:empty { display: none; }
   /* On a phone the slider's band is a full finger tall. */
   @media (max-width: 760px) { .gm-sliders { grid-template-columns: 1fr; } .gm-kinds { grid-template-columns: 1fr; }
     .gm-slider input[type="range"] { padding: 18px 0; } }

@@ -188,6 +188,9 @@ button.sq-open:focus-visible { outline: 2px solid var(--accent); outline-offset:
 
 /* Played match days recede so the eye lands on what is still to come. */
 .sn-fxr.past { opacity: 0.45; }
+/* Light text on white fades much further at the same opacity than it does in dark, so a finished
+   season read as disabled; a lighter fade keeps played rows readable while still receding. */
+:root[data-theme="light"] .sn-fxr.past { opacity: .62; }
 /* The next one up — the single most useful line on the page, so it gets the accent. */
 .sn-fxr.next {
   background: var(--accent-bg);

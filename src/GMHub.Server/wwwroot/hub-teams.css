@@ -236,6 +236,9 @@ ol.pl-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .pl-row.undecided .pl-name {
   font-family: var(--sans); font-size: .9rem; font-weight: 500; font-style: italic;
   color: var(--faint); letter-spacing: 0;
+  /* The slanted last letter overhangs its box, and the name clips at its padding edge, so a
+     little room on the right keeps "undecided" from reading "undecidea". */
+  padding-right: .25em;
 }
 .pl-hintline { font-size: .76rem; color: var(--faint); }
 
@@ -273,21 +276,24 @@ ol.pl-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .pl-line {
   display: grid; align-items: center; gap: 8px;
   grid-template-columns:
-    minmax(80px, 1.4fr)   /* name */
+    minmax(120px, 1.4fr)  /* name: room for a typical name such as "Zenzen0607" */
     76px                  /* current tier: fits "Challenger" and "unrostered" */
     44px                  /* mmr */
     28px                  /* keeper round */
     minmax(0, 92px)       /* sbv: "SBV 100.0 (S27)" */
     minmax(0, 130px)      /* prior tier */
-    minmax(60px, 1fr);    /* contract: "Free Agent" */
+    minmax(84px, 1fr);    /* contract: "Free Agent", "Draft Eligible" */
 }
 .pl-line > * { min-width: 0; }
-/* Too narrow for every column on one line (a shortlist row in a window under about 1440):
-   SBV keeps the end of the first line and the prior tier goes under it, and the contract
-   goes under the name, so nothing is cut short or pushed out of the panel. */
-@container pl-body (max-width: 520px) {
+/* Too narrow for every column on one line (shortlist and Not placed rows, even at 1440, as
+   their buttons leave the facts about 540px): SBV keeps the end of the first line and the
+   prior tier goes under it, and the contract goes under the name, so nothing is cut short
+   or pushed out of the panel. */
+@container pl-body (max-width: 600px) {
   .pl-row:not(.undecided) .pl-line {
-    grid-template-columns: minmax(64px, 1fr) 76px 44px 28px minmax(0, 124px);
+    /* SBV's track fills before the name's does, so the name has a real floor; as a share of
+       the line it still gives way in a very narrow row instead of pushing cells out of it. */
+    grid-template-columns: minmax(min(88px, 28%), 1fr) 76px 44px 28px minmax(0, 124px);
     grid-template-areas: "name tier mmr keep sbv" "status status status status prior";
     row-gap: 2px;
   }
@@ -393,6 +399,20 @@ textarea.pl-notes:focus { border-bottom-color: var(--accent-ln); color: var(--te
    roster keeps its one button's width, as reserving the same there would cut its SBV and
    prior-tier text short. */
 .depth .pl-ctl { min-width: 200px; justify-content: flex-end; }
+/* In a narrower window the buttons leave the facts too little room: the facts ran in under
+   the buttons, and names and SBV were cut short. Below that the buttons take their own
+   right-aligned line under the facts and notes, so the facts get the whole row. Shortlist
+   and Not placed rows, with their wide button sets, do this below about 1290px; roster
+   rows, with one button, only below about 1130px. */
+ol.pl-list { container: pl-list / inline-size; }
+@container pl-list (max-width: 640px) {
+  .cand-list > .pl-row { flex-wrap: wrap; }
+  .cand-list > .pl-row > .pl-ctl { order: 3; flex-basis: 100%; min-width: 0; justify-content: flex-end; }
+}
+@container pl-list (max-width: 520px) {
+  .pl-row { flex-wrap: wrap; }
+  .pl-row > .pl-ctl { order: 3; flex-basis: 100%; min-width: 0; justify-content: flex-end; }
+}
 .pl-ctl button {
   display: inline-flex; align-items: center; justify-content: center; height: 24px; padding: 0 8px;
   font-size: .7rem; font-weight: 550; white-space: nowrap; border-radius: 7px;
@@ -552,9 +572,12 @@ button.sc-close:hover:not(:disabled) { color: var(--text); background: rgba(var(
   font-size: .72rem; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--dim);
   display: flex; align-items: center; gap: 6px; margin: 0;
 }
+/* Only the colour is set, not the background shorthand, so the shell's chevron stays; without
+   it the control looked like an empty text box. The arrow is moved in to suit the small size. */
 select.place-at {
-  width: auto; min-width: 58px; min-height: 26px; padding: 2px 6px; font-size: .74rem; font-family: inherit; font-variant-numeric: tabular-nums;
-  background: var(--field); color: var(--text-2); border: 1px solid var(--line-strong); border-radius: 7px;
+  width: auto; min-width: 64px; min-height: 26px; padding: 2px 24px 2px 8px; font-size: .74rem; font-family: inherit; font-variant-numeric: tabular-nums;
+  background-color: var(--field); color: var(--text-2); border: 1px solid var(--line-strong); border-radius: 7px;
+  background-position: calc(100% - 13px) calc(50% - 2px), calc(100% - 8px) calc(50% - 2px);
 }
 
 /* ---- first run: no franchise chosen yet ---- */

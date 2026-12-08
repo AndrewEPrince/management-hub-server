@@ -140,7 +140,9 @@ if (nav && content && planner && !document.getElementById("view-current")) {
     .cr-pnote textarea::placeholder { color: var(--faint); opacity: .8; }
     .cr-pnote textarea:hover { border-color: var(--line-soft); }
     .cr-pnote textarea:focus { outline: none; border-color: var(--accent-ln); background: var(--field); color: var(--text); box-shadow: 0 0 0 3px var(--accent-bg); }
-    .cr-pnote textarea.unsaved { border-color: var(--crit-ln); }
+    /* A note that never reached the server has to stand out, even while it is being typed in,
+       so this comes after the hover and focus rules and uses the full warning colour. */
+    .cr-pnote textarea.unsaved, .cr-pnote textarea.unsaved:hover, .cr-pnote textarea.unsaved:focus { border-color: var(--crit); box-shadow: 0 0 0 3px var(--crit-bg); }
     .cr-used { font-weight: 700; color: var(--text); }
     .cr-left { color: var(--ok); }
     .cr-left.over, .cr-left.full { color: var(--crit); }
@@ -822,6 +824,6 @@ phoneStyle.textContent = `
     font-variant-numeric: tabular-nums; font-size: .95rem; font-weight: 680; letter-spacing: -.04em; color: var(--text); }
   .crp-stats small { display: block; margin-top: 2px; font-size: .62rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); }
   .crp-body textarea { width: 100%; box-sizing: border-box; min-height: 0; font-size: 16px; resize: none; overflow: hidden; }
-  .crp-body textarea.unsaved { border-color: var(--crit-ln); }
+  .crp-body textarea.unsaved, .crp-body textarea.unsaved:focus { border-color: var(--crit); box-shadow: 0 0 0 3px var(--crit-bg); }
   .crp button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }`;
 document.head.appendChild(phoneStyle);

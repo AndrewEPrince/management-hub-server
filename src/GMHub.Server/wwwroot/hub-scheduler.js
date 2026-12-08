@@ -18,6 +18,8 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) =>
   ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
 const PHONE = window.matchMedia("(max-width: 760px)");
+// Matches the CSS breakpoint below which the day panel and its forms sit under the calendar.
+const STACKED = window.matchMedia("(max-width: 1180px)");
 const HOUR = 44;        // pixels per hour in the week view
 const PHOUR = 56;       // and on a phone
 const STAFF = "var(--accent-2-soft)";
@@ -463,6 +465,10 @@ function refocus(el, sel) {
 function focusForm(el, phone) {
   const n = phone ? el.querySelector(".sch-back") : el.querySelector(".sch-form [data-f]:not([disabled])");
   n?.focus({ preventScroll: true });
+  // Below STACKED the form sits under the calendar rather than beside it, so it is brought into view.
+  // That waits a frame because the overlap warnings are added to the form after this runs.
+  if (!phone && STACKED.matches) requestAnimationFrame(() =>
+    el.querySelector(".sch-panel")?.scrollIntoView({ block: "nearest", behavior: "smooth" }));
 }
 /** A form has just closed: focus goes back to what opened it, or to the entry, or the day. */
 function focusBack(el, F) {
@@ -1356,6 +1362,10 @@ function wire(el) {
         S.sel = date;
         // A live update held back while the form was open is caught up with now.
         if (!S.form && S.pending) { S.pending = false; reload(); } else go();
+        // Below STACKED the day's panel sits under the calendar, often below the fold: it is
+        // brought into view, or a click would seem to do nothing.
+        if (!PHONE.matches && STACKED.matches) requestAnimationFrame(() =>
+          document.querySelector("#view-scheduler .sch-panel")?.scrollIntoView({ block: "nearest", behavior: "smooth" }));
         break;
       }
       case "add": {
@@ -1531,6 +1541,8 @@ function CSS() {
 #view-scheduler [role="button"][data-act]:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
 #view-scheduler .sch-split { display:grid; grid-template-columns:minmax(0, 1fr) 300px; gap:16px; align-items:start; }
 #view-scheduler .sch-panel { position:sticky; top:0; }
+/* With the sidebar beside it, a 300px day panel would crush the week and month columns to slivers on tablets and small laptops, so there it moves under the calendar. */
+@media (max-width:1180px) { #view-scheduler .sch-split { grid-template-columns:minmax(0, 1fr); } #view-scheduler .sch-panel { position:static; } }
 
 /* month */
 #view-scheduler .sch-mg { display:grid; grid-template-columns:repeat(7, minmax(0, 1fr)); border:1px solid var(--line); border-radius:var(--radius); overflow:hidden; background:linear-gradient(150deg, rgba(var(--tint), .017), transparent 48%), var(--surface); box-shadow:var(--shadow); }

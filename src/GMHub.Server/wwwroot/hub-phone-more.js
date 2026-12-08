@@ -226,6 +226,11 @@ style.textContent = `
     #view-settings[data-phone][data-pm-open="6"] .set-block[data-pm-id="6"], #view-settings[data-phone][data-pm-open="7"] .set-block[data-pm-id="7"],
     #view-settings[data-phone][data-pm-open="8"] .set-block[data-pm-id="8"], #view-settings[data-phone][data-pm-open="9"] .set-block[data-pm-id="9"] {
       display: block !important; margin: 0; padding: 16px 14px 40px; max-width: none; border: 0; border-radius: 0; background: none; box-shadow: none; }
+    /* Over a franchise backdrop the open section needs its own ground, or the pattern and logo
+       run through the text; on a desktop the same section already sits in a solid card. Under
+       glass --surface is part see-through, so the glass look still carries. */
+    :root.gm-has-backdrop #view-settings[data-phone] .set-block[data-pm-id] { background: var(--surface); }
+    :root.gm-has-backdrop #view-settings[data-phone] > .pm-setbar { background: rgb(var(--ground)); }
     #view-settings[data-phone] .set-block h2 { display: none; }
     #view-settings[data-phone] > .pm-setbar { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 10px; height: 56px; padding: 0 14px;
       border-bottom: 1px solid var(--line); background: rgba(var(--ground), .86); backdrop-filter: blur(14px); }
@@ -243,13 +248,19 @@ style.textContent = `
     .pm-note { margin: 8px 2px 0; font-size: .78rem; color: var(--faint); }
     #view-settings[data-phone] :is(input[type="text"], select, textarea) { font-size: 16px; }
     #view-settings[data-phone] .set-block button { min-height: 40px; }
+    /* The logo crop slider gets the same finger-tall band as the Backdrop sliders; the
+       background stays on the content box so the track still draws 4px thick. */
+    #view-settings[data-phone] .wbs-slide { height: 4px; padding: 18px 0; margin: 0; box-sizing: content-box; background-clip: content-box; }
     #view-settings[data-phone] .sheet-row input { width: 100%; box-sizing: border-box; }
 
     /* ---- the profile and scouting pop-ups: full screen, one column ---- */
-    .pc-scrim, .sc-scrim { padding: 0; align-items: stretch; }
+    /* Stretching would hold the panel to one screen and let a long card spill onto the veil;
+       starting at the top lets it grow with its content while min-height still fills a short one. */
+    .pc-scrim, .sc-scrim { padding: 0; align-items: flex-start; }
     .pc-panel, .sc-panel { width: 100%; min-height: 100%; border: 0; border-radius: 0; box-shadow: none;
       padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
-    .sc-panel { padding-left: 14px; padding-right: 14px; }
+    .sc-panel { padding: max(14px, env(safe-area-inset-top, 0px)) 14px max(28px, env(safe-area-inset-bottom, 0px)); }
+    button.sc-close { width: 40px; height: 40px; }
     .pc-panel .pv-main { padding: 14px 14px 40px; }
     .pc-panel .pv-top { grid-template-columns: 1fr; gap: 14px; }
     .pc-panel .pv-block, .sc-panel table { overflow-x: auto; display: block; }

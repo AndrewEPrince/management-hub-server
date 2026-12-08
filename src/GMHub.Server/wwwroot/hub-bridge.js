@@ -429,7 +429,12 @@ if (syncLog && !syncLog.closest("details")) {
     .web-synclog summary:hover { color: var(--text); }
     .web-synclog summary.problem { color: var(--crit); }
     .web-synclog #sync-result { margin: 0 16px 16px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--inset); color: var(--dim); font-family: var(--mono); font-size: .74rem; line-height: 1.55; white-space: pre-wrap; }
-    .web-synclog #sync-result.error { color: var(--crit); }`;
+    .web-synclog #sync-result.error { color: var(--crit); }
+    /* On a phone a second frame inside the card costs the log about 60px a line, so there the
+       log fills the card under a rule instead, and its lines wrap far less. */
+    @media (max-width: 760px) {
+      .web-synclog #sync-result { margin: 0; padding: 12px 16px 14px; border: 0; border-top: 1px solid var(--line); border-radius: 0 0 var(--radius, 14px) var(--radius, 14px); }
+    }`;
   document.head.appendChild(style);
 
   const describe = () => {

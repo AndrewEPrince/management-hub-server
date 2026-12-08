@@ -123,7 +123,9 @@ public sealed class SyncService(ServerPaths paths, IGoogleAccess google, LiveUpd
             string? statusProblem = null;
             if (!options.TierMakerOutdated)
             {
-                progress.Report(new SyncProgress(1, 1, "Reading roster statuses…", 1, 1));
+                // Reported as not yet begun (a fraction of 0): the page never lets its bar go
+                // back, so a full bar here would hold at 100% through the whole sync after it.
+                progress.Report(new SyncProgress(1, 1, "Reading roster statuses…"));
                 statusProblem = await RosterStatus.ReadAsync(sheets, paths.ConnectionString);
                 if (statusProblem is not null) logger.LogWarning("{Problem}", statusProblem);
             }

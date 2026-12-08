@@ -208,7 +208,7 @@ function card(e) {
   return `
     <div class="ll-card">
       <div class="ll-top">
-        <span class="ll-nm">${escapeHtml(e.playerName)}</span>
+        <span class="ll-nm" title="${escapeHtml(e.playerName)}">${escapeHtml(e.playerName)}</span>
         ${e.mmr != null ? `<span class="ll-mm">${fmt(e.mmr, 0)}</span>` : ""}
         <span class="ll-sp"></span>
         <span class="ll-meta">${e.scoutCount ? `${e.scoutCount} scout${e.scoutCount === 1 ? "" : "s"}` : "not scouted"}</span>

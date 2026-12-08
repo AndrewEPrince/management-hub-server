@@ -546,11 +546,14 @@ button#update-notice.failed:hover:not(:disabled) { background: rgba(237,157,157,
 .loading::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 8px; border-radius: 50%; border: 2px solid var(--accent-ln); border-top-color: var(--accent); animation: spin .8s linear infinite; vertical-align: -1px; }
 
 /* --------------------------------------------------------------------------
-   6. PHONE: the sidebar is a drawer behind the menu button
+   6. NARROW SCREENS: the sidebar is a drawer behind the menu button
    -------------------------------------------------------------------------- */
 .drawer-scrim { display: none; }
-@media (max-width: 760px) {
-  :root { --topbar-h: 60px; }
+/* Up to a small laptop or a tablet, the 236px sidebar would squeeze the two-column screens
+   (Teams, Longlist, Players) until their text breaks, so it becomes the drawer a phone uses and
+   the page keeps its computer layout across the full width. hub-shell.js opens it at the same
+   width (DRAWER). */
+@media (max-width: 1100px) {
   #app-shell { grid-template-columns: 1fr; }
   .app-main { grid-column: 1; }
   /* The shut drawer is parked just off the left edge. Its shadow would still reach some 70px
@@ -565,17 +568,22 @@ button#update-notice.failed:hover:not(:disabled) { background: rgba(237,157,157,
   /* by day the drawer's shadow and the veil behind it are lighter, as the page is */
   :root[data-theme="light"].menu-open .sidebar { box-shadow: 20px 0 60px rgba(20, 30, 40, .16); }
   :root[data-theme="light"] .drawer-scrim { background: rgba(16, 24, 32, .28); }
+  html.menu-open, html.menu-open body { overflow: hidden; }
+  .topbar .menu-button { display: grid; }
+}
+/* PHONE */
+@media (max-width: 760px) {
+  :root { --topbar-h: 60px; }
   /* the drawer's log out is the only way out on a phone: a bordered button at tap size, not
      the computer's small text link */
   button.auth-link { height: 40px; padding: 0 14px; font-size: .78rem; color: var(--text-2); border-color: var(--line-strong); background: rgba(var(--tint), .04); }
-  html.menu-open, html.menu-open body { overflow: hidden; }
   .topbar { padding: 0 14px; gap: 10px; padding-top: env(safe-area-inset-top, 0px); height: calc(var(--topbar-h) + env(safe-area-inset-top, 0px));
     padding-left: max(14px, env(safe-area-inset-left, 0px)); padding-right: max(14px, env(safe-area-inset-right, 0px)); }
   /* the top bar's two buttons at the phone's 40px tap size. The theme switch is drawn as a
      30px box to match the sync pill beside it: a 5px clear border widens what a thumb can hit,
      and its hairline is an inset shadow on the box inside. (Its own rule is appearance.js's
      button.gm-theme-toggle, which .top-actions outranks.) */
-  .topbar .menu-button { display: grid; margin-left: -6px; width: 40px; height: 40px; }
+  .topbar .menu-button { margin-left: -6px; width: 40px; height: 40px; }
   .top-actions .gm-theme-toggle { width: 40px; height: 40px; margin: 0 -5px; border: 5px solid transparent; border-radius: 14px; background-clip: padding-box; box-shadow: inset 0 0 0 1px var(--line-strong); }
   .top-actions .gm-theme-toggle:hover:not(:disabled) { border-color: transparent; }
   /* the keyboard ring goes round the 30px box that is drawn, not the clear border around it,

@@ -337,6 +337,11 @@ label.field > .meta.bad { color: var(--crit); }
 .tag.scout { color: var(--ok); border-color: var(--ok-ln); background: var(--ok-bg); }
 .empty { color: var(--faint); font-size: .78rem; padding: 22px 0; }
 .code { font-family: var(--mono); font-size: .78rem; color: var(--text-2); overflow-wrap: anywhere; min-width: 0; user-select: all; }
+/* An invite link's note takes the free space and wraps inside itself, so Delete stays at the
+   right end of the link's row instead of falling alone onto a line of its own. Where the row is
+   too narrow the link wraps first, and the note and Delete share the next line. */
+.block .line > .code + .meta { flex: 1 1 220px; min-width: 0; }
+.block .line:has(> .code) > .sp { display: none; }
 .kv { display: grid; grid-template-columns: 150px 1fr; gap: 12px 16px; padding: 12px 0; align-items: center; font-size: .84rem; }
 .kv > span:nth-child(odd) { color: var(--faint); font-size: .74rem; font-weight: 600; }
 .kv .row { max-width: 480px; }
@@ -356,6 +361,10 @@ label.field > .meta.bad { color: var(--crit); }
 .team button.tier.on, button.tier.on { color: var(--tc); border-color: color-mix(in srgb, var(--tc) 50%, transparent); background: color-mix(in srgb, var(--tc) 13%, transparent); }
 button.tier[style*="--tierc"] { color: color-mix(in srgb, var(--tierc) 55%, var(--faint)); }
 button.tier.on[style*="--tierc"] { color: var(--tierc); border-color: color-mix(in srgb, var(--tierc) 50%, transparent); background: color-mix(in srgb, var(--tierc) 13%, transparent); }
+/* By day some tier colours (Veteran's teal, Prospect, Rival, Amateur) are too light to read on
+   their own tinted wash, so a selected pill would read fainter than the ones that are off. Only
+   the selected pill's words get darker; the tier colour stays as it is everywhere else. */
+:root[data-theme="light"] button.tier.on[style*="--tierc"] { color: color-mix(in srgb, var(--tierc) 72%, #000); }
 .warn { flex-basis: 100%; color: var(--warn); font-size: .74rem; }
 .flash { min-height: 1.4em; color: var(--dim); font-size: .8rem; }
 .flash.bad { color: var(--crit); }
@@ -393,7 +402,10 @@ button.tier.on[style*="--tierc"] { color: var(--tierc); border-color: color-mix(
    and --surface is no good here because the glass backdrop turns it see-through. */
 .res { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 7px; color: var(--text-2); font-size: .8rem; }
 .res:hover { background: var(--hover); }
-.res .nm { font-size: .8rem; font-weight: 550; }
+/* The card fits inside the list column, so a long name is cut short rather than pushing the
+   status or the Add button onto two lines. */
+.res .nm { font-size: .8rem; font-weight: 550; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.res .meta, .res button { flex: none; white-space: nowrap; }
 .res.no { opacity: .55; }
 .team .res button { height: 24px; padding: 0 8px; font-size: .7rem; border-radius: 7px; }
 
@@ -424,8 +436,10 @@ button.tier.on[style*="--tierc"] { color: var(--tierc); border-color: color-mix(
 .h5 { color: var(--faint); font-size: .66rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; }
 #hist { display: flex; flex-direction: column; gap: 6px; }
 /* Past seasons scroll inside their own box, so a long career never pushes the notes and the
-   next-player button off the screen. The header and the All line stay put while it scrolls. */
-.tbl { overflow: auto; max-height: 132px; border: 1px solid var(--line); border-radius: 8px; }
+   next-player button off the screen. The header and the All line stay put while it scrolls.
+   The box is tall enough for the header, All and three seasons, so a three-season player shows
+   every row; only longer careers scroll, and scout.js says so under the table. */
+.tbl { overflow: auto; max-height: 162px; border: 1px solid var(--line); border-radius: 8px; }
 .tbl table { width: 100%; border-collapse: separate; border-spacing: 0; }
 .tbl th { position: sticky; top: 0; z-index: 2; padding: 7px 8px; border-bottom: 1px solid var(--line); background: rgb(var(--surface-rgb)); color: var(--faint); font-size: .73rem; font-weight: 600; text-align: right; white-space: nowrap; }
 .tbl td { padding: 7px 8px; border-top: 1px solid var(--line); color: #aeb4b8; font-size: .73rem; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -448,7 +462,10 @@ button.tier.on[style*="--tierc"] { color: var(--tierc); border-color: color-mix(
 /* The dash is the only words that say a category is unrated, so it and the 1/10 ticks keep to
    --faint: --ghost is too pale to read in either theme. */
 .slide output.unset { color: var(--faint); font-weight: 400; }
-input[type=range] { appearance: none; width: 100%; height: 4px; margin: 13px 0; padding: 0; border: 0; border-radius: 99px; background: rgba(var(--tint), .1); accent-color: var(--accent); }
+/* The line is drawn 4px tall, but the slider itself is 30px: the 13px above and below are
+   padding the background does not paint, so a tap a little off the line still lands on it.
+   background-clip comes after the background shorthand, which would otherwise reset it. */
+input[type=range] { appearance: none; width: 100%; height: 4px; margin: 0; padding: 13px 0; box-sizing: content-box; border: 0; border-radius: 99px; background: rgba(var(--tint), .1); background-clip: content-box; accent-color: var(--accent); }
 input[type=range]::-webkit-slider-thumb { appearance: none; width: 22px; height: 22px; border-radius: 50%; background: var(--accent-soft); border: 3px solid var(--bg); box-shadow: var(--glow); cursor: pointer; }
 input[type=range].unset { accent-color: var(--faint); }
 input[type=range].unset::-webkit-slider-thumb { background: var(--faint); box-shadow: none; }
@@ -478,6 +495,9 @@ input[type=range].unset::-webkit-slider-thumb { background: var(--faint); box-sh
 .phone-team { display: flex; flex-direction: column; gap: 12px; margin-top: 12px; }
 .phone-team .waiting { display: flex; flex-direction: column; gap: 8px; padding: 11px 12px; border: 1px solid var(--warn-ln); border-radius: 10px; background: var(--warn-bg); color: var(--warn); }
 .phone-team .waiting .block { background: none; border: 0; padding: 0; box-shadow: none; }
+/* The spacer takes a whole row, so Accept and Decline always sit together on their own row
+   under the name and time, however long the name is. */
+.phone-team .waiting .line > .sp { flex: 1 0 100%; height: 0; }
 .phone-team button.biglink { width: 100%; height: 44px; padding: 0 20px; font-size: .9rem; border-radius: 10px; }
 .phone-team h2.sub { margin: 6px 0 0; color: var(--faint); font-size: .72rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
 .phone-team .line { gap: 8px; padding: 12px 0; }

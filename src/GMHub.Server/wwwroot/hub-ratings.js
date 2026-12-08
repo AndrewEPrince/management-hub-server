@@ -640,7 +640,7 @@ function css() { return `
   .lo-when { font-size: .72rem; color: var(--faint); }
   .lo-changed { font-size: .72rem; color: var(--warn); }
   .lo-why { display: flex; flex-direction: column; gap: 4px; font-size: .72rem; color: var(--faint); margin: 0; max-width: 360px; }
-  .lo-why input { width: 100%; box-sizing: border-box; min-height: 30px; padding: 4px 9px; font: inherit; font-size: .76rem; background: var(--field); color: var(--text-2);
+  .lo-why input { width: 100%; box-sizing: border-box; min-height: 30px; padding: 4px 9px; font: inherit; font-weight: 400; font-size: .76rem; background: var(--field); color: var(--text-2);
     border: 1px solid var(--line-strong); border-radius: 8px; outline: 0; transition: border-color .15s; }
   .lo-why input:hover { border-color: rgba(var(--tint), .16); }
   .lo-why input:focus { border-color: var(--accent-ln); box-shadow: 0 0 0 3px var(--accent-bg); }
@@ -697,7 +697,7 @@ function css() { return `
   .lo-pm.out { border-style: dashed; }
   .lo-pm-h { display: flex; align-items: center; gap: 8px; }
   .lo-pm-h .lo-who { font-weight: 650; font-size: .92rem; letter-spacing: -.02em; flex: 1; }
-  .lo-pm-h .lo-chip { margin-left: auto; }
+  .lo-pm-h .lo-chip { margin-left: 8px; }
   .lo-pm-g { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
   .lo-pm-g span { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 7px 2px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--inset);
     font-size: .62rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); }

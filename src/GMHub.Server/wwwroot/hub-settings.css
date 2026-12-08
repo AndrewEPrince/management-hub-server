@@ -18,8 +18,11 @@
    against the screen edge: it goes, as the plain title does in the phone layout's own rules. */
 #view-settings[data-phone] > :is(h1, .page-heading) { display: none; }
 
-/* ---- the tab strip (hub-bridge.js adds it; its own style is overridden here) ---- */
-#view-settings .web-settabs { display: flex; flex-wrap: nowrap; gap: 2px; margin: 0 0 22px; padding: 0; border-bottom: 1px solid var(--line); overflow-x: auto; }
+/* ---- the tab strip (hub-bridge.js adds it; its own style is overridden here) ----
+   It wraps rather than scrolls: in a narrow desktop window (the sidebar takes 236px) a
+   scrolling strip hid the last tab with nothing to show it was there. Each button is
+   flex:none and nowrap, so a whole tab moves to a second row and is never split. */
+#view-settings .web-settabs { display: flex; flex-wrap: wrap; gap: 2px; margin: 0 0 22px; padding: 0; border-bottom: 1px solid var(--line); overflow-x: visible; }
 #view-settings .web-settabs button {
   position: relative; flex: none; border: 0; border-radius: 0; background: none; padding: 10px 14px;
   color: var(--dim); font-size: .84rem; font-weight: 500; white-space: nowrap; transition: color .15s ease;
@@ -67,6 +70,10 @@
 :root[data-theme="light"] #view-settings #settings-save { box-shadow: 0 0 14px rgba(8, 151, 170, .2); }
 :root[data-theme="light"] #view-settings #settings-save:hover:not(:disabled) { background: linear-gradient(135deg, #05707e, #088a9b); box-shadow: 0 0 18px rgba(8, 151, 170, .3); }
 #view-settings #sync-run:disabled, #view-settings #settings-save:disabled { opacity: .4; }
+/* By day, teal ink on a faint teal wash at .4 opacity fades to almost nothing, so "Syncing..."
+   could not be read: the light theme keeps full opacity and draws the busy button in a
+   plain dim outline instead. */
+:root[data-theme="light"] #view-settings #sync-run:disabled { opacity: 1; color: var(--dim); background: transparent; border-color: var(--line-strong); cursor: progress; }
 
 #franchise-select { display: block; margin-bottom: 10px; width: 100%; max-width: 320px; min-height: 36px; padding: 7px 32px 7px 11px; border-radius: 10px; font-size: .84rem; appearance: none; cursor: pointer;
   background-image: var(--chevron);

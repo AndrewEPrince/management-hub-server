@@ -82,9 +82,13 @@
 
 .tc-bal { text-align: right; line-height: 1.1; padding-bottom: 2px; }
 .tc-bal .n {
-  display: block; font-size: 1.75rem; font-weight: 690; letter-spacing: -0.055em;
-  font-variant-numeric: tabular-nums; color: var(--text-2);
+  display: block; font-size: 1.75rem; font-weight: 690; letter-spacing: -0.03em;
+  font-variant-numeric: normal; color: var(--text-2);
 }
+/* Tabular figures pad the minus sign and the ones out to a digit's width, so "-113.2" read as a
+   stray dash and a gappy number. The phone's pinned bar gets the same plain figures; its <b>
+   only inherits tabular-nums from the style the phone script injects, so setting it here wins. */
+.po-bal b { font-variant-numeric: normal; }
 .tc-bal .l { display: block; margin-top: 3px; font-size: .66rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--faint); }
 .tc-bal.gain .n { color: var(--ok); }
 .tc-bal.loss .n { color: var(--crit); }
@@ -239,7 +243,7 @@ button.tc.sel-keeper::after { content: " !"; font-weight: 700; }
 
 .tp-results {
   display: none; position: absolute; z-index: 6; left: 0; right: 0; top: calc(100% + 4px);
-  padding: 4px; background: rgba(12, 15, 18, .98); border: 1px solid var(--line-strong); border-radius: 10px;
+  padding: 4px; background: var(--raised); border: 1px solid var(--line-strong); border-radius: 10px;
   box-shadow: var(--shadow-pop);
   max-height: 280px; overflow-y: auto;
 }
@@ -357,12 +361,14 @@ button.bd-card:hover { border-color: var(--line-strong); background: var(--hover
 .bd-card.lane-trade_up, .bd-card.lane-trade_down, .bd-card.lane-trade_for, .bd-card.lane-trade_away, .bd-card.lane-players { box-shadow: none; }
 
 .bd-card .bd-tier { margin-bottom: 0; }
-.bd-text { display: block; font-size: .86rem; font-weight: 550; color: var(--text-2); line-height: 1.4; }
+/* A long entry with no spaces (a gamertag, a pasted link) breaks inside its card instead of
+   running over the next lane or off a phone's screen. */
+.bd-text { display: block; font-size: .86rem; font-weight: 550; color: var(--text-2); line-height: 1.4; overflow-wrap: anywhere; }
 button.bd-card:hover .bd-text { color: var(--text); }
 /* The start of the note, so the card says what it's about without being opened. */
 .bd-note {
   display: block; width: 100%; margin-top: 0; font-size: .74rem; font-style: italic;
-  color: var(--faint); line-height: 1.35;
+  color: var(--dim); line-height: 1.35;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .bd-note.empty { color: var(--ghost); font-style: normal; }
@@ -441,7 +447,9 @@ button.bd-add:hover { color: var(--text-2); border-color: rgba(var(--tint), .2);
 .bd-dialoghead .bd-close { margin-left: 0; }
 .bd-dialoghead .bd-lanename + .bd-close, .bd-dialoghead .bd-pickhint + .bd-close { margin-left: auto; }
 
-.bd-bands { max-height: 52vh; overflow-y: auto; margin: 0 -4px; padding: 0 4px; display: grid; gap: 10px; align-content: start; }
+/* 4px of room on every side inside the scroll box, so the focus ring on the first and last rows
+   isn't clipped; the negative margin keeps the chips where they were. */
+.bd-bands { max-height: 52vh; overflow-y: auto; margin: -4px; padding: 4px; display: grid; gap: 10px; align-content: start; }
 .bd-band {
   display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 10px;
   align-items: start; padding: 0; border-bottom: 0;
@@ -588,7 +596,9 @@ button.df-invite:disabled { opacity: 0.35; }
 .iv-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 14px; }
 .iv-fields label { display: flex; flex-direction: column; gap: 5px; margin: 0; font-size: .76rem; font-weight: 600; text-transform: none; letter-spacing: 0; color: var(--dim); }
 .iv-fields input { min-height: 36px; padding: 7px 11px; font-size: .84rem; border-radius: 10px; }
-.iv-fields input:disabled { color: var(--dim); opacity: .55; }
+/* A read-only field keeps its value at full --dim strength so it can't be mistaken for an empty
+   field's placeholder; the inset fill is what says it can't be edited. */
+.iv-fields input:disabled { color: var(--dim); opacity: 1; background: var(--inset); cursor: default; }
 .iv-tplhead { display: flex; align-items: baseline; gap: 10px; margin-bottom: 6px; flex-wrap: wrap; }
 .iv-tplhead .lbl { font-size: .76rem; font-weight: 600; color: var(--dim); }
 .iv-tags { display: flex; gap: 4px; flex-wrap: wrap; }
@@ -681,13 +691,16 @@ button.ty-sess.on { background: var(--accent-bg); border-color: var(--accent-ln)
 .ty-tier .ty-none { padding: 6px 11px; }
 .ty-title { font-family: var(--sans); font-weight: 700; font-size: var(--os-title); margin: 0; cursor: text;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.ty-namein { font: inherit; font-size: 1rem; font-weight: 600; padding: 6px 11px; min-width: 0; width: 320px; min-height: 36px; border-radius: 10px;
+/* Specific enough to beat hub-shell.css's input[type="text"], which would shrink it to .84rem. */
+.ty-bar input.ty-namein { font: inherit; font-size: 1rem; font-weight: 600; padding: 6px 11px; min-width: 0; width: 320px; min-height: 36px; border-radius: 10px;
   background: var(--field); border: 1px solid var(--accent-ln); color: var(--text); outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent); }
 /* The title and the rename box are given one height, the taller of the input and the title's
    line, so pressing Rename doesn't nudge the runner and roster below. The title's extra room
    goes above its text, keeping it on the buttons' baseline. */
 #view-tryout:not([data-phone]) .ty-title { padding-top: max(0px, calc(36px - 1.1em)); }
 #view-tryout:not([data-phone]) .ty-namein { min-height: max(36px, calc(1.1 * var(--os-title))); }
+/* 16px stops iOS zooming in when the box is focused, and it fills the bar rather than a fixed 320px. */
+@media (max-width: 760px) { .ty-bar input.ty-namein { font-size: 16px; width: 100%; } }
 /* Save is what the rename is for, so it takes the primary look the dialogs give theirs. */
 .ty-bar > #ty-name-save { background: var(--accent-bg); border-color: var(--accent-ln); color: var(--accent-soft); }
 .ty-bar > #ty-name-save:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 20%, transparent); border-color: var(--accent-ln); color: var(--accent-soft); }
@@ -741,7 +754,9 @@ button.ty-dot {
 }
 button.ty-dot:hover:not(:disabled) { color: var(--text-2); border-color: var(--line-strong); background: rgba(var(--tint), .06); }
 button.ty-dot.done { background: var(--ok-bg); border-color: var(--ok-ln); color: var(--ok); }
-button.ty-dot.now { border-color: var(--accent-ln); background: var(--accent-bg); color: var(--accent-soft); box-shadow: 0 0 0 1px var(--accent-ln); }
+/* The current round is marked by a ring only, so the fill still says whether it has been played. */
+button.ty-dot.now { border-color: var(--accent-ln); color: var(--accent-soft); box-shadow: 0 0 0 1px var(--accent-ln); }
+button.ty-dot.now.done { background: var(--ok-bg); color: var(--ok); }
 
 /* ---- roster ---- */
 .ty-roster { margin-top: 24px; }
@@ -752,7 +767,7 @@ button.ty-dot.now { border-color: var(--accent-ln); background: var(--accent-bg)
 }
 .ty-results {
   position: absolute; right: 0; top: 100%; margin-top: 4px; z-index: 5; width: 340px; padding: 4px;
-  background: rgba(12, 15, 18, .98); border: 1px solid var(--line-strong); border-radius: 10px; box-shadow: var(--shadow-pop);
+  background: var(--raised); border: 1px solid var(--line-strong); border-radius: 10px; box-shadow: var(--shadow-pop);
   max-height: 260px; overflow-y: auto;
 }
 button.ty-result {
