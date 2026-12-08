@@ -172,11 +172,13 @@ style.textContent = `
     .view[data-phone] > .po-bar[hidden], .view[data-phone] > .po-bar:empty { display: none; }
     /* The top bar names the page: the drawn eyebrows and the page titles under them go. */
     #view-trade[data-phone] .tc-bar h1::before, #view-board[data-phone] .bd-bar h1::before, #view-invites[data-phone] .iv-bar h2::before,
-    #view-draft[data-phone] #draft-content::before, #view-draft[data-phone] #draft-content::after, #view-tryout[data-phone] .ty-title::before { display: none; }
+    #view-draft[data-phone] #draft-content::before, #view-draft[data-phone] #draft-content::after { display: none; }
     #view-invites[data-phone] .iv-bar h2, #view-tryout[data-phone] .ty-title { font-size: 1.15rem; letter-spacing: -.03em; }
     .po-seg { display: flex; gap: 4px; padding: 3px; border-radius: 9px; background: rgba(0, 0, 0, .2); }
     .po-seg[hidden] { display: none; }
-    .po-seg button { flex: 1; min-height: 0; padding: 8px 6px; background: transparent; border: 0; border-radius: 7px; color: var(--faint); font: inherit; font-size: .75rem; font-weight: 550; white-space: nowrap; cursor: pointer; }
+    /* The tabs not chosen are still tabs to tap, so they take the same grey as the desktop tabs, not the faint one that reads as disabled. */
+    .po-seg button { flex: 1; min-height: 0; padding: 8px 6px; background: transparent; border: 0; border-radius: 7px; color: var(--dim); font: inherit; font-size: .75rem; font-weight: 550; white-space: nowrap; cursor: pointer; }
+    .po-seg button:not(.on):hover { color: var(--text-2); }
     .po-seg button.on { color: var(--seg-on-tx); background: var(--seg-on); box-shadow: inset 0 0 0 1px rgba(var(--tint), .05); }
     .po-done { display: block; position: fixed; z-index: 31; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); height: 44px; min-height: 0;
       border-radius: 10px; border: 1px solid transparent; background: linear-gradient(135deg, var(--accent-soft), var(--accent)); color: var(--accent-ink);
@@ -200,9 +202,14 @@ style.textContent = `
     #view-trade[data-phone] .tc-legend { gap: 6px 12px; font-size: .74rem; }
     #view-trade[data-phone] .tc-toggle:has(#tc-common) { display: none; }
     #view-trade[data-phone] .tc-head, #view-trade[data-phone] .tc-band { grid-template-columns: 88px minmax(0, 1fr); gap: 10px; }
+    /* The tier column is too narrow for "free: you / them" beside "tier", so the key goes whole on the line under it,
+       the way each tier's "N / M free" sits under its name, rather than breaking wherever the width runs out. */
+    #view-trade[data-phone] .tc-head small { display: block; margin-top: 2px; white-space: nowrap; }
     #view-trade[data-phone].pot-give .tc-head > :nth-child(3), #view-trade[data-phone].pot-give .tc-band > :nth-child(3),
     #view-trade[data-phone].pot-get .tc-head > :nth-child(2), #view-trade[data-phone].pot-get .tc-band > :nth-child(2) { display: none; }
-    #view-trade[data-phone] .tc { padding: 6px 9px; font-size: .84rem; }
+    /* The chips are what a trade is built from, so on a phone they grow past the desktop's fixed 26px to a size a thumb can hit. */
+    #view-trade[data-phone] .tc { height: auto; min-height: 36px; padding: 6px 10px; font-size: .84rem; }
+    #view-trade[data-phone] .tc-now { gap: 6px; }
     #view-trade[data-phone].pot-give .tp-row.in, #view-trade[data-phone].pot-get .tp-row.out { display: none; }
     #view-trade[data-phone].pot-message :is(.tc-legend, .tc-note, .tc-head, .tc-bands, .tc-players) { display: none; }
     #view-trade[data-phone]:not(.pot-message) .tc-out { display: none; }
@@ -224,6 +231,13 @@ style.textContent = `
     #view-board[data-phone] .bd-dialog, #view-board[data-phone] .bd-dialog.bd-wide { max-width: none; max-height: 90vh; overflow-y: auto; border-radius: 16px 16px 0 0; border-bottom: 0;
       padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
     #view-board[data-phone] .bd-dialoghead { flex-wrap: wrap; }
+    /* The title, futures and the close don't fit on one row beside the hint, so the hint goes under them, as the
+       trade-kind sheet does it, and the close stays at the right at a size a thumb can hit. Futures keeps its auto
+       margin, which carries the close to the right with it; with no futures, the close keeps its own. The close's
+       negative margins let its bigger tap area overhang the padding, so the head is no taller and the × sits where it did. */
+    #view-board[data-phone] .bd-dialoghead { row-gap: 4px; }
+    #view-board[data-phone] .bd-dialoghead .bd-pickhint { order: 9; flex-basis: 100%; white-space: normal; }
+    #view-board[data-phone] .bd-dialoghead .bd-close { min-width: 44px; min-height: 44px; margin-top: -8px; margin-bottom: -8px; margin-right: -8px; }
     #view-board[data-phone] .bd-typeit { grid-template-columns: 1fr 1fr; }
     #view-board[data-phone] .bd-typeit .bd-or { grid-column: 1 / -1; }
     #view-board[data-phone] .bd-typeit input { grid-column: 1 / -1; font-size: 16px; }
@@ -254,13 +268,17 @@ style.textContent = `
     #view-tryout[data-phone] .ty-vs { grid-template-columns: 1fr 1fr; grid-template-areas: "b o" "s s"; gap: 10px; }
     #view-tryout[data-phone] .ty-side.b { grid-area: b; } #view-tryout[data-phone] .ty-side.o { grid-area: o; }
     #view-tryout[data-phone] .ty-p { font-size: .92rem; padding: 3px 0; }
-    #view-tryout[data-phone] .ty-score { grid-area: s; padding-top: 4px; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; }
-    #view-tryout[data-phone] .ty-in { width: 48px; min-height: 40px; padding: 4px 0; text-align: center; font-size: 1.3rem; font-weight: 700; -moz-appearance: textfield; }
+    #view-tryout[data-phone] .ty-score { grid-area: s; padding-top: 4px; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px; }
+    /* The four steppers keep their 40px and the two scores give way instead: they count as nothing when the row is
+       laid out, so the row never wraps on a narrow phone, then grow into the room left, up to 48px. */
+    #view-tryout[data-phone] .ty-in { flex: 1 1 0; width: auto; min-width: 34px; max-width: 48px; min-height: 40px; padding: 4px 0; text-align: center; font-size: 1.3rem; font-weight: 700; -moz-appearance: textfield; }
     #view-tryout[data-phone] .ty-in::-webkit-outer-spin-button, #view-tryout[data-phone] .ty-in::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
-    #view-tryout[data-phone] .ty-colon { margin: 0 6px; }
+    #view-tryout[data-phone] .ty-colon { margin: 0 4px; }
     #view-tryout[data-phone] .ty-cap { flex-basis: 100%; }
     .po-step { width: 40px; height: 40px; min-height: 0; padding: 0; border-radius: 10px; border: 1px solid var(--line-strong); background: rgba(var(--tint), .04); color: var(--text-2); font: inherit; font-size: 1.3rem; line-height: 1; cursor: pointer; }
     #view-tryout[data-phone] .ty-rhead { gap: 6px 10px; }
+    /* Who sits out can run long, so it takes its own line under the round, and ‹ › stay together at the right of the title row. */
+    #view-tryout[data-phone] .ty-rhead .ty-bench { order: 9; flex-basis: 100%; }
     #view-tryout[data-phone] .ty-hint { display: none; }
     #view-tryout[data-phone] .ty-add { flex-basis: 100%; }
     #view-tryout[data-phone] .ty-qin { width: 100%; box-sizing: border-box; font-size: 16px; }
@@ -299,11 +317,16 @@ style.textContent = `
     #view-invites[data-phone] .iv-top { gap: 6px 9px; }
     #view-invites[data-phone] .iv-chk { font-size: .82rem; gap: 6px; padding: 4px 0; }
     #view-invites[data-phone] .iv-chk input { width: 18px; height: 18px; }
-    #view-invites[data-phone] .iv-ctl { flex-wrap: wrap; gap: 8px; margin: 10px 0 6px; }
+    /* No margin under the buttons: the message box keeps its own space above it when it opens, and a closed card
+       would otherwise end in an empty band under "preview". */
+    #view-invites[data-phone] .iv-ctl { flex-wrap: wrap; gap: 8px; margin: 10px 0 0; }
     #view-invites[data-phone] button.iv-copy, #view-invites[data-phone] button.iv-dm { flex: 1 1 0; min-height: 40px; padding: 0 8px; font-size: .84rem; }
     #view-invites[data-phone] button.iv-copy::before { content: "1. "; } #view-invites[data-phone] button.iv-dm::before { content: "2. "; }
     #view-invites[data-phone] .iv-ctl .df-sp { display: none; }
-    #view-invites[data-phone] .iv-peek { flex-basis: 100%; text-align: left; }
+    /* "preview" is a whole-width row a thumb can hit, lined up with the buttons above it. Its negative margins give
+       back the room the taller row takes, so the card keeps even space above and below, and a tap leaves no box drawn. */
+    #view-invites[data-phone] .iv-peek { flex-basis: 100%; min-height: 40px; margin: -8px 0 -10px; padding: 0; text-align: left; }
+    #view-invites[data-phone] .iv-peek:hover { border-color: transparent; background: transparent; }
     #view-invites[data-phone] .iv-fields { grid-template-columns: 1fr; }
     #view-invites[data-phone] :is(.iv-fields input, #iv-template) { font-size: 16px; }
   }`;

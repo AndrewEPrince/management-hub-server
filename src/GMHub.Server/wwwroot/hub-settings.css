@@ -13,6 +13,10 @@
    Settings supplies its own. */
 #view-settings { padding: 26px 28px 60px; max-width: 1180px; }
 #view-settings > h1 { margin-bottom: 18px; }
+/* On a phone the top bar and the sub-page bar already name the page, and the phone layout takes away the
+   page's padding, so the heading (eyebrow, title and subhead, whichever wrapper holds them) would sit hard
+   against the screen edge: it goes, as the plain title does in the phone layout's own rules. */
+#view-settings[data-phone] > :is(h1, .page-heading) { display: none; }
 
 /* ---- the tab strip (hub-bridge.js adds it; its own style is overridden here) ---- */
 #view-settings .web-settabs { display: flex; flex-wrap: nowrap; gap: 2px; margin: 0 0 22px; padding: 0; border-bottom: 1px solid var(--line); overflow-x: auto; }
@@ -81,6 +85,8 @@
 .checkline input:checked, #view-settings .wp-tick input:checked { border-color: var(--accent-ln); background: var(--accent-bg); }
 .checkline input:checked::after, #view-settings .wp-tick input:checked::after { transform: scale(1); }
 .checkline input:disabled, #view-settings .wp-tick input:disabled { opacity: .4; cursor: default; }
+/* a tick that cannot be changed should not look as if it can: its label fades and loses the hand cursor too */
+.checkline:has(input:disabled), #view-settings .wp-tick:has(input:disabled) { cursor: default; color: var(--dim); }
 .checkline + .set-hint { margin-top: 2px; }
 #flags-result { margin-top: 10px; font-size: .78rem; color: var(--dim); }
 #flags-result:empty { display: none; }
@@ -146,11 +152,25 @@
 #view-settings .wbs-tab { border-radius: 8px 8px 0 0; background: var(--hover); color: var(--text-2); font-size: .74rem; }
 #view-settings .wbs-big { font-size: .68rem; }
 #view-settings .wbs-none { padding: 18px; border: 1px dashed var(--line-strong); border-radius: 12px; color: var(--faint); font-size: .82rem; text-align: center; }
-#view-settings .wbs-crop { border-radius: 8px; border: 1px solid var(--line); background: repeating-conic-gradient(var(--raised) 0% 25%, var(--inset) 0% 50%) 0 0 / 16px 16px; }
+/* The picture's script sizes it to the room it has (at most 320px), so a border would push the box 2px past
+   that on a narrow phone. The edge is an outline drawn just inside instead, over the picture, and the box
+   is exactly the picture's size. */
+#view-settings .wbs-crop {
+  border-radius: 8px; border: 0; outline: 1px solid var(--line); outline-offset: -1px;
+  background: repeating-conic-gradient(var(--raised) 0% 25%, var(--inset) 0% 50%) 0 0 / 16px 16px;
+}
 #view-settings .wbs-confirm { padding: 12px 14px; border: 1px solid var(--warn-ln); border-radius: 10px; background: var(--warn-bg); color: var(--warn); font-size: .82rem; }
 #view-settings .wbs-said { font-size: .78rem; color: var(--dim); }
 #view-settings .wbs-said.bad { color: var(--crit); }
-#view-settings .wbs-slide { accent-color: var(--accent); }
+/* The slider moves the square along the picture, so it is exactly as wide as the picture, however wide that is drawn.
+   The hint runs across the whole row; the picture and slider share a first column only as wide as the picture
+   (a slider's own width doesn't count towards that, being a stretchable control). The id is needed to beat the
+   shell's full-width rule for every range input; no side margin, so it starts and ends with the picture.
+   A tall picture is drawn narrow, so the slider keeps 160px at least to stay easy to drag. */
+#view-settings .wbs-edit { display: grid; grid-template-columns: min-content minmax(0, 1fr); gap: 8px 0; }
+#view-settings .wbs-edit > .set-hint { grid-column: 1 / -1; }
+#view-settings .wbs-edit > .wbs-crop { grid-column: 1; justify-self: start; }
+#view-settings .wbs-slide { grid-column: 1; width: 100%; min-width: 160px; margin-inline: 0; accent-color: var(--accent); }
 #view-settings .wbs-row button, #view-settings .wbs-confirm button {
   height: 36px; padding: 0 14px; border-radius: 10px; font-size: .82rem; font-weight: 550;
   border: 1px solid var(--line-strong); background: rgba(var(--tint), .04); color: var(--text-2);
@@ -207,9 +227,10 @@ body .wc-drop, body .wp-drop { box-shadow: 0 0 0 1px rgba(67, 214, 231, .35), 0 
 #view-settings .wp-trk-open { color: var(--accent-soft); border: 1px solid var(--accent-ln); background: var(--accent-bg); border-radius: 7px; padding: 2px 9px; font-size: .74rem; }
 #view-settings .wp-trk-open:hover { border-color: var(--accent); color: var(--accent-soft); background: rgba(67, 214, 231, .2); }
 :root[data-theme="light"] #view-settings .wp-trk-open:hover { background: rgba(8, 151, 170, .16); }
-#view-settings .wp-trk-list { border: 1px solid var(--line-strong); border-radius: 10px; background: rgba(12, 15, 18, .98); box-shadow: var(--shadow-pop); }
+/* The menu opens over the preview's chart, so its background is solid: any see-through lets the chart's text ghost behind the rows. */
+#view-settings .wp-trk-list { border: 1px solid var(--line-strong); border-radius: 10px; background: var(--inset); box-shadow: var(--shadow-pop); }
 /* the near-black menu would be a dark slab on a white page: by day it is a white card */
-:root[data-theme="light"] #view-settings .wp-trk-list { background: rgba(var(--surface-rgb), .98); }
+:root[data-theme="light"] #view-settings .wp-trk-list { background: var(--surface); }
 #view-settings .wp-trk-list a { border-radius: 7px; }
 #view-settings .wp-trk-list a:hover, #view-settings .wp-trk-list a:focus-visible { background: var(--hover); }
 #view-settings .wp-trk-list b { color: var(--accent-soft); }

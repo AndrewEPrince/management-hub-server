@@ -62,6 +62,18 @@ public sealed class AppearanceTests : IDisposable
     }
 
     [Fact]
+    public async Task The_plain_pages_open_in_their_readers_theme_too()
+    {
+        // A used-up scout link: dark for someone signed out, the GM's own choice for the GM.
+        var signedOut = await Browser().GetStringAsync("/join/not-a-real-code");
+        Assert.Contains("data-theme=\"dark\"", signedOut);
+        Assert.Contains("/appearance.js", signedOut);
+
+        await _gm.PostAsJsonAsync("/api/prefs/appearance", new { theme = "light", backdrop = true });
+        Assert.Contains("data-theme=\"light\"", await _gm.GetStringAsync("/join/not-a-real-code"));
+    }
+
+    [Fact]
     public async Task Only_the_gm_sets_the_backdrop_and_everyone_reads_it()
     {
         var marlow = await Joined(Marlow, "agm");

@@ -15,6 +15,14 @@
   display: flex; flex-direction: column; gap: 18px; padding: 24px 18px 28px;
   border-right: 1px solid var(--line); background: rgba(var(--tint), 0.012); overflow-y: auto; min-height: 0;
 }
+/* On a wider screen the rail floats in a panel of its own, like the rails on Players and Team.
+   The phone draws this page its own way and never shows the rail. */
+@media (min-width: 761px) {
+  .ll-rail {
+    margin: 24px 0 24px 20px; border: 1px solid var(--line); border-radius: var(--radius);
+    background: linear-gradient(150deg, rgba(var(--tint), .017), transparent 48%), var(--surface); box-shadow: var(--shadow);
+  }
+}
 .ll-rail h1 { margin: 0; font-size: 1.25rem; font-weight: 700; letter-spacing: -0.04em; line-height: 1.1; }
 .ll-n { color: var(--dim); font-weight: 500; font-variant-numeric: tabular-nums; }
 .ll-rail h2 {
@@ -40,8 +48,12 @@ button.ll-opt.on::before {
   content: ""; position: absolute; left: 0; top: 50%; width: 2px; height: 16px; margin-top: -8px; border-radius: 99px;
   background: var(--accent); box-shadow: 0 0 12px var(--accent);
 }
-/* the tier filters are pills in a row (the name itself is painted its tier's colour by web-tiers.js) */
+/* the tier filters are pills in a row (the name itself is painted its tier's colour by web-tiers.js).
+   hub-longlist.js lists them between Draft eligible and Not scouted by me, which split the full-width
+   rows in two, so order moves them after Undecided as a pill row of their own, as in the mock-up.
+   DND's block (order 2, from hub-dnd.js) stays last. */
 button.ll-opt[data-filter^="tier:"] {
+  order: 1;
   flex: 0 0 auto; min-height: 28px; height: 28px; padding: 0 11px; margin: 2px 0;
   font-size: .74rem; border-radius: 99px; border-color: var(--line); background: rgba(var(--tint), 0.03);
 }
@@ -50,7 +62,19 @@ button.ll-opt[data-filter^="tier:"].on { border-color: var(--accent-ln); backgro
 button.ll-opt[data-filter^="tier:"].on::before { display: none; }
 :root[data-theme="light"] button.ll-opt[data-filter^="tier:"].on { box-shadow: 0 0 0 1px rgba(8, 151, 170, 0.08); }
 .ll-opts:has(> button[data-filter^="tier:"]) { gap: 3px 6px; }
+/* a small "Tier" label heads the pill row, so the pills read as their own group; it is the box's
+   ::before with the pills' order, so it lands after Undecided and just before the first pill. The
+   label is only for the eye: the "/ ''" gives it no spoken text, so a screen reader does not read
+   "Tier" ahead of All (browsers without that syntax keep the plain line before it). */
+.ll-opts:has(> button[data-filter^="tier:"])::before {
+  content: "Tier"; content: "Tier" / ""; order: 1; flex: 0 0 100%; margin: 8px 0 1px; padding: 0 2px;
+  font-size: .62rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--faint);
+}
 .ll-flash { margin: 0; font-size: .78rem; color: var(--warn); min-height: 1.4em; }
+/* the flash line is the rail's last item and is blank between messages, so it takes no room (nor
+   the rail's 18px gap) until it has something to say; the Tier label's extra height then still
+   lets the rail fit a 1000px-high window without scrolling */
+.ll-flash:empty { display: none; }
 
 .ll-add { position: relative; }
 .ll-qin {

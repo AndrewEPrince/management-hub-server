@@ -515,8 +515,8 @@ if (llView && llHost) {
 }
 
 function css() { return `
-  /* The DND choice, set apart under Show. */
-  .dnd-apart { flex: 0 0 100%; margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--line); display: flex; flex-direction: column; }
+  /* The DND choice, set apart under Show. It is ordered last outright, so it stays at the foot even if the tier pills are moved down with a CSS order. */
+  .dnd-apart { order: 2; flex: 0 0 100%; margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--line); display: flex; flex-direction: column; }
   button.ll-opt.dnd-opt { display: flex; align-items: center; gap: 8px; color: var(--crit); border-color: transparent; background: transparent; }
   button.ll-opt.dnd-opt:hover:not(:disabled) { color: var(--crit); background: var(--crit-bg); border-color: transparent; }
   button.ll-opt.dnd-opt b { display: inline-flex; align-items: center; height: 18px; margin-left: auto; padding: 0 6px; font-size: .62rem; font-weight: 650; letter-spacing: .02em;
@@ -569,7 +569,8 @@ function css() { return `
   :root[data-theme="light"] .dnd-scrim { background: rgba(16, 24, 32, .32); }
   .dnd-scrim .bd-dialog { max-width: 520px; padding: 0; gap: 0; border: 1px solid var(--line-strong); border-radius: 16px; overflow: hidden;
     background: linear-gradient(150deg, rgba(var(--tint), .02), transparent 48%), var(--surface); box-shadow: var(--shadow-pop); }
-  .dnd-scrim .bd-dialoghead { align-items: center; gap: 12px; padding: 16px 20px; border-bottom: 1px solid var(--line); }
+  /* The shared head runs edge to edge with negative margins meant for a padded dialog; this one has no side padding, so they are undone. */
+  .dnd-scrim .bd-dialoghead { margin: 0; align-items: center; gap: 12px; padding: 16px 20px; border-bottom: 1px solid var(--line); }
   .dnd-scrim .bd-dialoghead h3 { margin: 0; flex: 1; min-width: 0; font-size: 1rem; font-weight: 650; letter-spacing: -.03em; }
   .dnd-scrim .bd-dialoghead .bd-close { width: 35px; height: 35px; display: grid; place-items: center; margin-left: auto; padding: 0; font-size: 18px; line-height: 1;
     border: 1px solid transparent; border-radius: 9px; background: transparent; color: var(--dim); }
@@ -603,6 +604,10 @@ function css() { return `
     button.dnd-off { height: 34px; }
     .dnd-scrim { padding: 0; align-items: flex-end; }
     .dnd-scrim .bd-dialog { max-width: none; border-radius: 16px 16px 0 0; border-bottom: 0; padding-bottom: env(safe-area-inset-bottom, 0px); }
+    /* A thumb needs a 44px target. The head's top and bottom padding shrink to suit, so the sheet's top stays about as tall and the x still lines up with the body's edge. */
+    .dnd-scrim .bd-dialoghead { padding: 12px 20px; }
+    .dnd-scrim .bd-dialoghead .bd-close { width: 44px; height: 44px; }
+    .dnd-foot button { height: 44px; padding: 0 16px; }
     .dnd-toast { bottom: calc(20px + env(safe-area-inset-bottom)); }
   }
 `; }

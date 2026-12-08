@@ -18,7 +18,7 @@
   --pv-num: #aeb4b8;
   --pv-pin-wash: rgba(67, 214, 231, .05);
   --pv-odd-solid: #141719;
-  --pv-pin-solid: #15201f;
+  --pv-pin-solid: #141f22;
 }
 :root[data-theme="light"] {
   --pv-num: #3e4852;
@@ -35,7 +35,20 @@
 .pv-shell { display: grid; grid-template-columns: minmax(248px, 19%) minmax(0, 1fr); height: 100%; }
 
 /* ---- left: the filter rail ---- */
-.pv-side { border-right: 1px solid var(--line); display: flex; flex-direction: column; overflow-y: auto; overflow-x: hidden; background: rgba(var(--tint), .008); }
+.pv-side { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; overflow-x: hidden; }
+/* On a wider screen the rail floats in a panel of its own, like the spreadsheet beside it and
+   the rail on Team. The 16px top and bottom match the spreadsheet's own inset, so the two
+   panels start and end level; the spreadsheet's 20px left padding is the gap between them.
+   Kept off the phone, where hub-mobile.js opens this rail as a flat sheet over the whole page
+   and a margin, rounded corners and a shadow would show round its edges. */
+@media (min-width: 761px) {
+  .pv-side {
+    margin: 16px 0 16px 20px;
+    border: 1px solid var(--line); border-radius: var(--radius);
+    background: linear-gradient(150deg, rgba(var(--tint), .017), transparent 48%), var(--surface);
+    box-shadow: var(--shadow);
+  }
+}
 .pv-search { padding: 10px 14px; border-bottom: 1px solid var(--line); }
 #pv-q { width: 100%; font-size: .8rem; padding: 6px 10px; }
 

@@ -79,10 +79,59 @@ let franchise = "";
 let currentView = null;
 
 function pageTitle() {
-  const page = TITLES[currentView] ?? "";
+  let page = TITLES[currentView] ?? "";
+  // While a player's profile is open the tab names it too, as the breadcrumb does (below).
+  if (page && !crumbSub.hidden) page = `${crumbSub.textContent} · ${page}`;
   // The tab's title is the brand script's when there is a logo; the page's name goes in front.
   const base = franchise ? `${franchise} · GM Hub` : "GM Hub";
   document.title = page ? `${page} · ${base}` : base;
+}
+
+// A third crumb for a screen within a screen: a player's profile, opened from the Players
+// spreadsheet, reads "<franchise> / Players / Player profile" as the mock has it. The page
+// (hub-page.html) carries only the first two, so the third is made here and stays hidden
+// until it is wanted. While it shows it is the .current crumb, so a phone, which shows only
+// the current one, names the profile; and the "Players" crumb before it becomes a way back
+// to the spreadsheet, beside the profile's own "‹ Spreadsheet" button.
+const crumbSep = document.createElement("span");
+crumbSep.textContent = "/";
+const crumbSub = document.createElement("strong");
+crumbSub.id = "crumb-sub";
+crumbSub.textContent = "Player profile";
+crumbSep.hidden = crumbSub.hidden = true;
+crumbPage?.after(crumbSep, crumbSub);
+
+// players.js shows its back button only while a profile is open, so the button says which.
+const profileBack = () => content?.querySelector("#view-players .pv-back") ?? null;
+
+function crumbBack() { profileBack()?.click(); }
+crumbPage?.addEventListener("click", () => { if (!crumbSub.hidden) crumbBack(); });
+crumbPage?.addEventListener("keydown", (e) => {
+  if (crumbSub.hidden || (e.key !== "Enter" && e.key !== " ")) return;
+  e.preventDefault();
+  crumbBack();
+});
+
+function subCrumb(view) {
+  const profile = view === "players" && !!profileBack();
+  if (profile === !crumbSub.hidden) return;
+  crumbSep.hidden = crumbSub.hidden = !profile;
+  crumbSub.classList.toggle("current", profile);
+  pageTitle();
+  if (!crumbPage) return;
+  crumbPage.classList.toggle("current", !profile);
+  // Only while it leads somewhere is the "Players" crumb something to press.
+  if (profile) {
+    crumbPage.setAttribute("role", "button");
+    crumbPage.tabIndex = 0;
+    crumbPage.title = "Back to the spreadsheet";
+    crumbPage.style.cursor = "pointer";
+  } else {
+    crumbPage.removeAttribute("role");
+    crumbPage.removeAttribute("tabindex");
+    crumbPage.removeAttribute("title");
+    crumbPage.style.cursor = "";
+  }
 }
 
 function mark() {
@@ -90,6 +139,8 @@ function mark() {
   // The items are marked every time, not only on a change of screen: app.js clears them all
   // whenever a grouped screen is shown, even the one already open.
   if (nav) for (const b of nav.querySelectorAll("button[data-view]")) b.classList.toggle("active", b.dataset.view === view);
+  // So is the third crumb: a profile opens and closes inside Players, with no change of screen.
+  subCrumb(view);
   if (view === currentView) return;
   currentView = view;
   if (crumbPage) crumbPage.textContent = TITLES[view] ?? "";

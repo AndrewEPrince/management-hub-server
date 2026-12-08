@@ -142,6 +142,8 @@ style.textContent = `
   .wn-name { margin: 0; font-weight: 650; font-size: 1.05rem; letter-spacing: -.03em; line-height: 1.2; color: var(--text); }
   button.wn-close { flex: none; width: 35px; height: 35px; display: grid; place-items: center; padding: 0; background: transparent; border: 1px solid transparent;
     border-radius: 9px; color: var(--dim); font-size: 18px; line-height: 1; cursor: pointer; }
+  /* on a phone the close is a full-size tap target */
+  @media (max-width: 560px) { button.wn-close { width: 40px; height: 40px; } }
   button.wn-close:hover { color: var(--text); border-color: var(--line); background: rgba(var(--tint), .035); }
   .wn-body { max-height: min(60vh, 520px); overflow-y: auto; padding: 16px 20px 4px; }
   .wn-h { margin: 14px 0 8px; font-size: .68rem; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); font-weight: 700; }

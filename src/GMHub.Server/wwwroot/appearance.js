@@ -39,11 +39,20 @@ const themeListeners = new Set();
 const theme = () => (document.documentElement.dataset.theme === "light" ? "light" : "dark");
 const rgb = (hex) => { const n = parseInt(hex.slice(1), 16); return `${n >> 16},${(n >> 8) & 255},${n & 255}`; };
 
-function hexPattern() {
-  const [colour, alpha] = theme() === "light" ? ["#0a8fa0", ".16"] : ["#43d6e7", ".09"];
+/**
+ * The arena wall's hex cell as an SVG. `strong` is for the small swatch in Settings: there the
+ * cell is drawn at a fraction of its size, so the faint page stroke would vanish.
+ */
+function hexPattern(strong = false) {
+  const light = theme() === "light";
+  const colour = light ? "#0a8fa0" : "#43d6e7";
+  const alpha = strong ? (light ? ".6" : ".5") : (light ? ".16" : ".09");
   return "data:image/svg+xml," + encodeURIComponent(
-    `<svg xmlns="http://www.w3.org/2000/svg" width="56" height="97" viewBox="0 0 56 97"><path d="M28 0l28 16v32L28 64 0 48V16zM28 64v33" fill="none" stroke="${colour}" stroke-opacity="${alpha}" stroke-width="1.2"/></svg>`);
+    `<svg xmlns="http://www.w3.org/2000/svg" width="56" height="97" viewBox="0 0 56 97"><path d="M28 0l28 16v32L28 64 0 48V16zM28 64v33" fill="none" stroke="${colour}" stroke-opacity="${alpha}" stroke-width="${strong ? 3 : 1.2}"/></svg>`);
 }
+
+// A picture outline, shown in a swatch whose picture (or logo) has not been put up yet.
+const PICTURE = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-8 8"/></svg>`;
 
 /** The CSS background for a backdrop, drawn over the theme's own ground colour. */
 function backgroundOf(s, state = franchise) {
@@ -246,8 +255,11 @@ export function mountAppearanceSettings(themeHost, backdropHost, isGm) {
     }
     const min = s.kind === "image" ? franchise?.minImageDim ?? 40 : 0;
     const opts = s.kind === "colour"
-      ? `<div class="gm-opts">${(colours.length ? colours : ["#43d6e7"]).map((c) =>
-          `<button type="button" class="gm-chip" data-colour="${c}" aria-pressed="${s.colour === c}"><i style="background:${c}"></i>${c === "#43d6e7" && !colours.length ? "App cyan" : "From your logo"}</button>`).join("")}
+      ? `<div class="gm-opts">${(colours.length ? colours : ["#43d6e7"]).map((c, i) => {
+          // Each logo colour is named by its place, so the choices read apart on screen and to a screen reader.
+          const name = colours.length ? `Logo colour ${i + 1}` : "App cyan";
+          return `<button type="button" class="gm-chip" data-colour="${c}" aria-pressed="${s.colour === c}" title="${name} (${c})" aria-label="${name} (${c})"><i style="background:${c}"></i>${name}</button>`;
+        }).join("")}
           <label class="gm-chip gm-pick"><input type="color" data-colour-input value="${esc(s.colour ?? "#43d6e7")}">Any colour</label></div>`
       : s.kind === "preset"
         ? `<div class="gm-opts">${PRESETS.map(([k, n]) => `<button type="button" class="gm-chip" data-preset="${k}" aria-pressed="${s.preset === k}">${n}</button>`).join("")}</div>`
@@ -266,7 +278,7 @@ export function mountAppearanceSettings(themeHost, backdropHost, isGm) {
         <label class="gm-slider"><span>Blur <em>${s.kind === "image" ? s.blur : 0}px</em></span><input type="range" data-blur min="0" max="20" step="1" value="${s.kind === "image" ? s.blur : 0}" ${s.kind === "image" ? "" : "disabled"}></label>
       </div>
       ${s.kind === "image" ? `<p class="set-hint">A picture can't be dimmed below ${min}%, so text stays readable.</p>` : ""}
-      <label class="checkline"><input type="checkbox" data-glass ${s.glass ? "checked" : ""} ${s.kind === "default" ? "disabled" : ""}><span>Glass panels: the backdrop shows faintly through them</span></label>
+      <label class="checkline gm-glass-tick"><input type="checkbox" data-glass ${s.glass ? "checked" : ""} ${s.kind === "default" ? "disabled" : ""}><span>Glass panels: the backdrop shows faintly through them</span></label>
       <div class="gm-actions">
         <button type="button" class="primary" data-save ${changed && !busy ? "" : "disabled"}>Save for everyone</button>
         <button type="button" data-undo ${changed && !busy ? "" : "disabled"}>Undo changes</button>
@@ -276,9 +288,17 @@ export function mountAppearanceSettings(themeHost, backdropHost, isGm) {
       ${mine}`;
     for (const sw of backdropHost.querySelectorAll("[data-sw]")) {
       const k = sw.dataset.sw;
-      const bg = k === "watermark" ? (franchise?.logo ? `url("/branding/logo?v=${encodeURIComponent(franchise.logo)}") center / 70% no-repeat, var(--inset)` : "var(--inset)")
+      // A picture or watermark with nothing put up yet is drawn as an empty slot (a dashed box
+      // round a picture outline), so it reads as "add one", not as a picture that failed to load.
+      const empty = (k === "image" && !franchise?.picture) || (k === "watermark" && !franchise?.logo);
+      sw.classList.toggle("gm-sw-empty", empty);
+      sw.innerHTML = empty ? PICTURE : "";
+      if (empty) { sw.style.background = ""; continue; }
+      // The pattern's swatch draws its cells small and strong, so a few whole ones fit in the square.
+      const bg = k === "watermark" ? `url("/branding/logo?v=${encodeURIComponent(franchise.logo)}") center / 70% no-repeat, var(--inset)`
+        : k === "pattern" ? `url("${hexPattern(true)}") center / 22px 38px, radial-gradient(circle at 60% 0%, rgba(67,214,231,.12), transparent 70%), var(--bg)`
         : backgroundOf({ kind: k, colour: s.colour ?? colours[0] ?? "#43d6e7", preset: s.preset ?? "aurora" }, franchise ?? {})
-          ?? (k === "image" ? "linear-gradient(135deg, var(--inset), var(--hover))" : `radial-gradient(circle at 60% 0%, rgba(67,214,231,.2), transparent 70%), var(--bg)`);
+          ?? `radial-gradient(circle at 60% 0%, rgba(67,214,231,.2), transparent 70%), var(--bg)`;
       sw.style.background = bg;
     }
   };
@@ -369,6 +389,8 @@ export function mountAppearanceSettings(themeHost, backdropHost, isGm) {
     logoColours(franchise.logo).then((c) => { colours = c; if (!busy) drawBackdrop(); });
   };
   backdropListeners.add(() => { findColours(); if (!draft) drawBackdrop(); });
+  // The pattern swatch is drawn in the theme's own colour, so it is drawn again when the theme flips.
+  themeListeners.add(() => { if (!busy) drawBackdrop(); });
   findColours();
   drawBackdrop();
 }
@@ -386,7 +408,16 @@ style.textContent = `
   /* Glass: the surfaces let the backdrop through, softened. Written as :root.gm-glass and put
      after the shell's sheet, so it outranks the light theme's own --surface as well. */
   :root.gm-glass { --surface: rgba(var(--surface-rgb, 18, 21, 24), .8); }
-  html.gm-glass .panel, html.gm-glass .set-block, html.gm-glass .ll-card, html.gm-glass .stat-card, html.gm-glass .card { backdrop-filter: blur(14px); }
+  html.gm-glass .panel, html.gm-glass .set-block, html.gm-glass .ll-card, html.gm-glass .stat-card, html.gm-glass .card,
+  html.gm-glass .block, html.gm-glass .scoutapp, html.gm-glass .phone-team details.fold, html.gm-glass .phone-team .waiting { backdrop-filter: blur(14px); }
+  /* A block drawn flat inside another glass box (the phone Team page's waiting box and folds) must not
+     blur again: it would show a blurred patch under part of its box and a seam where it ends. */
+  html.gm-glass .phone-team .waiting .block, html.gm-glass .phone-team details.fold .block { backdrop-filter: none; }
+  /* The waiting box is only a faint amber tint; under glass it sits on the same glass surface as
+     the panels beside it, so its amber text stays readable over a loud picture. */
+  html.gm-glass .phone-team .waiting { background: linear-gradient(var(--warn-bg), var(--warn-bg)), var(--surface); }
+  /* A sticky table header stays solid under glass: rows scroll under it, and would show through. */
+  html.gm-glass .tbl th { background: rgb(var(--surface-rgb, 18, 21, 24)); }
 
   button.gm-theme-toggle { flex: none; width: 36px; height: 36px; min-height: 0; padding: 0; display: grid; place-items: center;
     border: 1px solid var(--line-strong); border-radius: 10px; background: rgba(var(--tint, 255, 255, 255), .03); color: var(--dim); cursor: pointer; }
@@ -405,8 +436,15 @@ style.textContent = `
   .gm-kinds button[aria-pressed="true"] { border-color: var(--accent-ln); background: var(--accent-bg); color: var(--text); }
   .gm-kinds b { display: block; font-size: .84rem; font-weight: 650; }
   .gm-kinds small { display: block; color: var(--dim); font-size: .74rem; line-height: 1.35; }
-  .gm-sw { width: 44px; height: 44px; border-radius: 9px; border: 1px solid var(--line-strong); }
-  .gm-opts { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
+  .gm-sw { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 9px; border: 1px solid var(--line-strong); }
+  .gm-sw.gm-sw-empty { border-style: dashed; background: var(--inset); color: var(--dim); }
+  .gm-sw svg { width: 22px; height: 22px; }
+  .gm-opts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 12px; }
+  /* The chips that are labels (Any colour, the upload) drop the shell's label margin and weight,
+     so they line up with the button chips beside them. */
+  .gm-opts label { margin: 0; font-weight: inherit; }
+  /* The phone's Settings make its buttons 40px; the label chips grow with them. */
+  #view-settings[data-phone] .gm-opts label { min-height: 40px; }
   .gm-chip { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 12px; border-radius: 9px; border: 1px solid var(--line-strong);
     background: rgba(var(--tint, 255, 255, 255), .03); color: var(--text-2); font: inherit; font-size: .8rem; cursor: pointer; }
   .gm-chip[aria-pressed="true"] { border-color: var(--accent-ln); background: var(--accent-bg); color: var(--accent-soft); }
@@ -420,16 +458,33 @@ style.textContent = `
   .gm-slider { display: grid; gap: 0; font-size: .8rem; color: var(--text-2); }
   .gm-slider span { display: flex; justify-content: space-between; }
   .gm-slider em { font-style: normal; color: var(--dim); font-variant-numeric: tabular-nums; }
-  /* The shell's slider (a 4px track under a 22px thumb) needs room above and below for its thumb. */
-  .gm-slider input[type="range"] { margin: 14px 0 12px; }
+  /* The shell's slider is a 4px track under a 22px thumb. The room around it is padding, not
+     margin, so the whole band can be grabbed; the track stays 4px because only the content box is painted. */
+  .gm-slider input[type="range"] { margin: 0; padding: 14px 0 12px; height: 4px; box-sizing: content-box; background-clip: content-box; }
   .gm-sliders + .set-hint, .gm-sliders + .checkline { margin-top: 6px; }
-  .gm-slider input:disabled { opacity: .35; }
+  /* That taller band would put the shell's focus ring round a tall pill, so the ring goes on the
+     thumb instead. Only where the thumb can be styled; other browsers keep their own outline. */
+  .gm-slider input[type="range"]:focus { box-shadow: none; }
+  @supports selector(::-webkit-slider-thumb) {
+    .gm-slider input[type="range"]:focus-visible { outline: 0; }
+    .gm-slider input[type="range"]:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 2px var(--accent), var(--glow); }
+  }
+  /* A slider that does nothing for this backdrop fades as a whole, its name and number too. */
+  .gm-slider:has(input:disabled) { opacity: .45; }
+  .gm-slider input:disabled { opacity: 1; cursor: default; }
+  .gm-slider input:disabled::-webkit-slider-thumb { cursor: default; }
+  .gm-glass-tick:has(input:disabled) { opacity: .45; cursor: default; }
+  .gm-glass-tick input:disabled { opacity: 1; }
   .gm-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 14px 0 4px; }
+  /* The same 36px as the other Settings buttons. */
+  .gm-actions button { display: inline-flex; align-items: center; justify-content: center; height: 36px; min-height: 0; padding: 0 14px; border-radius: 10px; }
   .gm-actions .gm-said { margin: 0; }
   .gm-now { margin: 0 0 10px; color: var(--text-2); }
   .gm-warn { color: var(--warn); }
   .gm-mine { margin-top: 16px; }
-  @media (max-width: 760px) { .gm-sliders { grid-template-columns: 1fr; } .gm-kinds { grid-template-columns: 1fr; } }
+  /* On a phone the slider's band is a full finger tall. */
+  @media (max-width: 760px) { .gm-sliders { grid-template-columns: 1fr; } .gm-kinds { grid-template-columns: 1fr; }
+    .gm-slider input[type="range"] { padding: 18px 0; } }
   @media (prefers-reduced-motion: reduce) { .gm-bd-img, .gm-bd-dim { transition: none; } }`;
 document.head.appendChild(style);
 

@@ -102,9 +102,10 @@ function filters() {
     ["all", "All"],
     ["fa", "Free agents"],
     ["de", "Draft eligible"],
-    ...tiers().map((t) => [`tier:${t}`, t]),
     ["mine", "Not scouted by me"],
     ["undecided", "Undecided"],
+    // the tiers last, together, so the list reads (and tabs) in the order it is drawn
+    ...tiers().map((t) => [`tier:${t}`, t]),
   ];
 }
 

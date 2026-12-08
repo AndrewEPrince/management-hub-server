@@ -468,7 +468,7 @@ style.textContent = `
   .wp-trk-open { cursor: pointer; font-family: inherit; }
   .wp-trk-menu { position: relative; display: inline-flex; }
   .wp-trk-list { position: absolute; z-index: 20; top: calc(100% + 4px); left: 0; width: max-content; min-width: 220px; max-width: min(440px, 90vw);
-    display: flex; flex-direction: column; padding: 4px; border-radius: 10px; background: rgba(12, 15, 18, .98); border: 1px solid var(--line-strong);
+    display: flex; flex-direction: column; padding: 4px; border-radius: 10px; background: var(--inset); border: 1px solid var(--line-strong);
     max-height: 320px; overflow-y: auto; box-shadow: var(--shadow-pop); }
   /* By day the near-black menu would be a dark block on a white page: it becomes a white card,
      which also lets the light hover colour show on it. */

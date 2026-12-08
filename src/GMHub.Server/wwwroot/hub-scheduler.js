@@ -666,10 +666,16 @@ function blockHtml(it, n, sh, eh, px) {
   const top = Math.max(0, Math.min(((it.s - sh * 60) / 60) * px, (eh - sh) * px - height));
   const pos = n > 1 ? `left:calc(${it.lane} * 100% / ${n} + 2px);width:calc(100% / ${n} - 4px);right:auto;` : "";
   const head = it.scrim ? `${t12(ev.start)} · ${KIND_NAME[ev.kind]}` : range12(ev.start, ev.end);
+  // A scrim block is only tall enough for one line under its time, so in a narrow week column
+  // the opponent is shortened with an ellipsis and the tier stays whole beside it, rather than
+  // wrapping the tier onto a line the block cuts off. The full text is in the block's title.
+  const tier = tierTag(scrimTier(ev));
   const body = ev.kind === "scrim"
-    ? `vs ${esc(ev.opponent || "TBD")} · ${tierTag(scrimTier(ev))}`
+    ? `<span class="sl"><span class="op">vs ${esc(ev.opponent || "TBD")}</span>${tier ? `<span class="tr">&nbsp;· ${tier}</span>` : ""}</span>`
     : `${esc(evTitle(ev))}${height >= 52 ? `<br><span class="for">${forHtml(ev)}</span>` : ""}`;
-  return `<div class="blk ${KIND_CLS[ev.kind]}${it.scrim ? " scrim" : ""}" style="top:${top}px;height:${height}px;${pos}" data-act="edit" data-id="${ev.id}" title="${esc(plainTitle(ev))}" ${focusable(plainTitle(ev))}><small>${esc(head)}</small>${body}</div>`;
+  // "is-scrim", not plain "scrim": the shell uses .scrim for a dialog's backdrop, which would
+  // turn the block into a centred, blurred grid.
+  return `<div class="blk ${KIND_CLS[ev.kind]}${it.scrim ? " is-scrim" : ""}" style="top:${top}px;height:${height}px;${pos}" data-act="edit" data-id="${ev.id}" title="${esc(plainTitle(ev))}" ${focusable(plainTitle(ev))}><small>${esc(head)}</small>${body}</div>`;
 }
 
 function ghostHtml(d, sh, px) {
@@ -1519,7 +1525,7 @@ function CSS() {
 #view-scheduler .k-scrim { --k:var(--ok); --kb:color-mix(in srgb, var(--ok) 14%, var(--surface)); --kl:color-mix(in srgb, var(--ok) 40%, transparent); }
 #view-scheduler .k-tryout { --k:var(--warn); --kb:color-mix(in srgb, var(--warn) 14%, var(--surface)); --kl:color-mix(in srgb, var(--warn) 40%, transparent); }
 #view-scheduler .k-combine { --k:var(--purple); --kb:color-mix(in srgb, var(--purple) 14%, var(--surface)); --kl:color-mix(in srgb, var(--purple) 40%, transparent); }
-#view-scheduler .k-other { --k:var(--text-2); --kb:color-mix(in srgb, var(--text-2) 10%, var(--surface)); --kl:color-mix(in srgb, var(--text-2) 30%, transparent); }
+#view-scheduler .k-other { --k:var(--dim); --kb:color-mix(in srgb, var(--dim) 10%, var(--surface)); --kl:color-mix(in srgb, var(--dim) 30%, transparent); }
 #view-scheduler .sch-err { display:flex; align-items:center; gap:12px; background:var(--crit-bg); border:1px solid var(--crit-ln); color:var(--crit); font-size:.8rem; border-radius:10px; padding:9px 12px; }
 #view-scheduler .sch-err span { flex:1; }
 #view-scheduler [role="button"][data-act]:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
@@ -1584,7 +1590,10 @@ function CSS() {
 #view-scheduler .blk { position:absolute; left:3px; right:3px; border-radius:7px; padding:5px 7px; background:var(--kb); border:1px solid var(--kl); font-size:.7rem; line-height:1.3; overflow:hidden; color:var(--text-2); cursor:pointer; z-index:2; transition:filter .12s ease, border-color .12s ease; }
 #view-scheduler .blk small { display:block; font-size:.66rem; font-weight:650; color:var(--k); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-variant-numeric:tabular-nums; }
 #view-scheduler .blk .for { font-size:.66rem; color:color-mix(in srgb, var(--k) 60%, var(--dim)); }
-#view-scheduler .blk.scrim { border-bottom-style:dotted; border-bottom-color:var(--k); border-radius:7px 7px 0 0; }
+#view-scheduler .blk.is-scrim { border-bottom-style:dotted; border-bottom-color:var(--k); border-radius:7px 7px 0 0; }
+#view-scheduler .blk .sl { display:flex; min-width:0; white-space:nowrap; }
+#view-scheduler .blk .sl .op { min-width:0; overflow:hidden; text-overflow:ellipsis; }
+#view-scheduler .blk .sl .tr { flex:none; }
 #view-scheduler .blk:hover { filter:brightness(1.15); border-color:color-mix(in srgb, var(--k) 60%, transparent); }
 #view-scheduler .ghost { position:absolute; left:3px; right:3px; height:24px; border:1px dashed var(--accent-ln); background:transparent; border-radius:7px; font-size:.66rem; font-weight:600; color:var(--accent-soft); padding:4px 7px; pointer-events:none; z-index:1; }
 #view-scheduler .nowall { position:absolute; left:56px; right:0; height:0; border-top:1px dashed rgba(237,157,157,.35); z-index:1; pointer-events:none; }
@@ -1626,7 +1635,7 @@ function CSS() {
 #view-scheduler .kt { display:inline-flex; align-items:center; height:20px; font-size:.64rem; font-weight:650; letter-spacing:.02em; padding:0 7px; border-radius:6px; background:color-mix(in srgb, var(--k) 11%, transparent); color:var(--k); border:1px solid color-mix(in srgb, var(--k) 40%, transparent); line-height:1; }
 #view-scheduler .from { display:inline-flex; align-items:center; height:18px; font-size:.62rem; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--warn); background:var(--warn-bg); border:0; border-radius:4px; padding:0 6px; }
 #view-scheduler .sch-fx { display:grid; grid-template-columns:auto 1fr auto; gap:0 10px; font-size:.76rem; margin-top:2px; }
-#view-scheduler .sch-fx span { padding:4px 0; border-bottom:1px solid var(--line-soft); color:var(--text-2); }
+#view-scheduler .sch-fx > span { padding:4px 0; border-bottom:1px solid var(--line-soft); color:var(--text-2); }
 #view-scheduler .sch-fx span .tc { font-weight:650; }
 #view-scheduler .sch-fx .op { color:var(--dim); }
 #view-scheduler .sch-back, #view-scheduler .sch-link { background:none; border:0; padding:0; color:var(--accent); font-size:.76rem; cursor:pointer; align-self:flex-start; }
@@ -1647,6 +1656,9 @@ function CSS() {
 #view-scheduler .chip:hover:not(:disabled) { color:var(--text-2); border-color:var(--line-strong); background:rgba(var(--tint), .03); }
 #view-scheduler .chip.wd { height:26px; padding:0 8px; font-size:.7rem; }
 #view-scheduler .chip.on, #view-scheduler .chip.on:hover:not(:disabled) { background:color-mix(in srgb, var(--k, var(--accent)) 12%, transparent); color:var(--k, var(--accent-soft)); border-color:color-mix(in srgb, var(--k, var(--accent)) 45%, transparent); }
+/* Other's colour is the same grey as an unpicked chip's text, so picked it takes the main text
+   colour and a firmer fill and edge to read as picked. */
+#view-scheduler .chip.k-other.on, #view-scheduler .chip.k-other.on:hover:not(:disabled) { color:var(--text-2); background:color-mix(in srgb, var(--dim) 18%, transparent); border-color:color-mix(in srgb, var(--dim) 70%, transparent); }
 #view-scheduler .chip:disabled { cursor:default; opacity:.4; }
 #view-scheduler .chip.on:disabled { opacity:.9; }
 #view-scheduler .tick, #view-scheduler .disc { display:flex; align-items:center; gap:9px; font-size:.84rem; color:var(--text-2); cursor:pointer; margin:0; }
@@ -1705,6 +1717,9 @@ function CSS() {
 #view-scheduler[data-phone] .schp-ptg .c.past .blk { opacity:.5; }
 #view-scheduler[data-phone] .blk { font-size:.8rem; }
 #view-scheduler[data-phone] .blk small { font-size:.74rem; }
+/* The phone's larger text leaves a 36px scrim block a pixel short for its two lines, which
+   pressed the opponent onto the dotted edge; a smaller top padding gives it room. */
+#view-scheduler[data-phone] .blk.is-scrim { padding-top:3px; padding-bottom:2px; }
 #view-scheduler[data-phone] .sch-ent .tt { font-size:.95rem; }
 #view-scheduler[data-phone] .sch-lday { grid-template-columns:46px minmax(0, 1fr); padding:0; }
 #view-scheduler[data-phone] .sch-fold { margin-left:0; }

@@ -11,15 +11,22 @@
 /* ---- shared, within these five screens ---- */
 
 /* The page title. The hub writes a bare h1 (or an h2 on Invites / Tryouts); the mock's
-   "Off season" eyebrow sits above it, drawn rather than written so the text is untouched. */
+   "Off season" eyebrow sits above it, drawn rather than written so the text is untouched.
+   The size is the same clamp as every other page's h1 (.view h1 in hub-shell.css), so these
+   titles grow with a wide window like Settings' does; on a phone it rests at its 1.65rem floor. */
+#view-trade, #view-board, #view-tryout, #view-draft, #view-invites { --os-title: clamp(1.65rem, 2.3vw, 2.25rem); }
 .tc-bar h1, .bd-bar h1, .iv-bar h2, .ty-title {
-  margin: 0; font-size: 1.65rem; font-weight: 700; line-height: 1.1; letter-spacing: -0.045em; color: var(--text);
+  margin: 0; font-size: var(--os-title); font-weight: 700; line-height: 1.1; letter-spacing: -0.045em; color: var(--text);
 }
-.tc-bar h1::before, .bd-bar h1::before, .iv-bar h2::before, #draft-content::before, .ty-title::before {
+.tc-bar h1::before, .bd-bar h1::before, .iv-bar h2::before, #draft-content::before, #view-tryout:not([data-phone]) .ty-bar::before {
   content: "Off season"; display: block; margin: 0 0 8px;
   color: var(--accent); font-size: .72rem; font-weight: 750; letter-spacing: .12em; text-transform: uppercase; line-height: 1.2;
 }
-.ty-title::before { content: "Tryouts"; }
+/* Tryouts draws its eyebrow on the bar rather than on the h2: the hub swaps the h2 for an
+   input while renaming, and an eyebrow on the h2 went with it, jumping the page up. It sits in
+   the bar's top padding so the title row stays a single, ellipsing line. Phones have none. */
+#view-tryout:not([data-phone]) .ty-bar { position: relative; padding-top: calc(.72rem * 1.2 + 8px); }
+#view-tryout:not([data-phone]) .ty-bar::before { content: "Tryouts"; position: absolute; top: 0; left: 0; margin: 0; }
 
 /* A tier name the painter wrapped, shown as the mock's tinted tier badge. */
 .bd-tier, .ty-tag {
@@ -91,7 +98,8 @@
 .tc-legend .k-sel    { background: var(--accent); box-shadow: var(--glow); }
 .tc-legend .k-keeper { background: var(--crit-strong); }
 .tc-legend .k-locked { background: transparent; border: 1px dashed var(--faint); }
-.tc-toggle { display: inline-flex; align-items: center; gap: 8px; margin: 0; cursor: pointer; color: var(--text-2); font-size: .8rem; }
+/* font-weight: the global label rule is semi-bold; these sit in the legend line and read at its weight. */
+.tc-toggle { display: inline-flex; align-items: center; gap: 8px; margin: 0; cursor: pointer; color: var(--text-2); font-size: .8rem; font-weight: 400; }
 .tc-toggle input { cursor: pointer; }
 
 .tc-note { font-size: .76rem; color: var(--faint); margin: -6px 0 14px; }
@@ -119,7 +127,8 @@
   font-size: .72rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--faint);
 }
 .tc-head b { font-variant-numeric: tabular-nums; color: var(--text); font-weight: 650; margin-left: 2px; }
-.tc-head small { text-transform: none; letter-spacing: 0; font-weight: 500; color: var(--ghost); }
+/* "free: you / them" is the key to the "N / M free" under each tier, so it reads at --faint like them. */
+.tc-head small { text-transform: none; letter-spacing: 0; font-weight: 500; color: var(--faint); }
 .tc-head .me { color: var(--dim); }
 
 .tc-bands {
@@ -143,7 +152,8 @@
 
 .tc-cell { display: flex; flex-direction: column; gap: 6px; min-height: 28px; }
 .tc-now { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; min-height: 26px; }
-.tc-none { font-size: .74rem; color: var(--ghost); align-self: center; }
+/* "none" tells the GM a side has nothing in that tier, so it reads at --faint, not --ghost. */
+.tc-none { font-size: .74rem; color: var(--faint); align-self: center; }
 
 /* Next season's picks, set in from the current ones so the two never read as one row. */
 .tc-fut {
@@ -478,7 +488,7 @@ button.bd-chip.player { font-weight: 550; }
 #draft-content::before { margin-bottom: 8px; }
 #draft-content::after {
   content: "Draft"; display: block; order: -1;
-  margin: 0 0 16px; font-size: 1.65rem; font-weight: 700; line-height: 1.1; letter-spacing: -0.045em; color: var(--text);
+  margin: 0 0 16px; font-size: var(--os-title); font-weight: 700; line-height: 1.1; letter-spacing: -0.045em; color: var(--text);
 }
 #draft-content { display: flex; flex-direction: column; }
 #draft-content::before { order: -2; }
@@ -486,7 +496,12 @@ button.bd-chip.player { font-weight: 550; }
 
 .df-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
 .df-sp { flex: 1; }
-#df-tier.sn-select { min-height: 36px; padding: 6px 32px 6px 11px; font-size: .84rem; border-radius: 10px; background-color: var(--field); border: 1px solid var(--line-strong); color: var(--text-2); }
+/* The tier select is the same 32px / 8px box as Watch draft and Refresh beside it, the size
+   every off-season toolbar uses. On a phone it has a row of its own, so it can be taller there
+   for a thumb; the chevron is centred so it sits right at either height. */
+#df-tier.sn-select { height: 32px; min-height: 32px; padding: 0 30px 0 11px; font-size: .8rem; border-radius: 8px; background-color: var(--field); border: 1px solid var(--line-strong); color: var(--text-2);
+  background-position: calc(100% - 14px) calc(50% - 2px), calc(100% - 9px) calc(50% - 2px); }
+#view-draft[data-phone] #df-tier.sn-select { height: 40px; min-height: 40px; border-radius: 10px; }
 /* Watch draft / Refresh (the hub writes them as .pv-tab; "● Watching" is its .on state) */
 .df-bar > button.pv-tab { height: 32px; padding: 0 12px; border-radius: 8px; font-size: .78rem; font-weight: 550;
   background: rgba(var(--tint), .04); border: 1px solid var(--line-strong); color: var(--text-2); }
@@ -501,8 +516,11 @@ button.bd-chip.player { font-weight: 550; }
 .df-status strong { color: var(--text-2); font-weight: 600; }
 .df-status .err { color: var(--crit); }
 
+/* flex-wrap: the heading's words are a bare text node, and in a flex row that shrinks to its
+   longest word beside a long note ("Still / available" on a phone). Wrapping keeps the heading
+   on one line and drops the note underneath when the two don't fit side by side. */
 .df-h { font-size: .95rem; text-transform: none; letter-spacing: -.025em; color: var(--text);
-  font-weight: 650; margin: 26px 0 12px; display: flex; align-items: baseline; gap: 10px; }
+  font-weight: 650; margin: 26px 0 12px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
 .df-hn { text-transform: none; letter-spacing: 0; margin-left: 0; color: var(--faint); font-weight: 400; font-size: .76rem; }
 
 .df-list {
@@ -518,8 +536,10 @@ button.bd-chip.player { font-weight: 550; }
 .df-row:hover { background: rgba(var(--tint), 0.025); }
 .df-pick { font-size: .68rem; font-weight: 650; color: var(--info-tx); white-space: nowrap; }
 .df-inv { display: flex; }
+/* The negative margin lets the 24px button overhang the row's padding instead of setting the
+   row's height, so our own rows stay the 36px of every other row. */
 button.df-invite {
-  height: 24px; padding: 0 9px; font-size: .7rem; font-weight: 600; font-family: inherit; border-radius: 7px; line-height: 1;
+  height: 24px; margin-block: -4px; padding: 0 9px; font-size: .7rem; font-weight: 600; font-family: inherit; border-radius: 7px; line-height: 1;
   background: var(--accent-bg); border: 1px solid var(--accent-ln); color: var(--accent-soft); white-space: nowrap;
 }
 button.df-invite:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 20%, transparent); border-color: var(--accent-ln); color: var(--accent-soft); }
@@ -551,7 +571,7 @@ button.df-invite:disabled { opacity: 0.35; }
 
 /* ============ Invitations ============ */
 .iv-bar { display: flex; align-items: flex-end; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
-.iv-bar h2 { font-family: var(--sans); font-weight: 700; font-size: 1.65rem; margin: 0; }
+.iv-bar h2 { font-family: var(--sans); font-weight: 700; font-size: var(--os-title); margin: 0; }
 .iv-n { font-size: .86rem; font-weight: 400; letter-spacing: 0; color: var(--dim); margin-left: 12px; font-family: var(--sans); }
 .iv-tally { font-size: .78rem; color: var(--faint); font-variant-numeric: tabular-nums; padding-bottom: 9px; }
 .iv-bar > button.pv-tab { height: 32px; padding: 0 12px; border-radius: 8px; font-size: .78rem; font-weight: 550; margin-bottom: 2px;
@@ -595,7 +615,7 @@ button.df-invite:disabled { opacity: 0.35; }
 }
 button.iv-peek {
   height: 24px; padding: 0 8px; font-size: .7rem; border-radius: 7px; font-family: inherit;
-  background: transparent; border: 1px solid transparent; color: var(--faint);
+  background: transparent; border: 1px solid transparent; color: var(--dim);
 }
 button.iv-peek:hover { color: var(--text-2); border-color: var(--line); background: rgba(var(--tint), .035); }
 
@@ -633,8 +653,18 @@ button.iv-copy.ok { color: var(--ok); border-color: var(--ok-ln); background: va
 .ty-bar > button.pv-tab { height: 32px; padding: 0 12px; border-radius: 8px; font-size: .78rem; font-weight: 550; margin-bottom: 2px;
   background: rgba(var(--tint), .04); border: 1px solid var(--line-strong); color: var(--text-2); }
 .ty-bar > button.pv-tab:hover:not(:disabled) { background: rgba(var(--tint), .08); border-color: rgba(var(--tint), .16); color: var(--text); }
-.ty-wrap { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 24px; align-items: start; }
+.ty-wrap { display: grid; grid-template-columns: 232px minmax(0, 1fr); gap: 24px; align-items: start; }
+/* The session rail is a floating panel like Teams' rail and the runner beside it, so the tier
+   names and "no sessions" don't sit bare on the page or on a backdrop picture. Desktop only:
+   the phone turns the rail into its own full-screen sessions overlay. The page scrolls inside
+   #content, below the top bar, so the rail's height leaves out the bar as well as its 16px gaps,
+   or a long rail's bottom edge would sit past the window's edge. */
 .ty-tiers { display: flex; flex-direction: column; gap: 16px; position: sticky; top: 0; }
+#view-tryout:not([data-phone]) .ty-tiers {
+  top: 16px; max-height: calc(100vh - var(--topbar-h, 72px) - 32px); overflow-y: auto; padding: 12px 10px;
+  border: 1px solid var(--line); border-radius: var(--radius);
+  background: linear-gradient(150deg, rgba(var(--tint), .017), transparent 48%), var(--surface); box-shadow: var(--shadow);
+}
 .ty-tier { display: flex; flex-direction: column; gap: 4px; }
 .ty-thead { display: flex; align-items: center; justify-content: space-between; gap: 8px;
   padding: 0 2px 6px; margin-bottom: 2px; border-bottom: 0;
@@ -649,11 +679,22 @@ button.ty-sess { font: inherit; font-size: .82rem; text-align: left; padding: 8p
 button.ty-sess:hover { background: rgba(var(--tint), .035); border-color: var(--line); color: var(--text); }
 button.ty-sess.on { background: var(--accent-bg); border-color: var(--accent-ln); color: var(--text); font-weight: 600; }
 .ty-tier .ty-none { padding: 6px 11px; }
-.ty-title { font-family: var(--sans); font-weight: 700; font-size: 1.65rem; margin: 0; cursor: text;
+.ty-title { font-family: var(--sans); font-weight: 700; font-size: var(--os-title); margin: 0; cursor: text;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .ty-namein { font: inherit; font-size: 1rem; font-weight: 600; padding: 6px 11px; min-width: 0; width: 320px; min-height: 36px; border-radius: 10px;
   background: var(--field); border: 1px solid var(--accent-ln); color: var(--text); outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent); }
-@media (max-width: 760px) { .ty-wrap { grid-template-columns: 1fr; } .ty-tiers { position: static; } }
+/* The title and the rename box are given one height, the taller of the input and the title's
+   line, so pressing Rename doesn't nudge the runner and roster below. The title's extra room
+   goes above its text, keeping it on the buttons' baseline. */
+#view-tryout:not([data-phone]) .ty-title { padding-top: max(0px, calc(36px - 1.1em)); }
+#view-tryout:not([data-phone]) .ty-namein { min-height: max(36px, calc(1.1 * var(--os-title))); }
+/* Save is what the rename is for, so it takes the primary look the dialogs give theirs. */
+.ty-bar > #ty-name-save { background: var(--accent-bg); border-color: var(--accent-ln); color: var(--accent-soft); }
+.ty-bar > #ty-name-save:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 20%, transparent); border-color: var(--accent-ln); color: var(--accent-soft); }
+@media (max-width: 760px) {
+  .ty-wrap { grid-template-columns: 1fr; } .ty-tiers { position: static; }
+  #view-tryout:not([data-phone]) .ty-tiers { max-height: none; }
+}
 .ty-sp { flex: 1; }
 .ty-none { font-size: .76rem; color: var(--faint); }
 .ty-rhead { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
@@ -729,13 +770,16 @@ button.ty-result:hover { background: var(--hover); color: var(--text); }
   border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 14px 12px;
   background: linear-gradient(150deg, rgba(var(--tint), .017), transparent 48%), var(--surface); box-shadow: var(--shadow);
 }
+/* Only the name gives way when the row is full: it ellipses, while the MMR, the UNLINKED badge and
+   the record keep their width, so a long name can no longer break "10–3" into "10–" over "3". */
 .ty-ctop { display: flex; align-items: baseline; gap: 8px; }
 .ty-nm { font-family: var(--sans); font-size: .95rem; font-weight: 650; letter-spacing: -.02em; color: var(--text); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ty-mm { font-size: .76rem; color: var(--dim); font-weight: 600; font-variant-numeric: tabular-nums; }
-.ty-unl { font-size: .62rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--faint); background: rgba(var(--tint), .04); border: 0; border-radius: 4px; padding: 2px 6px; }
-.ty-w { font-size: .9rem; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--text); }
+.ty-mm { flex: none; white-space: nowrap; font-size: .76rem; color: var(--dim); font-weight: 600; font-variant-numeric: tabular-nums; }
+.ty-unl { flex: none; white-space: nowrap; font-size: .62rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--faint); background: rgba(var(--tint), .04); border: 0; border-radius: 4px; padding: 2px 6px; }
+.ty-w { flex: none; white-space: nowrap; font-size: .9rem; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--text); }
 .ty-l { color: var(--faint); font-weight: 500; }
-button.ty-x { background: none; border: 1px solid transparent; color: var(--ghost); font-size: 15px; line-height: 1; width: 24px; height: 24px; padding: 0; border-radius: 7px; display: grid; place-items: center; align-self: center; }
+/* flex: none so a long name with UNLINKED beside it shrinks the name, never the × button. */
+button.ty-x { flex: none; background: none; border: 1px solid transparent; color: var(--ghost); font-size: 15px; line-height: 1; width: 24px; height: 24px; padding: 0; border-radius: 7px; display: grid; place-items: center; align-self: center; }
 button.ty-x:hover { color: var(--crit); border-color: var(--crit-ln); background: var(--crit-bg); }
 .ty-meta { font-size: .74rem; color: var(--faint); margin: 4px 0 10px; }
 

@@ -15,7 +15,14 @@ import { call, on } from "./bridge.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) =>
   ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-const fmt = (v, digits = 0) => (v === null || v === undefined ? "—" : Number(v).toFixed(digits));
+// A negative figure gets a true minus sign, as the cap room does: with tabular figures the
+// hyphen is padded to a digit's width and shows as "- 42.1". A figure that rounds to nothing
+// ("-0.0") loses its sign.
+const fmt = (v, digits = 0) => {
+  if (v === null || v === undefined) return "—";
+  const s = Number(v).toFixed(digits);
+  return /^-0(\.0+)?$/.test(s) ? s.slice(1) : s.replace(/^-/, "−");
+};
 
 const nav = document.getElementById("main-nav");
 const content = document.getElementById("content");
@@ -47,13 +54,15 @@ if (nav && content && planner && !document.getElementById("view-current")) {
     #current-content > .hint { margin: 0; }
     /* Team / Franchise: a segmented pair of tabs above the two panes */
     .cr-sub { display: inline-flex; gap: 4px; padding: 3px; margin: 24px 28px 0; align-self: flex-start; flex: none;
-      border: 1px solid var(--line-soft); border-radius: 9px; background: rgba(0,0,0,.2); }
+      border-radius: 9px; background: rgba(0,0,0,.2); }
     .cr-sub button { background: transparent; border: 0; border-radius: 7px; color: var(--faint); padding: 6px 12px; font-size: .75rem; font-weight: 550;
       transition: color .15s ease, background-color .15s ease; }
     .cr-sub button:hover:not(.active) { color: var(--dim); background: transparent; border-color: transparent; }
     .cr-sub button.active { background: var(--seg-on); color: var(--seg-on-tx); box-shadow: inset 0 0 0 1px rgba(var(--tint), .05); border-color: transparent; }
     /* On a light page a black well reads as a grey slab; a faint ink wash keeps the white chosen tab standing out. */
     :root[data-theme="light"] .cr-sub { background: rgba(var(--tint), .06); }
+    /* No outline of its own, like every other segmented control; by day the chosen pill is lifted by a hairline shadow instead, as the shell's tabs are. */
+    :root[data-theme="light"] .cr-sub button.active { box-shadow: 0 1px 2px rgba(20, 30, 40, .12), inset 0 0 0 1px rgba(var(--tint), .06); }
     /* Current Rosters' pane head carries the conference, not a cap */
     #view-current .ph-cap .pc-cap { font-size: .8rem; font-weight: 500; letter-spacing: 0; color: var(--dim); line-height: 1.4; }
     .cr-all { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 28px 44px; }
@@ -76,10 +85,30 @@ if (nav && content && planner && !document.getElementById("view-current")) {
     .cr-sbv { color: var(--accent); font-weight: 600; }
     .cr-mmr { color: var(--dim); }
     .cr-note { display: block; padding: 8px 0; font-size: .78rem; color: var(--faint); border-top: 1px solid var(--line-soft); }
-    .cr-foot { display: flex; justify-content: space-between; gap: 8px; margin-top: auto; padding-top: 8px; border-top: 1px solid var(--line);
-      font-size: .76rem; color: var(--dim); font-variant-numeric: tabular-nums; }
-    /* the team's numbers, as a row of tiles */
-    .cr-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); gap: 8px; margin: 0; flex: none; }
+    .cr-foot { display: flex; justify-content: space-between; align-items: flex-end; gap: 8px; margin-top: auto; padding-top: 8px; border-top: 1px solid var(--line);
+      font-size: .74rem; color: var(--dim); font-variant-numeric: tabular-nums; }
+    /* The record and cap may wrap on a narrow card; the place never splits ("21 of" / "28") and stays on the last line. */
+    .cr-foot > span:first-child { min-width: 0; }
+    .cr-foot > span:last-child { flex: none; white-space: nowrap; }
+    /* The team's numbers, as tiles: in one row where they fit, else in two (or three) even rows,
+       so no tile is left alone on a row of its own. A tile needs about 86px; how many there are
+       (8 to 11) is on the row as data-n, with --h and --t its half and third, rounded up. */
+    .cr-stats { container: cr-stats / inline-size; margin: 0; flex: none; }
+    .cr-tiles { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 8px; }
+    @container cr-stats (max-width: 1025px) { .cr-tiles[data-n="11"] { grid-template-columns: repeat(var(--h), minmax(0, 1fr)); } }
+    @container cr-stats (max-width: 931px) { .cr-tiles[data-n="10"] { grid-template-columns: repeat(var(--h), minmax(0, 1fr)); } }
+    @container cr-stats (max-width: 837px) { .cr-tiles[data-n="9"] { grid-template-columns: repeat(var(--h), minmax(0, 1fr)); } }
+    @container cr-stats (max-width: 743px) { .cr-tiles[data-n="8"] { grid-template-columns: repeat(var(--h), minmax(0, 1fr)); } }
+    @container cr-stats (max-width: 555px) { .cr-tiles[data-n="11"] { grid-template-columns: repeat(var(--t), minmax(0, 1fr)); } }
+    @container cr-stats (max-width: 461px) { .cr-tiles[data-n="9"], .cr-tiles[data-n="10"] { grid-template-columns: repeat(var(--t), minmax(0, 1fr)); } }
+    /* Too narrow for four a row: eight and eleven go to three, ten to two (three would leave one alone). */
+    @container cr-stats (max-width: 367px) {
+      .cr-tiles[data-n="8"], .cr-tiles[data-n="11"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .cr-tiles[data-n="10"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    /* Last, and as specific as the rules above, so it wins over them in a narrow window: two
+       tiles a row however many there are, since a third would be too narrow for its label. */
+    @container cr-stats (max-width: 273px) { .cr-tiles[data-n] { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
     .cr-stat { min-width: 0; padding: 10px 8px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--inset); text-align: center; }
     .cr-stat b { display: block; font-size: 1.05rem; font-weight: 680; letter-spacing: -.04em; font-variant-numeric: tabular-nums; white-space: nowrap; }
     .cr-stat span { display: block; margin-top: 2px; font-size: .62rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); }
@@ -104,6 +133,8 @@ if (nav && content && planner && !document.getElementById("view-current")) {
        between players goes under the note, so each pair reads as one. */
     #view-current .sn-sqt > .c:not(.tot):not(.cr-pnote) { border-bottom: none; padding-bottom: 3px; }
     #view-current .sn-sqt > .c.cr-pnote { grid-column: 1 / -1; padding: 0 8px 9px; overflow: visible; }
+    /* The panel's own edge closes the table: no line under the last player as well. */
+    #view-current .sn-sqt > .c.cr-pnote:last-child { border-bottom: none; padding-bottom: 0; }
     .cr-pnote textarea { display: block; width: 100%; min-height: 0; resize: none; overflow: hidden; font: inherit; font-size: .78rem; line-height: 1.45;
       color: var(--dim); background: none; border: 1px solid transparent; border-radius: 7px; padding: 4px 8px; margin-left: -8px; box-shadow: none; }
     .cr-pnote textarea::placeholder { color: var(--faint); opacity: .8; }
@@ -116,6 +147,10 @@ if (nav && content && planner && !document.getElementById("view-current")) {
     .cr-stat.tight b { color: var(--warn); }
     .cr-stat.full b, .cr-stat.over b { color: var(--crit); }
     #view-current .sn-sqt > .c.tot { font-weight: 700; background: rgba(var(--tint), .025); border-bottom: 1px solid var(--line); color: var(--text); }
+    /* SBV keeps its accent, as on the Season screen and the franchise cards: the grey above would
+       otherwise win over it. Someone yet to play shows a quiet 0. */
+    #view-current .sn-sqt > .c.r.sbv { color: var(--accent-soft); }
+    #view-current .sn-sqt > .c.r.sbv.zero { color: var(--faint); }
     /* A contract running out with the season just ended (the off season only). */
     .cr-exp { display: inline-flex; align-items: center; flex: none; margin-left: 8px; padding: 0 6px; height: 18px; font-style: normal; border: 0; border-radius: 4px;
       background: var(--warn-bg); color: var(--warn); font-size: .62rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; line-height: 1;
@@ -123,9 +158,10 @@ if (nav && content && planner && !document.getElementById("view-current")) {
     .cr-nmx { display: flex; align-items: center; min-width: 0; }
     .cr-nmx > .ell { flex: 0 1 auto; min-width: 3em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .sq-open > .cr-nmx { width: 100%; }
-    /* On Inactive Reserve: on the roster, not playing. Quieter than the expiring mark. */
+    /* On Inactive Reserve: on the roster, not playing. Quieter than the expiring mark: grey, not
+       the warning colour, but the dim grey, since the faint one all but vanishes at this size on white. */
     .cr-ir { display: inline-flex; align-items: center; flex: none; margin-left: 8px; padding: 0 6px; height: 18px; font-style: normal; border: 0; border-radius: 4px;
-      background: rgba(var(--tint), .04); color: var(--faint); font-size: .62rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; line-height: 1;
+      background: rgba(var(--tint), .06); color: var(--dim); font-size: .62rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; line-height: 1;
       vertical-align: 2px; white-space: nowrap; }
     .cr-sl { font-variant-numeric: tabular-nums; }
     .cr-sl.last { color: var(--text); font-weight: 600; }
@@ -484,19 +520,24 @@ function teamStats(row, players) {
   const left = cap == null ? null : cap - mmr;
   const state = left == null ? "" : left < 0 ? "over" : left === 0 ? "full" : left / cap < 0.05 ? "tight" : "";
 
-  return `<div class="cr-stats">
-      ${stat(live ? record(row) : "—", "Record")}
-      ${stat(live ? pct(row.winPct) : "—", "Win %")}
-      ${stat(live && row.rank ? `${row.rank}<small style="font-size:11px;color:var(--faint);font-weight:400"> of ${row.tierSize}</small>` : "—", "Rank")}
-      ${stat(signed.length, "Players")}
-      ${signed.some(onIr) ? stat(signed.filter(onIr).length, "On IR") : ""}
-      ${runOut ? stat(runOut, "Expiring", "ending") : ""}
-      ${leaving ? stat(leaving, "Leaving", "ending") : ""}
-      ${stat(fmt(mmr), "MMR used")}
-      ${stat(cap == null ? "—" : fmt(cap), "Roster cap")}
-      ${stat(left == null ? "—" : left < 0 ? `${fmt(-left)} over` : fmt(left), "Cap left", state)}
-      ${stat(sbv == null ? "—" : fmt(sbv, 1), "Avg SBV")}
-    </div>
+  const tiles = [
+    stat(live ? record(row) : "—", "Record"),
+    stat(live ? pct(row.winPct) : "—", "Win %"),
+    stat(live && row.rank ? `${row.rank}<small style="font-size:11px;color:var(--faint);font-weight:400"> of ${row.tierSize}</small>` : "—", "Rank"),
+    stat(signed.length, "Players"),
+    signed.some(onIr) ? stat(signed.filter(onIr).length, "On IR") : "",
+    runOut ? stat(runOut, "Expiring", "ending") : "",
+    leaving ? stat(leaving, "Leaving", "ending") : "",
+    stat(fmt(mmr), "MMR used"),
+    stat(cap == null ? "—" : fmt(cap), "Roster cap"),
+    stat(left == null ? "—" : left < 0 ? `${fmt(-left)} over` : fmt(left), "Cap left", state),
+    stat(sbv == null ? "—" : fmt(sbv, 1), "Avg SBV"),
+  ].filter(Boolean);
+  const n = tiles.length;
+
+  return `<div class="cr-stats"><div class="cr-tiles" data-n="${n}" style="--n:${n};--h:${Math.ceil(n / 2)};--t:${Math.ceil(n / 3)}">
+      ${tiles.join("\n      ")}
+    </div></div>
     ${live ? "" : `<p class="hint">${esc(data.season)} has not started, so there are no results yet. The rosters are current.</p>`}`;
 }
 

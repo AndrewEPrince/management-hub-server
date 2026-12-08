@@ -83,7 +83,14 @@
    day they take the dim text colour instead. */
 :root[data-theme="light"] .sn-row,
 :root[data-theme="light"] .sn-row:hover:not(:disabled) { color: var(--dim); }
-.sn-row.own { background: rgba(72, 137, 255, .06); }
+/* The GM's own teams in the League table get a faint neutral wash plus a heavier name. In My
+   franchise every row is the GM's own, so a wash there would mark nothing and only tint the
+   whole table; it keeps just the heavier name. The My franchise exclusion sits inside :where()
+   so it adds no weight: the rule stays as light as .sn-row.sel, which comes later and so still
+   wins, and My franchise rows fall back to the plain hover wash. The own row's hover is a step
+   darker than its rest, so hovering it does not make it lighter. */
+.sn-row.own:not(:where(.sn-tbl.mine *)) { background: rgba(var(--tint), .035); }
+.sn-row.own:not(:where(.sn-tbl.mine *)):hover:not(:disabled) { background: rgba(var(--tint), .055); }
 .sn-row.own .tm { color: var(--text); font-weight: 650; }
 .sn-row.sel, .sn-row.sel:hover:not(:disabled) { background: rgba(67, 214, 231, .07); box-shadow: inset 2px 0 0 var(--accent); }
 .sn-row.sel .tm { color: var(--accent-soft); }
@@ -96,7 +103,7 @@
 .sn-sched { display: grid; font-variant-numeric: tabular-nums; }
 .sn-m {
   display: grid; grid-template-columns: 36px minmax(0,1.1fr) minmax(0,1fr) 52px 66px;
-  gap: 6px; align-items: baseline; padding: 7px 0;
+  gap: 6px; align-items: baseline; padding: 7px 8px;
   border-bottom: 1px solid var(--line-soft); font-size: .78rem; color: var(--text-2);
 }
 .sn-m .mno { color: var(--faint); font-size: .7rem; font-weight: 600; }
@@ -135,6 +142,11 @@
   border-bottom: 1px solid var(--line-soft);
 }
 .sn-sqt > .c.r { text-align: right; }
+/* The squad, schedule and results lists stack in one pane, so their outer cells share the 8px
+   inset the schedule rows need for the next-up accent bar. Only the first and last of the nine
+   columns take it: the narrow stat columns between keep 6px so their figures still fit. */
+.sn-sqt > :nth-child(9n+1) { padding-left: 8px; }
+.sn-sqt > :nth-child(9n) { padding-right: 8px; }
 .sn-sqt > .c.dim { color: var(--faint); }
 .sn-sqt > .c.nm { text-overflow: ellipsis; white-space: nowrap; color: var(--text); font-weight: 500; }
 .sn-sqt .sq-multi { margin-left: 6px; color: var(--faint); font-size: .68rem; font-weight: 400; }
@@ -168,6 +180,9 @@ button.sq-open:focus-visible { outline: 2px solid var(--accent); outline-offset:
   border-bottom: 1px solid var(--line-soft); font-size: .78rem; color: var(--text-2);
 }
 .sn-fxr .md { color: var(--dim); font-size: .74rem; }
+/* season.js marks these 'ell', but that rule only lives under .sn-row; without their own nowrap
+   a long match day or team name wraps and makes its row taller than the rest. */
+.sn-fxr .md, .sn-fxr .opp { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sn-fxr .dt { color: var(--dim); font-size: .74rem; text-align: right; white-space: nowrap; }
 .sn-fxr .tag { font-size: .6rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--faint); text-align: right; }
 
@@ -181,6 +196,18 @@ button.sq-open:focus-visible { outline: 2px solid var(--accent); outline-offset:
 }
 .sn-fxr.next .md, .sn-fxr.next .dt { color: var(--accent-soft); }
 .sn-fxr.next .opp { color: var(--text); font-weight: 600; }
+
+/* On a phone the schedule list is only about 335px wide inside its card, and the desktop's fixed
+   date and tag columns plus 8px insets leave the match day too little room for "Match Day 14".
+   A date column sized to "Wed, Aug 26", a tag column sized to "PRESEASON" and a 4px inset hand
+   that width back to the two text columns. The tag column stays a fixed width rather than auto,
+   because each row is its own grid and auto would move the date column from row to row.
+   Results take the same 4px inset so the two lists still line up, and pay for it with a 4px
+   gap instead of 6px: the four gaps hand back the 8px the inset costs, so the team names keep
+   exactly the width they had with no inset (their phone columns are set with the other phone
+   rules in hub-phone-more.js). */
+#view-season[data-phone] .sn-fxr { grid-template-columns: minmax(0,.9fr) minmax(0,1.2fr) 70px 60px; gap: 6px; padding: 7px 4px; }
+#view-season[data-phone] .sn-m { padding: 7px 4px; gap: 4px; }
 
 @media (max-width: 900px) {
   .sn-split { grid-template-columns: 1fr; }

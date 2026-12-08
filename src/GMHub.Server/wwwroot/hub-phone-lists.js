@@ -465,7 +465,7 @@ function longlist() {
       <div class="ph-row"><span class="ph-nm">${esc(e.playerName)}</span><span class="ph-dim">${esc(facts)}</span><span class="ph-sp"></span>
         <span class="ph-mmr">${e.mmr == null ? "" : num(e.mmr)}</span></div>
       <div class="ph-flags">
-        <select class="ph-fl rd" data-round="${e.entryId}" aria-label="The round you would take ${esc(e.playerName)} at"><option value="">Round –</option>${[1, 2, 3, 4, 5, 6].map((n) => `<option value="${n}" ${e.targetRound === n ? "selected" : ""}>Round ${n}</option>`).join("")}</select>
+        <label class="ph-fl rd ph-rdpick"><span aria-hidden="true">Round ${e.targetRound ?? "–"}</span><select data-round="${e.entryId}" aria-label="The round you would take ${esc(e.playerName)} at"><option value="">Round –</option>${[1, 2, 3, 4, 5, 6].map((n) => `<option value="${n}" ${e.targetRound === n ? "selected" : ""}>Round ${n}</option>`).join("")}</select></label>
         ${FLAGS.map(([k, label]) => `<button class="ph-fl ${e.designation === k ? k : ""}" data-flag="${k}" data-entry="${e.entryId}" aria-pressed="${e.designation === k}">${label}</button>`).join("")}
         <button class="ph-fl ${e.priority ? "pri" : ""}" data-flag="priority" data-entry="${e.entryId}" aria-pressed="${Boolean(e.priority)}" ${e.designation === "dnd" ? "disabled" : ""}>Priority</button>
       </div>
@@ -528,8 +528,11 @@ function longlist() {
     });
     root.querySelector("#ph-ll-add").addEventListener("click", openAdd);
     const entry = (id) => state.entries.find((e) => e.entryId === id);
-    root.querySelectorAll("select[data-round]").forEach((s) => s.addEventListener("change", () =>
-      act("longlist.setRound", { entryId: Number(s.dataset.round), round: s.value ? Number(s.value) : null })));
+    root.querySelectorAll("select[data-round]").forEach((s) => s.addEventListener("change", () => {
+      // The pill shows the pick straight away; the save that follows redraws the card anyway.
+      s.previousElementSibling.textContent = s.selectedOptions[0]?.textContent ?? "Round –";
+      act("longlist.setRound", { entryId: Number(s.dataset.round), round: s.value ? Number(s.value) : null });
+    }));
     root.querySelectorAll("button[data-flag]").forEach((b) => b.addEventListener("click", () => {
       const id = Number(b.dataset.entry), e = entry(id), k = b.dataset.flag;
       if (k === "priority") act("longlist.setPriority", { entryId: id, priority: !e.priority });
@@ -809,9 +812,11 @@ style.textContent = `
   /* By day the good and warning colours are darker, so the bar starts from a deeper shade of each to keep the same gentle rise. */
   :root[data-theme="light"] .ph-capbar i { background: linear-gradient(90deg, #3faa83, var(--ok)); }
   :root[data-theme="light"] .ph-capbar.tight i { background: linear-gradient(90deg, #c78f2a, var(--warn)); }
+  /* The light rule above outranks the plain over rule, so the over state has to be said again here or an over-cap bar would show green. */
+  :root[data-theme="light"] .ph-capbar.over i { background: linear-gradient(90deg, var(--crit-strong), var(--crit)); }
   .ph-capline { font-variant-numeric: tabular-nums; font-size: .74rem; color: var(--dim); }
   .ph-pin .ph-find { width: 100%; box-sizing: border-box; min-height: 40px; font: inherit; font-size: 16px; padding: 4px 12px;
-    background: rgba(var(--tint), .04); color: var(--text); border: 1px solid var(--line-strong); border-radius: 10px; }
+    background: var(--field); color: var(--text); border: 1px solid var(--line-strong); border-radius: 10px; }
   .ph-pin .ph-find::placeholder { color: var(--faint); }
   .ph-pin .ph-find:focus-visible { outline: none; border-color: var(--accent-ln); box-shadow: 0 0 0 3px var(--accent-bg); }
   .ph-card[hidden] { display: none; }
@@ -850,15 +855,22 @@ style.textContent = `
   .ph-btn.go { border-color: var(--accent-ln); background: var(--accent-bg); color: var(--accent-soft); font-weight: 600; }
   .ph-btn.done { color: var(--ok); border-color: var(--ok-ln); background: var(--ok-bg); }
   .ph-btn:disabled { opacity: .4; }
+  /* By day a faded teal pill all but vanishes on white: a disabled button is drawn as a plain outline instead. */
+  :root[data-theme="light"] .ph-btn:disabled { opacity: 1; color: var(--faint); background: transparent; border-color: var(--line-strong); }
   /* flags: pills, lit in their own colour when set */
   .ph-flags { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
   .ph-fl { display: inline-flex; align-items: center; gap: 5px; height: 28px; min-height: 0; padding: 0 10px; border: 1px solid var(--line); border-radius: 99px;
     background: transparent; color: var(--faint); font: inherit; font-size: .7rem; font-weight: 650; white-space: nowrap; line-height: 1; cursor: pointer; }
   span.ph-fl { cursor: default; }
   .ph-fl.rd { color: var(--text-2); border-color: var(--line-strong); background: rgba(var(--tint), .04); }
-  select.ph-fl.rd { appearance: none; width: auto; height: 28px; min-height: 0; padding: 0 24px 0 10px; font-size: 16px; font-weight: 600; line-height: 1; background-color: rgba(var(--tint), .04);
+  /* The round pill is a label showing the pick at the pills' size, with the real select laid over it unseen. The select keeps a 16px
+     font, because iOS Safari zooms the page into any field smaller than that when it gets focus. Three classes, so the
+     chevron is not wiped by the background the plain round pill sets, and no margin, as the page gives every label one. */
+  .ph-fl.rd.ph-rdpick { position: relative; margin: 0; padding: 0 24px 0 10px; cursor: pointer;
     background-image: linear-gradient(45deg, transparent 50%, var(--faint) 50%), linear-gradient(135deg, var(--faint) 50%, transparent 50%);
     background-position: calc(100% - 13px) calc(50% - 1px), calc(100% - 9px) calc(50% - 1px); background-size: 4px 4px; background-repeat: no-repeat; }
+  .ph-rdpick select { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; margin: 0; padding: 0; border: 0; opacity: 0; font-size: 16px; cursor: pointer; appearance: none; }
+  .ph-rdpick:has(select:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
   .ph-fl.draft { border-color: var(--info-ln); color: var(--info-tx); background: var(--info-bg); }
   .ph-fl.sign { border-color: var(--ok-ln); color: var(--ok); background: var(--ok-bg); }
   .ph-fl.dnd { border-color: var(--crit-ln); color: var(--crit); background: var(--crit-bg); }
@@ -926,7 +938,7 @@ style.textContent = `
   .ph-slide input[type="range"] { width: 100%; height: 4px; margin: 0; padding: 12px 0; box-sizing: content-box; background-clip: content-box; }
   .ph-slide input[type="range"].unset { opacity: .45; }
   .ph-slide input[type="range"].unset::-webkit-slider-thumb { background: var(--faint); box-shadow: none; }
-  .ph-ticks { display: flex; justify-content: space-between; color: var(--ghost); font-size: .62rem; padding: 0 6px; margin-top: -8px; }
+  .ph-ticks { display: flex; justify-content: space-between; color: var(--faint); font-size: .68rem; padding: 0 6px; margin-top: -8px; }
   .ph-undo { background: none; border: 0; min-height: 0; color: var(--accent); font: inherit; font-size: .74rem; padding: 2px 6px; cursor: pointer; }
   .ph-undo[hidden] { display: none; }
   .ph-page button:focus-visible, .ph-sheet button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }`;

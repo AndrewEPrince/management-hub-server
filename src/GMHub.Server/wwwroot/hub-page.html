@@ -30,6 +30,13 @@
   <link rel="stylesheet" href="styles/web-offseason.css" />
   <link rel="stylesheet" href="styles/web-season.css" />
   <link rel="stylesheet" href="styles/web-settings.css" />
+  <style>
+    /* Settings' heading is one h1 holding the eyebrow, title and subhead (see the markup for
+       why). The eyebrow and subhead are spans inside it, so they are made blocks again, and the
+       subhead drops the h1's bold, tight lettering and tight line height that it would inherit. */
+    #view-settings > h1.set-heading > span { display: block; }
+    #view-settings > h1.set-heading > .subhead { font-weight: 400; letter-spacing: normal; line-height: 1.45; text-wrap: pretty; }
+  </style>
 </head>
 <body>
   <svg hidden xmlns="http://www.w3.org/2000/svg">
@@ -161,7 +168,19 @@
         </section>
 
         <section id="view-settings" class="view">
-          <h1>Settings</h1>
+          <!-- The same eyebrow, title and subhead as the other screens' page headings, but all
+               three sit inside the one h1 that is a direct child of the section. hub-bridge.js
+               puts the tab strip straight after the section's h1, hub-phone-more.js hides
+               "#view-settings > h1" on a phone (its top bar already names the page) and
+               hub-settings.css spaces that h1 from the tabs, so wrapping the heading in a div
+               would put the tabs between the title and the subhead and leave it showing on a
+               phone. The aria-label keeps the heading's spoken name to just "Settings"; the
+               spans are restyled to read as the eyebrow and subhead in the head's style. -->
+          <h1 class="set-heading" aria-label="Settings">
+            <span class="eyebrow">Manage</span>
+            <span class="set-heading-title">Settings</span>
+            <span class="subhead">Google access, sync, your franchise and the sheets this server reads.</span>
+          </h1>
 
           <div class="set-block">
             <h2>Google access</h2>

@@ -129,8 +129,8 @@
 
   /* the league's tier colours, darkened where the bright ones vanish on white */
   --tier-amateur: #d06d6d;  --tier-contender: #c13582; --tier-prospect: #d06a10;
-  --tier-challenger: #9e8615; --tier-rival: #1f9c55;  --tier-veteran: #0f9c84;
-  --tier-elite: #2a7fc0;    --tier-master: #8546a6;   --tier-premier: #b000b0; --tier-legend: #8b8a8e;
+  --tier-challenger: #857011; --tier-rival: #1f9c55;  --tier-veteran: #0f9c84;
+  --tier-elite: #2a7fc0;    --tier-master: #8546a6;   --tier-premier: #b000b0; --tier-legend: #66656a;
 
   --r1: #cf5a42; --r2: #c06f26; --r3: #b48216; --r4: #8f8a2c; --r5: #5e8f45; --r6: #2f8e60;
 
@@ -308,6 +308,21 @@ label.field > .meta.bad { color: var(--crit); }
   padding: 4px 16px; min-width: 0; border: 1px solid var(--line); border-radius: var(--radius);
   background: linear-gradient(150deg, rgba(var(--tint), .017), transparent 48%), var(--surface); box-shadow: var(--shadow);
 }
+/* A panel's lined head (its title, with a count or note on the right) and its lined foot (the
+   footnote that used to sit loose under it). Both run edge to edge, out over the panel's side
+   padding, as in the mock-up. Only the desktop tabs draw a head; a phone names its sections
+   with the headings and folds around them. */
+.block > .bhead {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 52px;
+  margin: -4px -16px 0; padding: 14px 16px; border-bottom: 1px solid var(--line);
+}
+.bhead h2 { margin: 0; color: var(--text); font-size: .92rem; font-weight: 650; letter-spacing: -.025em; }
+.bhead .meta { color: var(--faint); font-size: .72rem; font-variant-numeric: tabular-nums; }
+.bhead .count { margin-left: 0; }
+.block > .bfoot { margin: 0 -16px -4px; padding: 12px 16px; border-top: 1px solid var(--line); color: var(--faint); font-size: .76rem; line-height: 1.5; text-wrap: pretty; }
+/* the Invites tab's new-link row, between the head and the list of links */
+.block > .row { padding: 14px 0; }
+.block > .row + :is(.lines, .empty) { border-top: 1px solid var(--line); }
 .line { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; min-height: 54px; padding: 10px 0; border-top: 1px solid var(--line); color: var(--text-2); font-size: .84rem; }
 .line:first-child { border-top: none; }
 /* the badge stays bright cyan in both themes, so its initials keep a fixed dark ink */
@@ -320,7 +335,7 @@ label.field > .meta.bad { color: var(--crit); }
 .tag.gm { color: var(--accent-soft); border-color: var(--accent-ln); background: var(--accent-bg); }
 .tag.agm { color: var(--info-tx); border-color: var(--info-ln); background: var(--info-bg); }
 .tag.scout { color: var(--ok); border-color: var(--ok-ln); background: var(--ok-bg); }
-.empty { color: var(--faint); font-size: .84rem; padding: 22px 0; }
+.empty { color: var(--faint); font-size: .78rem; padding: 22px 0; }
 .code { font-family: var(--mono); font-size: .78rem; color: var(--text-2); overflow-wrap: anywhere; min-width: 0; user-select: all; }
 .kv { display: grid; grid-template-columns: 150px 1fr; gap: 12px 16px; padding: 12px 0; align-items: center; font-size: .84rem; }
 .kv > span:nth-child(odd) { color: var(--faint); font-size: .74rem; font-weight: 600; }
@@ -372,9 +387,10 @@ button.tier.on[style*="--tierc"] { color: var(--tierc); border-color: color-mix(
 /* add a player: the search above the list, its results floating under the box */
 .add { position: relative; display: flex; flex-direction: column; gap: 5px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
 .add input { min-height: 30px; padding: 4px 9px; font-size: .76rem; border-radius: 8px; }
-.results { position: absolute; left: 12px; right: 12px; top: 44px; z-index: 20; max-height: 260px; overflow: auto; padding: 4px; border: 1px solid var(--line-strong); border-radius: 10px; background: rgba(12,15,18,.98); box-shadow: var(--shadow-pop); }
-/* by day the floating results are a white card, not a black block */
-:root[data-theme="light"] .results { background: rgba(var(--surface-rgb), .98); }
+.results { position: absolute; left: 12px; right: 12px; top: 44px; z-index: 20; max-height: 260px; overflow: auto; padding: 4px; border: 1px solid var(--line-strong); border-radius: 10px; background: var(--raised); box-shadow: var(--shadow-pop); }
+/* The results card is fully opaque (--raised, a step up from the panel by night, near-white by
+   day). Even a sliver of see-through lets the player list underneath read through as a ghost,
+   and --surface is no good here because the glass backdrop turns it see-through. */
 .res { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 7px; color: var(--text-2); font-size: .8rem; }
 .res:hover { background: var(--hover); }
 .res .nm { font-size: .8rem; font-weight: 550; }
@@ -411,7 +427,7 @@ button.tier.on[style*="--tierc"] { color: var(--tierc); border-color: color-mix(
    next-player button off the screen. The header and the All line stay put while it scrolls. */
 .tbl { overflow: auto; max-height: 132px; border: 1px solid var(--line); border-radius: 8px; }
 .tbl table { width: 100%; border-collapse: separate; border-spacing: 0; }
-.tbl th { position: sticky; top: 0; z-index: 2; padding: 7px 8px; border-bottom: 1px solid var(--line); background: var(--surface); color: var(--faint); font-size: .73rem; font-weight: 600; text-align: right; white-space: nowrap; }
+.tbl th { position: sticky; top: 0; z-index: 2; padding: 7px 8px; border-bottom: 1px solid var(--line); background: rgb(var(--surface-rgb)); color: var(--faint); font-size: .73rem; font-weight: 600; text-align: right; white-space: nowrap; }
 .tbl td { padding: 7px 8px; border-top: 1px solid var(--line); color: #aeb4b8; font-size: .73rem; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* the soft grey of the figures is too faint on white */
 :root[data-theme="light"] .tbl td { color: var(--text-2); }
@@ -429,15 +445,32 @@ button.tier.on[style*="--tierc"] { color: var(--tierc); border-color: color-mix(
 .slide { display: flex; flex-direction: column; gap: 4px; }
 .slide > .row { justify-content: space-between; color: var(--dim); font-size: .8rem; font-weight: 600; }
 .slide output { font-size: 1.05rem; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; min-width: 2ch; text-align: right; }
-.slide output.unset { color: var(--ghost); font-weight: 400; }
+/* The dash is the only words that say a category is unrated, so it and the 1/10 ticks keep to
+   --faint: --ghost is too pale to read in either theme. */
+.slide output.unset { color: var(--faint); font-weight: 400; }
 input[type=range] { appearance: none; width: 100%; height: 4px; margin: 13px 0; padding: 0; border: 0; border-radius: 99px; background: rgba(var(--tint), .1); accent-color: var(--accent); }
 input[type=range]::-webkit-slider-thumb { appearance: none; width: 22px; height: 22px; border-radius: 50%; background: var(--accent-soft); border: 3px solid var(--bg); box-shadow: var(--glow); cursor: pointer; }
 input[type=range].unset { accent-color: var(--faint); }
 input[type=range].unset::-webkit-slider-thumb { background: var(--faint); box-shadow: none; }
-.ticks { display: flex; justify-content: space-between; color: var(--ghost); font-size: .62rem; padding: 0 6px; }
+.ticks { display: flex; justify-content: space-between; color: var(--faint); font-size: .62rem; padding: 0 6px; }
 .team button.back { height: auto; border: 0; padding: 4px 6px 4px 0; background: none; color: var(--accent); font-size: .84rem; align-self: flex-start; }
 .team button.back:hover:not(:disabled) { background: none; color: var(--accent-soft); }
 @media (max-width: 760px) { main.wide { padding: 20px 12px 60px; } .prog { display: none; } .who .va { display: none; } }
+/* On a phone the signed-in line stays one row: the franchise's name gives way first (its
+   ellipsis), then "Signed in as …" folds onto two short lines inside itself, so "log out" and
+   the theme switch are never left alone on a second row. */
+@media (max-width: 760px) {
+  .who { flex-wrap: nowrap; gap: 8px; line-height: 1.25; }
+  .who > * { flex-shrink: 0; }
+  .who > .who-brand { flex-shrink: 1; margin-right: 0; }
+  /* where the name is hidden the brand is the logo alone, which must not shrink under it */
+  .who:has(.hublink) > .who-brand { flex-shrink: 0; }
+  .who > .sp { flex-shrink: 1; min-width: 0; }
+  /* The Team page's line also carries the GM Hub link, which leaves the name room for only a
+     letter or two. The heading right below names the franchise, so there the logo stands alone.
+     The scouting page's line has the room and keeps the name. */
+  .who:has(.hublink) .who-brand span { display: none; }
+}
 
 /* --------------------------------------------------------------------------
    7. THE TEAM PAGE ON A PHONE — one page, what needs doing first
@@ -445,7 +478,6 @@ input[type=range].unset::-webkit-slider-thumb { background: var(--faint); box-sh
 .phone-team { display: flex; flex-direction: column; gap: 12px; margin-top: 12px; }
 .phone-team .waiting { display: flex; flex-direction: column; gap: 8px; padding: 11px 12px; border: 1px solid var(--warn-ln); border-radius: 10px; background: var(--warn-bg); color: var(--warn); }
 .phone-team .waiting .block { background: none; border: 0; padding: 0; box-shadow: none; }
-.phone-team .waiting .meta:last-child { display: none; }
 .phone-team button.biglink { width: 100%; height: 44px; padding: 0 20px; font-size: .9rem; border-radius: 10px; }
 .phone-team h2.sub { margin: 6px 0 0; color: var(--faint); font-size: .72rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
 .phone-team .line { gap: 8px; padding: 12px 0; }
@@ -461,8 +493,9 @@ input[type=range].unset::-webkit-slider-thumb { background: var(--faint); box-sh
 .phone-team details.fold > summary .meta { margin-left: auto; font-weight: 400; }
 .phone-team details.fold[open] { padding-bottom: 12px; }
 .phone-team details.fold .block { border: 0; background: none; padding: 0; box-shadow: none; }
-/* The button for a new link is the big one above; the folded list only lists. */
-.phone-team details[data-fold="links"] > .row:first-of-type { display: none; }
+/* in a fold the panel has no sides of its own, so its foot keeps to the fold's padding */
+.phone-team details.fold .block > .bfoot { margin: 0; padding: 12px 0 0; }
+.phone-team details.fold .block > .empty { padding: 10px 0; }
 .phone-team .va-phone { display: flex; align-items: center; gap: 10px; margin-top: 10px; color: var(--dim); font-size: .84rem; }
 .phone-team .va-phone select { flex: 1; min-height: 36px; padding: 7px 30px 7px 11px; }
 .phone-team input.addr { font-size: 16px; min-height: 36px; }
@@ -484,3 +517,43 @@ input[type=range].unset::-webkit-slider-thumb { background: var(--faint); box-sh
 .card.page-card .card-logo { height: 56px; }
 .card.page-card .dim { max-width: 44ch; text-wrap: pretty; }
 .card.page-card .row { justify-content: center; margin-top: 4px; }
+
+/* --------------------------------------------------------------------------
+   10. OVER A PICTURE BACKDROP (appearance.js marks <html> with gm-has-backdrop)
+   -------------------------------------------------------------------------- */
+/* Unlike the hub, these pages put text straight on the page, outside any panel: the signed-in
+   line, the Team page's heading and tabs, the phone's note under the scout-link button and its
+   Members heading, the flash line and the build line. The dim layer alone cannot keep the faint greys readable over a busy
+   picture, in either theme. So the two bars get a frosted strip of their own, and the loose
+   text gets a halo of the ground colour (dark by night, pale by day, so it works in both
+   themes) and is lifted a step brighter. Without a backdrop none of this applies. */
+:root.gm-has-backdrop .who,
+:root.gm-has-backdrop .team .tabs {
+  border: 1px solid var(--line); border-radius: 12px;
+  background: rgba(var(--surface-rgb), .82); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+}
+:root.gm-has-backdrop .who { padding: 6px 6px 6px 12px; color: var(--dim); }
+:root.gm-has-backdrop .who .va { color: var(--dim); }
+/* the wizard's and the sign-in card's line has only the name, log out and the switch: a pill
+   on the right rather than a bar across the page */
+:root.gm-has-backdrop .who:not(:has(.sp)) { width: fit-content; margin-left: auto; }
+:root.gm-has-backdrop .team .tabs { padding: 0 6px; }
+:root.gm-has-backdrop .tabs button { color: var(--text-2); }
+:root.gm-has-backdrop .tabs button.on { color: var(--text); }
+:root.gm-has-backdrop .tabs button.on::after { bottom: 0; }
+
+:root.gm-has-backdrop :is(.team .head, .phone-team > .meta, .phone-team > h2.sub, .flash, .build, main > p.dim) {
+  text-shadow: 0 0 2px rgb(var(--ground)), 0 0 6px rgb(var(--ground)), 0 0 14px rgba(var(--ground), .85);
+}
+:root.gm-has-backdrop .team .head .meta,
+:root.gm-has-backdrop .flash:not(.bad) { color: var(--text-2); }
+:root.gm-has-backdrop :is(.phone-team > .meta, .phone-team > h2.sub, .build, main > p.dim) { color: var(--dim); }
+/* The phone's big scout-link button sits on the page too. Its cyan wash is see-through and
+   turns muddy over a picture, so the wash is laid over a solid surface (twice over on hover).
+   The desktop's button is inside the Invites panel, so it needs none of this. */
+:root.gm-has-backdrop .phone-team > button.go {
+  background: linear-gradient(var(--accent-bg), var(--accent-bg)), rgb(var(--surface-rgb));
+}
+:root.gm-has-backdrop .phone-team > button.go:hover:not(:disabled) {
+  background: linear-gradient(var(--accent-bg), var(--accent-bg)), linear-gradient(var(--accent-bg), var(--accent-bg)), rgb(var(--surface-rgb));
+}

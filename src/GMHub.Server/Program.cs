@@ -654,11 +654,11 @@ app.MapGet("/api/events", async (HttpContext http, LiveUpdates live, Cancellatio
 
 // What a scout link opens. Nothing is used up by looking: the link is only spent when
 // whoever opened it finishes logging in.
-app.MapGet("/join/{code}", (string code) =>
+app.MapGet("/join/{code}", (HttpContext http, string code) =>
 {
     using var connection = Open();
     if (!Team.InviteIsGood(connection, code))
-        return Page("This scout link has already been used or has run out. Ask the GM for a new one.");
+        return Page(http, "This scout link has already been used or has run out. Ask the GM for a new one.");
 
     var franchise = SettingsRepository.Get(connection, Setup.FranchiseKey) ?? "this franchise";
     // Posted in Discord, the link shows who it is from: the franchise's name, and its logo
@@ -666,7 +666,7 @@ app.MapGet("/join/{code}", (string code) =>
     var stamp = Branding.Version(connection);
     var head = Branding.PreviewTags($"Scout for {franchise}", "Log in with Discord to ask to join. The GM then accepts you.",
         ServerAddress.Read(SettingsRepository.Get(connection, Setup.AddressKey)).Address, stamp);
-    return Page(
+    return Page(http,
         $"You have been invited to scout for {franchise}. Log in with Discord to ask to join. The GM then accepts you.",
         ($"/auth/discord/start?invite={Uri.EscapeDataString(code)}", "Log in with Discord"), head);
 });
@@ -811,12 +811,12 @@ app.MapGet("/auth/discord/callback", async (HttpContext http, PendingLogins pend
     // Looked up before anything else: a reply whose state this server did not issue is not
     // part of any login it started, whatever else it carries.
     var started = pending.Complete(query["state"]);
-    if (started is null) return Page("That login link has expired or was already used. Go back and try again.");
-    if (query.ContainsKey("error")) return Page("Login was cancelled.");
-    if (string.IsNullOrEmpty(query["code"])) return Page("Discord did not send a login back. Go back and try again.");
+    if (started is null) return Page(http, "That login link has expired or was already used. Go back and try again.");
+    if (query.ContainsKey("error")) return Page(http, "Login was cancelled.");
+    if (string.IsNullOrEmpty(query["code"])) return Page(http, "Discord did not send a login back. Go back and try again.");
 
     var user = await discord.RedeemAsync(query["code"]!, started.Value.RedirectUri, started.Value.Verifier, ct);
-    if (user is null) return Page("Discord refused the login. Go back and try again.");
+    if (user is null) return Page(http, "Discord refused the login. Go back and try again.");
 
     using var connection = Open();
     // No setup code: on a server with no owner, the first person to finish signing in is it.
@@ -828,12 +828,12 @@ app.MapGet("/auth/discord/callback", async (HttpContext http, PendingLogins pend
         // Someone new, arriving by a scout link. The link is spent here and they wait for
         // the GM. Someone already on the team who opens a link leaves it unused.
         if (!Team.Join(connection, invite, user.Id, user.Name))
-            return Page("This scout link has already been used or has run out. Ask the GM for a new one.");
+            return Page(http, "This scout link has already been used or has run out. Ask the GM for a new one.");
         member = Members.Find(connection, user.Id);
         live.Changed();   // the GM sees them appear under Invite confirmations at once
     }
     if (member is null)
-        return Page("This server already has an owner, and this Discord account isn't on its team. Ask the GM for a scout link.");
+        return Page(http, "This server already has an owner, and this Discord account isn't on its team. Ask the GM for a scout link.");
 
     Members.Rename(connection, user.Id, user.Name);
     LonglistRepository.NameScout(connection, user.Id, user.Name);   // the name shown beside their ratings
@@ -1946,14 +1946,19 @@ string? GoogleAccount()
 // A plain page with one message and one way on. With no action given, the way on is back to
 // the server's front page. `head` is HTML already made safe by the caller: tags for the page's
 // head. The page has the sign-in card's look (server.css): the franchise's logo and name on
-// top once the GM has put a logo up, the title, the message and the one button.
-IResult Page(string message, (string Href, string Label)? action = null, string head = "")
+// top once the GM has put a logo up, the title, the message and the one button. Like the
+// front page and the hub, it opens in its reader's own theme (dark for anyone not signed in)
+// and loads appearance.js, which draws the franchise's backdrop: a scout link is the first
+// page a new scout sees, and it should look like the rest of the franchise's server.
+IResult Page(HttpContext http, string message, (string Href, string Label)? action = null, string head = "")
 {
     string? stamp, franchise;
+    string theme;
     using (var connection = Open())
     {
         stamp = Branding.Version(connection);
         franchise = stamp is null ? null : SettingsRepository.Get(connection, Setup.FranchiseKey);
+        theme = Appearance.ThemeOf(connection, Caller(http, connection)?.DiscordId);
     }
     var brand = stamp is null ? ""
         : $"<img class=\"card-logo\" src=\"/branding/logo?v={stamp}\" alt=\"\">"
@@ -1965,11 +1970,14 @@ IResult Page(string message, (string Href, string Label)? action = null, string 
         ? $"<a class=\"button discord\" href=\"{WebUtility.HtmlEncode(a.Href)}\">{WebUtility.HtmlEncode(a.Label)}</a>"
         : "<a class=\"button\" href=\"/\">Back to GM Hub Server</a>";
     return Results.Content(
-        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
+        "<!doctype html>" + Appearance.HtmlTag(theme)
+        + "<head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
         + $"<title>{WebUtility.HtmlEncode(tab)}</title>"
         + "<link rel=\"preconnect\" href=\"https://fonts.googleapis.com\"><link rel=\"preconnect\" href=\"https://fonts.gstatic.com\" crossorigin>"
         + "<link rel=\"stylesheet\" href=\"https://fonts.googleapis.com/css2?family=Inter:wght@100..900&amp;display=swap\">"
         + "<link rel=\"stylesheet\" href=\"/server.css\">"
+        // A module, so it runs once the page is read; it needs no sign-in to draw the backdrop.
+        + "<script type=\"module\" src=\"/appearance.js\"></script>"
         + head
         + "</head><body><main><section class=\"card page-card\">"
         + brand

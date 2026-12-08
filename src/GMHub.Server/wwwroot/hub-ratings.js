@@ -650,7 +650,7 @@ function css() { return `
   .lo-legend .lo-n { display: inline-block; width: 24px; font-size: .72rem; line-height: 20px; }
   .lo-err { margin: 0; font-size: .76rem; color: var(--crit); }
   .lo-err:empty { display: none; }
-  .lo-hint { margin: 0; padding: 12px 20px; border-top: 1px solid var(--line); font-size: .7rem; color: var(--ghost); }
+  .lo-hint { margin: 0; padding: 12px 20px; border-top: 1px solid var(--line); font-size: .72rem; color: var(--faint); }
   .lo-empty { margin: 0; color: var(--dim); font-size: .86rem; }
   .lo-loading { margin: 20px; color: var(--faint); font-size: .84rem; }
   @media (prefers-reduced-motion: no-preference) {

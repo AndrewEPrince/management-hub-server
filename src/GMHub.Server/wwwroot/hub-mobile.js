@@ -330,11 +330,10 @@ playersStyle.textContent = `
     #view-players[data-phone] .tb-th:nth-child(1), #view-players[data-phone] .tb-td.pin { position: sticky; left: 0; }
     #view-players[data-phone] .tb-th:nth-child(2), #view-players[data-phone] .tb-td.name { position: sticky; left: 26px; box-shadow: 1px 0 0 var(--line); }
     #view-players[data-phone] .tb-th:nth-child(1), #view-players[data-phone] .tb-th:nth-child(2) { z-index: 3; }
-    #view-players[data-phone] .tb-td.pin, #view-players[data-phone] .tb-td.name { z-index: 1; background: var(--bg); }
-    #view-players[data-phone] .tb-td.pin.odd, #view-players[data-phone] .tb-td.name.odd { background: var(--inset); }
-    #view-players[data-phone] .tb-td.pin.pinned, #view-players[data-phone] .tb-td.name.pinned { background: #0d1a1c; }
-    /* The held cells must be solid for the stats to slide under them, so the light theme has its own pale cyan. */
-    :root[data-theme="light"] #view-players[data-phone] .tb-td.pin.pinned, :root[data-theme="light"] #view-players[data-phone] .tb-td.name.pinned { background: #dfeef1; }
+    /* No colour here: the held cells take their solid ground from hub-players.css (the panel's
+       surface, --pv-odd-solid and --pv-pin-solid), so on the phone they match the rest of the row
+       and the stripes and pinned wash carry on through them, in both themes. */
+    #view-players[data-phone] .tb-td.pin, #view-players[data-phone] .tb-td.name { z-index: 1; }
 
     /* Pinned players are out of the list, and on their own under Pinned. */
     #view-players[data-phone]:not(.mhp-pinsonly) .tb-td.pinned { display: none; }

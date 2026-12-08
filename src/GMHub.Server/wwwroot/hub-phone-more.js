@@ -158,7 +158,7 @@ style.textContent = `
   .pm-bar, .pm-menu { display: none; }
   @media (max-width: 760px) {
     /* ---- shared: the way back, a title, segmented tabs ---- */
-    .pm-back { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; min-height: 0; height: 36px; padding: 0 4px; margin: 0 -4px; background: none; border: 0;
+    .pm-back { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; min-height: 0; height: 40px; padding: 0 4px; margin: 0 -4px; background: none; border: 0;
       color: var(--accent); font: inherit; font-size: .9rem; font-weight: 500; white-space: nowrap; cursor: pointer; }
     .pm-back:hover:not(:disabled) { background: none; border-color: transparent; color: var(--accent-soft); text-decoration: underline; text-underline-offset: 2px; }
     .pm-title { font-size: 1.05rem; font-weight: 650; letter-spacing: -.03em; color: var(--text); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -177,19 +177,42 @@ style.textContent = `
     .pm-season.team { position: sticky; top: 0; z-index: 10; padding-bottom: 10px; background: rgba(var(--ground), .86); backdrop-filter: blur(14px); border-bottom: 1px solid var(--line); }
     .pm-season.team .pm-back { display: inline-flex; } .pm-season.team .pm-title { display: block; white-space: normal; } .pm-season.team .pm-seg { display: flex; }
     #view-season[data-phone] .sn-bar { gap: 8px; padding: 10px 0; }
-    #view-season[data-phone] .sn-bar select { flex: 1 1 40%; min-width: 0; font-size: 16px; }
+    /* The desktop's small selects (30px, chevron pinned 12px from the top) are too short to tap;
+       these are the main way to change tier and season, so they get a phone-sized box, and the
+       chevron is centred the way the shell's own selects do it. The League / My franchise track
+       around 34px buttons comes out the same 40px. */
+    #view-season[data-phone] .sn-bar select { flex: 1 1 40%; min-width: 0; font-size: 16px; min-height: 40px; padding: 8px 30px 8px 11px; border-radius: 10px;
+      background-position: calc(100% - 14px) calc(50% - 2px), calc(100% - 9px) calc(50% - 2px); }
     #view-season[data-phone] .sn-bar .sn-sp, #view-season[data-phone] .sn-bar .sn-own { display: none; }
     #view-season[data-phone] .sn-scope { flex: 1 1 100%; width: 100%; display: flex; }
-    #view-season[data-phone] .sn-scope button { flex: 1; text-align: center; padding: 8px 6px; }
+    #view-season[data-phone] .sn-scope button { flex: 1; text-align: center; min-height: 34px; padding: 8px 6px; }
+    /* The panel keeps its card look on a phone, so what is in it needs an inset or it runs into
+       the rounded edges. The standings rows pad their own cells, so that list needs only a
+       little; the team panes get the full inset, and a gap below the sticky bar. */
     #view-season[data-phone] .sn-split { display: block; border: 0; }
-    #view-season[data-phone] .sn-left { border: 0; padding: 0; }
-    #view-season[data-phone] .sn-right { display: none; padding: 0; }
+    #view-season[data-phone] .sn-left { border: 0; padding: 4px 8px 12px; }
+    #view-season[data-phone] .sn-left > .sn-tot, #view-season[data-phone] .sn-left > .hint { padding: 0 5px; }
+    #view-season[data-phone] .sn-right { display: none; padding: 14px 14px 16px; }
     #view-season[data-phone].pms-team .sn-left, #view-season[data-phone].pms-team .sn-bar { display: none; }
-    #view-season[data-phone].pms-team .sn-right { display: block; padding-top: 12px; }
+    #view-season[data-phone].pms-team .sn-right { display: block; }
+    #view-season[data-phone].pms-team .sn-split { margin-top: 12px; }
+    /* That inset costs the tables some width, so the figure columns (sized for the desktop's
+       smaller text) give back their slack to the team and opponent names. In the standings the
+       W-L and win % columns hug their widest figure, with a floor that fits the usual "41–15"
+       and "73.2%", so the team and franchise names keep the desktop's split and come out a
+       little wider than before the inset; an unbeaten "100.0%" widens its column, not clips. */
+    #view-season[data-phone] .sn-tbl.league { grid-template-columns: 28px minmax(0, 1.15fr) minmax(0, .85fr) minmax(52px, max-content) minmax(54px, max-content); }
+    #view-season[data-phone] .sn-tbl.mine { grid-template-columns: 108px minmax(0, 1fr) 54px 60px 56px; }
+    #view-season[data-phone] .sn-m { grid-template-columns: 34px minmax(0, 1.15fr) minmax(0, 1fr) 40px 48px; }
+    #view-settings[data-phone] select { min-height: 40px; }
     #view-season[data-phone] .sn-row .c { padding: 10px 5px; font-size: .88rem; }
     #view-season[data-phone] .sn-head { display: none; }
     #view-season[data-phone]:not(.pms-sq) .sn-sq, #view-season[data-phone]:not(.pms-fx) .sn-fx, #view-season[data-phone]:not(.pms-res) .sn-res { display: none; }
     #view-season[data-phone] .sn-sq { overflow-x: auto; }
+    /* One tab shows at a time here, so the gaps that space the desktop's stacked sections would
+       only leave an empty band at the bottom of the card. */
+    #view-season[data-phone] .sn-sq, #view-season[data-phone] .sn-fx { margin-bottom: 0; }
+    #view-season[data-phone] .sn-res { margin-top: 0; }
     #view-season[data-phone] .sn-sqt { min-width: 560px; }
 
     /* ---- Settings: a menu of sections, one open at a time ---- */

@@ -135,8 +135,10 @@
 
   /* the league's tier colours, darkened where the bright ones vanish on white */
   --tier-amateur: #d06d6d;  --tier-contender: #c13582; --tier-prospect: #d06a10;
-  --tier-challenger: #9e8615; --tier-rival: #1f9c55;  --tier-veteran: #0f9c84;
-  --tier-elite: #2a7fc0;    --tier-master: #8546a6;   --tier-premier: #b000b0; --tier-legend: #8b8a8e;
+  /* (Legend and Challenger are a step darker still: the paler grey and gold read as disabled
+     text and placeholders, and Legend fills the Players list's first screen) */
+  --tier-challenger: #857011; --tier-rival: #1f9c55;  --tier-veteran: #0f9c84;
+  --tier-elite: #2a7fc0;    --tier-master: #8546a6;   --tier-premier: #b000b0; --tier-legend: #66656a;
 
   --r1: #cf5a42; --r2: #c06f26; --r3: #b48216; --r4: #8f8a2c; --r5: #5e8f45; --r6: #2f8e60;
 
@@ -297,8 +299,11 @@ button.brand:focus-visible { outline-offset: -2px; border-radius: 10px; }
 /* (the Team link's selectors out-specify the style hub-bridge.js writes for the old top row) */
 #main-nav .nav-item, #main-nav .nav-group a.web-team {
   position: relative; display: flex; align-items: center; gap: 11px; width: 100%; min-height: 40px; margin: 0; padding: 0 11px; border: 0; border-radius: 10px;
-  background: transparent; color: var(--dim); font-size: .88rem; font-weight: 500; line-height: 1.3; text-align: left; text-decoration: none; transition: .18s ease;
+  background: transparent; color: var(--dim); font-size: .88rem; font-weight: 500; line-height: 1.3; text-align: left; text-decoration: none; transition: color .18s ease, background-color .18s ease;
 }
+/* (only colour and ground fade: a transition on every property would also ease in the visibility
+   these inherit from the phone's drawer, and the item would still be hidden at the moment the
+   opening drawer moves focus onto it) */
 #main-nav .nav-item:hover, #main-nav .nav-group a.web-team:hover { color: var(--text-2); background: rgba(var(--tint), .035); text-decoration: none; border-color: transparent; }
 #main-nav .nav-item.active { color: var(--text); background: linear-gradient(90deg, rgba(67,214,231,.14), rgba(var(--tint), .055)); }
 :root[data-theme="light"] #main-nav .nav-item.active { background: linear-gradient(90deg, rgba(8,151,170,.12), rgba(var(--tint), .035)); }
@@ -336,10 +341,15 @@ button#auth-in { grid-column: 2 / span 2; grid-row: auto; justify-self: start; c
   flex: none; z-index: 15; height: var(--topbar-h); display: flex; align-items: center; gap: 24px; padding: 0 34px;
   border-bottom: 1px solid var(--line); background: rgba(var(--ground), 0.7); backdrop-filter: blur(18px);
 }
-.menu-button { display: none; }
+/* The menu button opens the phone's drawer and has nothing to do on a computer. It is also an
+   .icon-button, whose display: grid comes later in this file, so the topbar qualifies the
+   selector here (and in the phone block) to outrank it. */
+.topbar .menu-button { display: none; }
 .crumbs { display: flex; align-items: center; gap: 9px; color: var(--dim); font-size: .82rem; white-space: nowrap; min-width: 0; }
 .crumbs strong { color: var(--text-2); font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
 .crumbs span { color: var(--ghost); }
+/* the Players crumb, while a profile is open, goes back to the list: it shows that it can be pressed */
+#crumb-page[role="button"]:hover, #crumb-page[role="button"]:focus-visible { color: var(--accent); }
 .top-actions { margin-left: auto; display: flex; align-items: center; gap: 7px; min-width: 0; }
 
 /* sync status + live dot + version */
@@ -543,17 +553,34 @@ button#update-notice.failed:hover:not(:disabled) { background: rgba(237,157,157,
   :root { --topbar-h: 60px; }
   #app-shell { grid-template-columns: 1fr; }
   .app-main { grid-column: 1; }
-  .sidebar { width: min(82vw, 300px); z-index: 60; transform: translateX(-102%); transition: transform .22s ease; box-shadow: 20px 0 60px rgba(0,0,0,.5); padding-top: calc(18px + env(safe-area-inset-top, 0px)); padding-bottom: calc(18px + env(safe-area-inset-bottom, 0px)); padding-left: calc(16px + env(safe-area-inset-left, 0px)); }
-  html.menu-open .sidebar { transform: translateX(0); }
+  /* The shut drawer is parked just off the left edge. Its shadow would still reach some 70px
+     onto the page (a grey band down every light screen, over the sheets too, as the drawer sits
+     above them), so the shadow belongs to the open drawer only. Shut, it is also hidden, so Tab
+     and screen readers cannot wander into links nobody can see; the hiding waits for the slide
+     out to finish, and opening shows it at once, so the focus the menu button moves in lands. */
+  .sidebar { width: min(82vw, 300px); z-index: 60; transform: translateX(-102%); visibility: hidden; box-shadow: none; transition: transform .22s ease, box-shadow .22s ease, visibility 0s linear .22s; padding-top: calc(18px + env(safe-area-inset-top, 0px)); padding-bottom: calc(18px + env(safe-area-inset-bottom, 0px)); padding-left: calc(16px + env(safe-area-inset-left, 0px)); }
+  html.menu-open .sidebar { transform: translateX(0); visibility: visible; box-shadow: 20px 0 60px rgba(0,0,0,.5); transition: transform .22s ease, box-shadow .22s ease, visibility 0s; }
   .drawer-scrim { display: block; position: fixed; inset: 0; z-index: 59; background: rgba(0,0,0,.55); opacity: 0; pointer-events: none; transition: opacity .2s; }
   html.menu-open .drawer-scrim { opacity: 1; pointer-events: auto; }
   /* by day the drawer's shadow and the veil behind it are lighter, as the page is */
-  :root[data-theme="light"] .sidebar { box-shadow: 20px 0 60px rgba(20, 30, 40, .16); }
+  :root[data-theme="light"].menu-open .sidebar { box-shadow: 20px 0 60px rgba(20, 30, 40, .16); }
   :root[data-theme="light"] .drawer-scrim { background: rgba(16, 24, 32, .28); }
+  /* the drawer's log out is the only way out on a phone: a bordered button at tap size, not
+     the computer's small text link */
+  button.auth-link { height: 40px; padding: 0 14px; font-size: .78rem; color: var(--text-2); border-color: var(--line-strong); background: rgba(var(--tint), .04); }
   html.menu-open, html.menu-open body { overflow: hidden; }
   .topbar { padding: 0 14px; gap: 10px; padding-top: env(safe-area-inset-top, 0px); height: calc(var(--topbar-h) + env(safe-area-inset-top, 0px));
     padding-left: max(14px, env(safe-area-inset-left, 0px)); padding-right: max(14px, env(safe-area-inset-right, 0px)); }
-  .menu-button { display: grid; margin-left: -6px; }
+  /* the top bar's two buttons at the phone's 40px tap size. The theme switch is drawn as a
+     30px box to match the sync pill beside it: a 5px clear border widens what a thumb can hit,
+     and its hairline is an inset shadow on the box inside. (Its own rule is appearance.js's
+     button.gm-theme-toggle, which .top-actions outranks.) */
+  .topbar .menu-button { display: grid; margin-left: -6px; width: 40px; height: 40px; }
+  .top-actions .gm-theme-toggle { width: 40px; height: 40px; margin: 0 -5px; border: 5px solid transparent; border-radius: 14px; background-clip: padding-box; box-shadow: inset 0 0 0 1px var(--line-strong); }
+  .top-actions .gm-theme-toggle:hover:not(:disabled) { border-color: transparent; }
+  /* the keyboard ring goes round the 30px box that is drawn, not the clear border around it,
+     with the same 2px gap as every other ring (5px of clear border, less 2) */
+  .top-actions .gm-theme-toggle:focus-visible { outline-offset: -3px; }
   .crumbs { font-size: .95rem; flex: 1; }
   .crumbs > :not(.current) { display: none; }
   .crumbs .current { color: var(--text); font-weight: 650; }
@@ -574,4 +601,4 @@ button#update-notice.failed:hover:not(:disabled) { background: rgba(237,157,157,
   #content { -webkit-overflow-scrolling: touch; }
   #content > .view:not([data-phone]) { min-width: 820px; }
 }
-@media (prefers-reduced-motion: reduce) { .sidebar, .drawer-scrim { transition: none; } .sync-pill.syncing #bridge-status, .dot.syncing, #app-main > .web-update.waiting .web-update-fill { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .sidebar, html.menu-open .sidebar, .drawer-scrim { transition: none; } .sync-pill.syncing #bridge-status, .dot.syncing, #app-main > .web-update.waiting .web-update-fill { animation: none; } }
