@@ -433,16 +433,16 @@ style.textContent = `
   .wp-tick input { accent-color: var(--accent); width: 15px; height: 15px; margin: 2px 0 0; flex: none; }
   .wp-tick i { display: block; font-style: normal; font-size: .74rem; color: var(--faint); margin-top: 2px; }
   .wp-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-  .wp-chip { display: inline-flex; align-items: center; height: 26px; border-radius: 99px; padding: 0 11px; font-size: .74rem; background: rgba(255, 255, 255, .03);
+  .wp-chip { display: inline-flex; align-items: center; height: 26px; border-radius: 99px; padding: 0 11px; font-size: .74rem; background: rgba(var(--tint), .03);
     border: 1px solid var(--line); color: var(--dim); white-space: nowrap; }
-  .wp-chip:hover { color: var(--text-2); border-color: var(--line-strong); background: rgba(255, 255, 255, .04); }
+  .wp-chip:hover { color: var(--text-2); border-color: var(--line-strong); background: rgba(var(--tint), .04); }
   .wp-chip.on { background: var(--accent-bg); border-color: var(--accent-ln); color: var(--accent-soft); }
   .wp-chip.on.strong { background: var(--ok-bg); border-color: var(--ok-ln); color: var(--ok); font-weight: 700; }
   .wp-hint b { color: var(--dim); }
   .wp-preview .pv-seasons th[data-col] { cursor: grab; touch-action: none; user-select: none; }
   .wp-preview .pv-seasons th.wp-moving { opacity: .35; }
   .wp-drop { position: absolute; z-index: 6; width: 2px; border-radius: 99px; background: var(--accent); pointer-events: none;
-    box-shadow: 0 0 0 1px rgba(67, 214, 231, .3), var(--glow); }
+    box-shadow: 0 0 0 1px var(--accent-ln), var(--glow); }
   .wp-ghost { position: fixed; z-index: 30; pointer-events: none; transform: translate(12px, 12px); padding: 0 11px; height: 28px; display: inline-flex; align-items: center;
     border-radius: 8px; background: var(--accent-bg); border: 1px solid var(--accent-ln); color: var(--accent-soft); font-size: .72rem; font-weight: 600;
     white-space: nowrap; box-shadow: var(--shadow-pop); backdrop-filter: blur(8px); }
@@ -461,8 +461,8 @@ style.textContent = `
     color: var(--warn); background: var(--warn-bg); font-size: .62rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; white-space: nowrap; }
   .wp-trk { display: inline-flex; align-items: center; gap: 6px; }
   .wp-trk-open { display: inline-flex; align-items: center; height: 24px; padding: 0 8px; color: var(--text-2); font-size: .7rem; font-weight: 550; text-decoration: none;
-    border: 1px solid var(--line-strong); background: rgba(255, 255, 255, .04); border-radius: 7px; white-space: nowrap; }
-  .wp-trk-open:hover { border-color: rgba(255, 255, 255, .16); background: rgba(255, 255, 255, .08); color: var(--text); text-decoration: none; }
+    border: 1px solid var(--line-strong); background: rgba(var(--tint), .04); border-radius: 7px; white-space: nowrap; }
+  .wp-trk-open:hover { border-color: rgba(var(--tint), .16); background: rgba(var(--tint), .08); color: var(--text); text-decoration: none; }
   .wp-trk-edit, .wp-trk-add { background: none; border: none; border-radius: 0; padding: 0; font-size: .72rem; color: var(--faint); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
   .wp-trk-edit:hover, .wp-trk-add:hover { color: var(--text); background: none; border-color: transparent; }
   .wp-trk-open { cursor: pointer; font-family: inherit; }
@@ -470,6 +470,9 @@ style.textContent = `
   .wp-trk-list { position: absolute; z-index: 20; top: calc(100% + 4px); left: 0; width: max-content; min-width: 220px; max-width: min(440px, 90vw);
     display: flex; flex-direction: column; padding: 4px; border-radius: 10px; background: rgba(12, 15, 18, .98); border: 1px solid var(--line-strong);
     max-height: 320px; overflow-y: auto; box-shadow: var(--shadow-pop); }
+  /* By day the near-black menu would be a dark block on a white page: it becomes a white card,
+     which also lets the light hover colour show on it. */
+  :root[data-theme="light"] .wp-trk-list { background: var(--surface); }
   .wp-trk-list[hidden] { display: none; }
   .wp-trk-list a { display: grid; grid-template-columns: 84px minmax(0, 1fr) auto; align-items: baseline; gap: 8px;
     padding: 8px 10px; border-radius: 7px; color: var(--text-2); text-decoration: none; font-size: .8rem; }

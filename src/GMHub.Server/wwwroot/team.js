@@ -238,7 +238,7 @@ export async function home({ app, esc, get, post, reload }) {
     // waiting to be let in, then the button for a new scout link, then the members. Links
     // not yet used, and the server's details, are folded away underneath. Someone who cannot
     // manage the team (an AGM) is shown the same page without the parts that are the GM's.
-    const phone = window.matchMedia("(max-width: 720px)");
+    const phone = window.matchMedia("(max-width: 760px)");
     const openFolds = new Set();   // which folds are open, kept across the page redrawing itself
     phone.addEventListener("change", () => { if (data) render(); });
     root.addEventListener("toggle", (e) => {

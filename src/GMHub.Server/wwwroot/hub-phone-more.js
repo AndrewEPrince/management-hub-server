@@ -110,6 +110,12 @@ function watch(name, run) {
     if (h === "My franchise") return block.querySelector("select")?.selectedOptions?.[0]?.textContent ?? "";
     if (h === "Off season") return box?.checked ? "On" : "Off";
     if (h === "Franchise logo") return block.dataset.brand ? "Shown on every page" : "None yet";
+    if (h === "Theme") return document.documentElement.dataset.theme === "light" ? "Light" : "Dark";
+    if (h === "Backdrop") {
+      // The GM sees the chosen kind's button; everyone else sees "The GM has chosen <b>…</b>".
+      const pick = block.querySelector('.gm-kinds button[aria-pressed="true"] b, .gm-now b')?.textContent.trim();
+      return pick ?? "";
+    }
     if (h === "Source sheets") {
       const boxes = [...block.querySelectorAll("input[type=text]")];
       return boxes.length ? `${boxes.filter((i) => i.value.trim()).length} of ${boxes.length} linked` : "";
@@ -158,15 +164,17 @@ style.textContent = `
     .pm-title { font-size: 1.05rem; font-weight: 650; letter-spacing: -.03em; color: var(--text); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .pm-seg { display: flex; gap: 4px; padding: 3px; border-radius: 9px; background: rgba(0, 0, 0, .2); }
     .pm-seg button { flex: 1; min-height: 0; padding: 8px 6px; background: transparent; border: 0; border-radius: 7px; color: var(--faint); font: inherit; font-size: .75rem; font-weight: 550; cursor: pointer; }
-    .pm-seg button.on { color: #e7e9ea; background: #202428; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .05); }
+    .pm-seg button.on { color: var(--seg-on-tx); background: var(--seg-on); box-shadow: inset 0 0 0 1px rgba(var(--tint), .05); }
     .pm-seg button[hidden] { display: none; }
+    /* A black wash on a white page reads as a heavy grey slab; a faint ink wash keeps the white chosen button standing out. */
+    :root[data-theme="light"] .pm-seg { background: rgba(var(--tint), .06); }
 
     /* ---- Season ---- */
     #view-season[data-phone] { padding: 0; height: auto; }
     #view-season[data-phone] > #season-content { height: auto; padding: 0 14px 40px; }
     #view-season[data-phone] > .pm-season { display: flex; flex-direction: column; gap: 8px; padding: 10px 14px 0; }
     .pm-season .pm-back, .pm-season .pm-seg, .pm-season .pm-title { display: none; }
-    .pm-season.team { position: sticky; top: 0; z-index: 10; padding-bottom: 10px; background: rgba(7, 9, 11, .86); backdrop-filter: blur(14px); border-bottom: 1px solid var(--line); }
+    .pm-season.team { position: sticky; top: 0; z-index: 10; padding-bottom: 10px; background: rgba(var(--ground), .86); backdrop-filter: blur(14px); border-bottom: 1px solid var(--line); }
     .pm-season.team .pm-back { display: inline-flex; } .pm-season.team .pm-title { display: block; white-space: normal; } .pm-season.team .pm-seg { display: flex; }
     #view-season[data-phone] .sn-bar { gap: 8px; padding: 10px 0; }
     #view-season[data-phone] .sn-bar select { flex: 1 1 40%; min-width: 0; font-size: 16px; }
@@ -197,7 +205,7 @@ style.textContent = `
       display: block !important; margin: 0; padding: 16px 14px 40px; max-width: none; border: 0; border-radius: 0; background: none; box-shadow: none; }
     #view-settings[data-phone] .set-block h2 { display: none; }
     #view-settings[data-phone] > .pm-setbar { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 10px; height: 56px; padding: 0 14px;
-      border-bottom: 1px solid var(--line); background: rgba(7, 9, 11, .86); backdrop-filter: blur(14px); }
+      border-bottom: 1px solid var(--line); background: rgba(var(--ground), .86); backdrop-filter: blur(14px); }
     .pm-setbar .pm-back { flex: none; align-self: center; }
     .pm-setbar .pm-title { flex: 1; }
     #view-settings[data-phone] > .pm-setbar[hidden], #view-settings[data-phone] > .pm-menu[hidden] { display: none; }

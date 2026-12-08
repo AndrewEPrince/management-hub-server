@@ -168,7 +168,7 @@ style.textContent = `
   @media (max-width: 760px) {
     /* ---- shared: the pinned bar, segmented tabs, the big Done ---- */
     .view[data-phone] > .po-bar { display: flex; flex-direction: column; gap: 8px; position: sticky; top: 0; z-index: 6;
-      padding: 10px 14px; background: rgba(7, 9, 11, .86); backdrop-filter: blur(14px); border-bottom: 1px solid var(--line); }
+      padding: 10px 14px; background: rgba(var(--ground), .86); backdrop-filter: blur(14px); border-bottom: 1px solid var(--line); }
     .view[data-phone] > .po-bar[hidden], .view[data-phone] > .po-bar:empty { display: none; }
     /* The top bar names the page: the drawn eyebrows and the page titles under them go. */
     #view-trade[data-phone] .tc-bar h1::before, #view-board[data-phone] .bd-bar h1::before, #view-invites[data-phone] .iv-bar h2::before,
@@ -177,12 +177,16 @@ style.textContent = `
     .po-seg { display: flex; gap: 4px; padding: 3px; border-radius: 9px; background: rgba(0, 0, 0, .2); }
     .po-seg[hidden] { display: none; }
     .po-seg button { flex: 1; min-height: 0; padding: 8px 6px; background: transparent; border: 0; border-radius: 7px; color: var(--faint); font: inherit; font-size: .75rem; font-weight: 550; white-space: nowrap; cursor: pointer; }
-    .po-seg button.on { color: #e7e9ea; background: #202428; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .05); }
+    .po-seg button.on { color: var(--seg-on-tx); background: var(--seg-on); box-shadow: inset 0 0 0 1px rgba(var(--tint), .05); }
     .po-done { display: block; position: fixed; z-index: 31; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); height: 44px; min-height: 0;
       border-radius: 10px; border: 1px solid transparent; background: linear-gradient(135deg, var(--accent-soft), var(--accent)); color: var(--accent-ink);
       box-shadow: 0 0 20px rgba(67, 214, 231, .25), var(--shadow-pop); font: inherit; font-size: .9rem; font-weight: 650; cursor: pointer; }
     .po-done[hidden] { display: none; }
-    #view-trade[data-phone], #view-board[data-phone], #view-tryout[data-phone], #view-draft[data-phone], #view-invites[data-phone] { padding: 0; }
+    /* By day a black well turns grey and heavy, so the tabs sit in a soft wash the white chosen
+       button stands out from, and the Done glow takes the deeper teal the light accent uses. */
+    :root[data-theme="light"] .po-seg { background: rgba(var(--tint), .07); }
+    :root[data-theme="light"] .po-done { box-shadow: 0 0 16px rgba(8, 151, 170, .22), var(--shadow-pop); }
+    #view-trade[data-phone],#view-board[data-phone], #view-tryout[data-phone], #view-draft[data-phone], #view-invites[data-phone] { padding: 0; }
     #view-trade[data-phone] > #trade-content, #view-board[data-phone] > #board-content, #view-tryout[data-phone] > #tryout-content,
     #view-draft[data-phone] > #draft-content, #view-invites[data-phone] > #invites-content { padding: 14px 14px 48px; }
 
@@ -231,7 +235,7 @@ style.textContent = `
     #view-board[data-phone] .bd-chip { min-height: 32px; padding: 0 10px; font-size: .8rem; }
 
     /* ---- Tryouts: sessions behind a button, the round or the players ---- */
-    .po-dd { display: flex; align-items: center; gap: 8px; width: 100%; height: 40px; min-height: 0; padding: 0 12px; background: rgba(255, 255, 255, .04); border: 1px solid var(--line-strong); border-radius: 10px;
+    .po-dd { display: flex; align-items: center; gap: 8px; width: 100%; height: 40px; min-height: 0; padding: 0 12px; background: rgba(var(--tint), .04); border: 1px solid var(--line-strong); border-radius: 10px;
       color: var(--text-2); font: inherit; font-size: .84rem; font-weight: 600; text-align: left; cursor: pointer; }
     .po-dd span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .po-dd i { font-style: normal; color: var(--faint); }
@@ -255,7 +259,7 @@ style.textContent = `
     #view-tryout[data-phone] .ty-in::-webkit-outer-spin-button, #view-tryout[data-phone] .ty-in::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
     #view-tryout[data-phone] .ty-colon { margin: 0 6px; }
     #view-tryout[data-phone] .ty-cap { flex-basis: 100%; }
-    .po-step { width: 40px; height: 40px; min-height: 0; padding: 0; border-radius: 10px; border: 1px solid var(--line-strong); background: rgba(255, 255, 255, .04); color: var(--text-2); font: inherit; font-size: 1.3rem; line-height: 1; cursor: pointer; }
+    .po-step { width: 40px; height: 40px; min-height: 0; padding: 0; border-radius: 10px; border: 1px solid var(--line-strong); background: rgba(var(--tint), .04); color: var(--text-2); font: inherit; font-size: 1.3rem; line-height: 1; cursor: pointer; }
     #view-tryout[data-phone] .ty-rhead { gap: 6px 10px; }
     #view-tryout[data-phone] .ty-hint { display: none; }
     #view-tryout[data-phone] .ty-add { flex-basis: 100%; }
@@ -281,8 +285,10 @@ style.textContent = `
 
     /* ---- Invites ---- */
     .po-prog { display: flex; flex-direction: column; gap: 6px; font-size: .78rem; color: var(--dim); font-variant-numeric: tabular-nums; }
-    .po-track { height: 5px; border-radius: 99px; background: rgba(255, 255, 255, .055); overflow: hidden; }
+    .po-track { height: 5px; border-radius: 99px; background: rgba(var(--tint), .055); overflow: hidden; }
     .po-track i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #5fc9a4, var(--ok)); transition: width .3s ease; }
+    /* The pale mint start washes out on white; a mid green leads into the darker day green. */
+    :root[data-theme="light"] .po-track i { background: linear-gradient(90deg, #3fae84, var(--ok)); }
     #view-invites[data-phone].poi-todo .iv-card:has(input[data-flag="invited"]:checked),
     #view-invites[data-phone].poi-invited .iv-card:not(:has(input[data-flag="invited"]:checked)),
     #view-invites[data-phone].poi-todo .iv-tier:not(:has(input[data-flag="invited"]:not(:checked))),

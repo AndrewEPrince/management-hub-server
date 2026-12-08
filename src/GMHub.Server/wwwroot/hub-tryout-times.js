@@ -59,11 +59,11 @@ style.textContent = `
   .web-tyscrim .bd-dialoghead h3 { margin: 0; flex: 1; min-width: 0; font-size: 1rem; font-weight: 650; letter-spacing: -.025em; color: var(--text); }
   .web-tyscrim .bd-dialoghead .bd-close { margin-left: auto; }
   .web-tyrow { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 10px; }
-  .web-tyscrim input[type=date], .web-tyscrim input[type=time] { background: #111417; color: var(--text-2); border: 1px solid var(--line-strong);
-    border-radius: 10px; min-height: 36px; padding: 7px 11px; font: inherit; font-size: .84rem; color-scheme: dark; width: 100%; box-sizing: border-box;
+  .web-tyscrim input[type=date], .web-tyscrim input[type=time] { background: var(--field); color: var(--text-2); border: 1px solid var(--line-strong);
+    border-radius: 10px; min-height: 36px; padding: 7px 11px; font: inherit; font-size: .84rem; color-scheme:inherit; width: 100%; box-sizing: border-box;
     transition: border-color .15s; }
-  .web-tyscrim input[type=date]:hover, .web-tyscrim input[type=time]:hover { border-color: rgba(255,255,255,.16); }
-  .web-tyscrim input[type=date]:focus, .web-tyscrim input[type=time]:focus { border-color: var(--accent-ln); box-shadow: 0 0 0 3px rgba(67,214,231,.12); outline: 0; }
+  .web-tyscrim input[type=date]:hover, .web-tyscrim input[type=time]:hover { border-color: rgba(var(--tint), .16); }
+  .web-tyscrim input[type=date]:focus, .web-tyscrim input[type=time]:focus { border-color: var(--accent-ln); box-shadow: 0 0 0 3px var(--accent-bg); outline: 0; }
   .web-tyscrim .web-tyhint { font-size: .76rem; color: var(--dim); line-height: 1.45; }
   .web-tyscrim .web-tyerr { font-size: .76rem; color: var(--crit); min-height: 0; }
   .web-tyscrim .web-tyerr:empty { display: none; }
@@ -72,10 +72,14 @@ style.textContent = `
   .web-tyscrim button.go { border-color: transparent; background: linear-gradient(135deg, var(--accent-soft), var(--accent)); color: var(--accent-ink); font-weight: 650;
     box-shadow: 0 0 20px rgba(67,214,231,.25); }
   .web-tyscrim button.go:hover:not(:disabled) { background: linear-gradient(135deg, #8df6f3, #5de0ee); color: var(--accent-ink); box-shadow: 0 0 26px rgba(67,214,231,.4); }
+  /* In light the accent is a deep teal with white ink, so the pale hover gradient would lose the text,
+     and a bright cyan glow looks like a smudge on white: hover goes darker and the glow is softer. */
+  :root[data-theme="light"] .web-tyscrim button.go { box-shadow: 0 2px 10px rgba(8,151,170,.22); }
+  :root[data-theme="light"] .web-tyscrim button.go:hover:not(:disabled) { background: linear-gradient(135deg, #056b78, #077f90); box-shadow: 0 2px 14px rgba(8,151,170,.3); }
   .web-tysesstime { display: block; font-size: .7rem; color: var(--faint); font-weight: 400; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .ty-sess.on .web-tysesstime { color: var(--dim); }
   .web-tysesstime.nodate { color: var(--warn); }
-  .web-tywhen { font-size: .76rem; font-weight: 600; color: var(--text-2); background: rgba(255,255,255,.04); border: 1px solid var(--line-strong); border-radius: 8px;
+  .web-tywhen { font-size: .76rem; font-weight: 600; color: var(--text-2); background: rgba(var(--tint), .04); border: 1px solid var(--line-strong); border-radius: 8px;
     height: 28px; padding: 0 10px; margin-bottom: 4px; font-variant-numeric: tabular-nums;
     display: inline-flex; gap: 10px; align-items: center; white-space: nowrap; }
   .web-tywhen.nodate { color: var(--warn); background: var(--warn-bg); border-color: var(--warn-ln); }

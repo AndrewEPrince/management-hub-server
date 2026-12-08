@@ -1,0 +1,437 @@
+// Appearance: each person's light or dark theme, and the franchise's backdrop.
+//
+// The theme is one person's own. It is kept on the server with their other preferences (under
+// "appearance"), so it follows them to every device, and the server writes it onto each page
+// as it sends it (data-theme on <html>), so a page never flashes the other theme first. The
+// switch in the top bar, and Settings > Appearance, change it.
+//
+// The backdrop is the franchise's: the GM chooses it in Settings > Appearance and everyone sees
+// it, on every hub page and on the server's own pages. Each person can turn it off for
+// themselves. It is drawn as fixed layers behind the page (#gm-backdrop): the panels stay
+// solid unless the GM turns glass on, so text always sits on a panel.
+//
+// The same file is loaded by the hub page (as /hub/scripts/web-appearance.js, imported by the
+// bridge) and by the server's own pages (as /appearance.js, imported by setup.js).
+
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) =>
+  ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+
+const PRESETS = [
+  ["aurora", "Aurora", "radial-gradient(ellipse at 20% 0%, rgba(67,214,231,.22), transparent 55%), radial-gradient(ellipse at 85% 10%, rgba(72,137,255,.22), transparent 50%), radial-gradient(ellipse at 60% 110%, rgba(150,110,255,.14), transparent 55%)"],
+  ["ember", "Ember", "radial-gradient(ellipse at 50% 120%, rgba(240,120,60,.28), transparent 60%), radial-gradient(ellipse at 10% 0%, rgba(240,197,111,.12), transparent 45%)"],
+  ["tide", "Tide", "linear-gradient(180deg, rgba(40,110,170,.28), transparent 70%), radial-gradient(ellipse at 80% 100%, rgba(67,214,231,.16), transparent 55%)"],
+  ["kickoff", "Kickoff", "radial-gradient(ellipse at 0% 50%, rgba(70,150,255,.24), transparent 45%), radial-gradient(ellipse at 100% 50%, rgba(255,150,40,.22), transparent 45%)"],
+];
+const KINDS = [
+  ["default", "Default glow", "The app's own faint glow."],
+  ["colour", "Franchise colour", "The glow in a colour from your logo."],
+  ["preset", "Preset", "A gradient made for the app."],
+  ["image", "Your own picture", "Dimmed and softened behind the page."],
+  ["watermark", "Logo watermark", "Your logo, large and faint, in a corner."],
+  ["pattern", "Arena pattern", "A faint hex pattern, like an arena wall."],
+];
+
+let prefs = { theme: document.documentElement.dataset.theme === "light" ? "light" : "dark", backdrop: true };
+let franchise = null;       // what /api/backdrop says: { settings, picture, logo, minImageDim }
+let preview = null;         // settings being tried in Settings, not yet saved
+const themeListeners = new Set();
+
+const theme = () => (document.documentElement.dataset.theme === "light" ? "light" : "dark");
+const rgb = (hex) => { const n = parseInt(hex.slice(1), 16); return `${n >> 16},${(n >> 8) & 255},${n & 255}`; };
+
+function hexPattern() {
+  const [colour, alpha] = theme() === "light" ? ["#0a8fa0", ".16"] : ["#43d6e7", ".09"];
+  return "data:image/svg+xml," + encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="56" height="97" viewBox="0 0 56 97"><path d="M28 0l28 16v32L28 64 0 48V16zM28 64v33" fill="none" stroke="${colour}" stroke-opacity="${alpha}" stroke-width="1.2"/></svg>`);
+}
+
+/** The CSS background for a backdrop, drawn over the theme's own ground colour. */
+function backgroundOf(s, state = franchise) {
+  const glow = (c, a) => `radial-gradient(circle at 58% -15%, rgba(${c},${a}), transparent 30rem)`;
+  switch (s.kind) {
+    case "colour": return `${glow(rgb(s.colour), .22)}, radial-gradient(circle at 0% 110%, rgba(${rgb(s.colour)},.1), transparent 28rem), var(--bg)`;
+    case "preset": return `${(PRESETS.find((p) => p[0] === s.preset) ?? PRESETS[0])[2]}, var(--bg)`;
+    case "image": return state?.picture ? `url("/branding/backdrop?v=${encodeURIComponent(state.picture)}") center / cover no-repeat, var(--bg)` : null;
+    case "watermark": return `${glow("67,214,231", .08)}, var(--bg)`;
+    case "pattern": return `url("${hexPattern()}") 0 0 / 56px 97px, ${glow("67,214,231", .1)}, var(--bg)`;
+    default: return null;
+  }
+}
+
+function layers() {
+  let el = document.getElementById("gm-backdrop");
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "gm-backdrop";
+    el.setAttribute("aria-hidden", "true");
+    el.innerHTML = `<div class="gm-bd-img"></div><img class="gm-bd-mark" alt="" hidden><div class="gm-bd-dim"></div>`;
+    document.body.prepend(el);
+  }
+  return el;
+}
+
+/** Draws the backdrop: the one being tried in Settings, else the franchise's, unless this person turned it off. */
+function paint() {
+  const root = document.documentElement;
+  const s = preview ?? franchise?.settings;
+  const bg = s && (preview || prefs.backdrop !== false) ? backgroundOf(s) : null;
+  root.classList.toggle("gm-has-backdrop", Boolean(bg));
+  root.classList.toggle("gm-glass", Boolean(bg && s.glass));
+  if (!bg) { document.getElementById("gm-backdrop")?.remove(); return; }
+  const el = layers();
+  el.querySelector(".gm-bd-img").style.background = bg;
+  el.style.setProperty("--gm-bd-blur", `${s.kind === "image" ? s.blur : 0}px`);
+  el.style.setProperty("--gm-bd-dim", String((s.dim ?? 0) / 100));
+  const mark = el.querySelector(".gm-bd-mark");
+  const logo = s.kind === "watermark" && franchise?.logo ? `/branding/logo?v=${encodeURIComponent(franchise.logo)}` : null;
+  mark.hidden = !logo;
+  if (logo && mark.getAttribute("src") !== logo) mark.src = logo;
+}
+
+/** Asks the server for the franchise's backdrop and draws it. Called again when the GM saves a new one. */
+export async function refreshBackdrop() {
+  const res = await fetch("/api/backdrop").catch(() => null);
+  if (!res?.ok) return;
+  franchise = await res.json();
+  paint();
+  for (const fn of backdropListeners) fn(franchise);
+}
+const backdropListeners = new Set();
+
+async function loadPrefs() {
+  const res = await fetch("/api/prefs/appearance").catch(() => null);
+  if (!res?.ok) return false;
+  const { value } = await res.json().catch(() => ({}));
+  if (value && typeof value === "object") prefs = { ...prefs, ...value };
+  setTheme(prefs.theme === "light" ? "light" : "dark", false);
+  return true;
+}
+
+async function savePrefs() {
+  const res = await fetch("/api/prefs/appearance", {
+    method: "POST", headers: { "X-GMHub-Request": "1", "Content-Type": "application/json" },
+    body: JSON.stringify({ theme: prefs.theme, backdrop: prefs.backdrop !== false }),
+  }).catch(() => null);
+  return Boolean(res?.ok);
+}
+
+/** Switches the page to a theme; `save` keeps it as this person's own. */
+export function setTheme(next, save = true) {
+  const root = document.documentElement;
+  root.dataset.theme = next;
+  prefs.theme = next;
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", next === "light" ? "#f3f5f7" : "#07090b");
+  paint();   // the pattern and the dim are drawn in the theme's own colours
+  for (const fn of themeListeners) fn(next);
+  return save ? savePrefs() : Promise.resolve(true);
+}
+
+// ---- the switch in the top bar ----
+
+const SUN = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.2M12 19.3v2.2M4.6 4.6l1.6 1.6M17.8 17.8l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.6 19.4l1.6-1.6M17.8 6.2l1.6-1.6"/></svg>`;
+const MOON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>`;
+
+/** A button that flips between light and dark, saved for this person. */
+export function themeToggle() {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "gm-theme-toggle";
+  const draw = () => {
+    const light = theme() === "light";
+    b.innerHTML = light ? MOON : SUN;
+    b.title = light ? "Switch to the dark theme" : "Switch to the light theme";
+    b.setAttribute("aria-label", b.title);
+  };
+  draw();
+  themeListeners.add(draw);
+  b.addEventListener("click", () => setTheme(theme() === "light" ? "dark" : "light"));
+  return b;
+}
+
+// ---- Settings > Appearance ----
+
+/** Up to three strong colours from the franchise's logo, for the colour backdrop. */
+async function logoColours(version) {
+  if (!version) return [];
+  try {
+    const img = new Image();
+    img.src = `/branding/logo?v=${encodeURIComponent(version)}`;
+    await img.decode();
+    const c = document.createElement("canvas"); c.width = c.height = 48;
+    const g = c.getContext("2d", { willReadFrequently: true });
+    g.drawImage(img, 0, 0, 48, 48);
+    const px = g.getImageData(0, 0, 48, 48).data;
+    const buckets = new Map();
+    for (let i = 0; i < px.length; i += 4) {
+      const [r, gr, b, a] = [px[i], px[i + 1], px[i + 2], px[i + 3]];
+      if (a < 200) continue;
+      const max = Math.max(r, gr, b), min = Math.min(r, gr, b);
+      if (max < 60 || max - min < 50) continue;   // near black, white or grey: not a colour
+      const key = `${r >> 5},${gr >> 5},${b >> 5}`;
+      const k = buckets.get(key) ?? { n: 0, r: 0, g: 0, b: 0 };
+      k.n++; k.r += r; k.g += gr; k.b += b;
+      buckets.set(key, k);
+    }
+    const hex = (v) => Math.round(v).toString(16).padStart(2, "0");
+    const found = [];
+    for (const k of [...buckets.values()].sort((a, b) => b.n - a.n)) {
+      const c2 = [k.r / k.n, k.g / k.n, k.b / k.n];
+      if (found.some((f) => Math.abs(f[0] - c2[0]) + Math.abs(f[1] - c2[1]) + Math.abs(f[2] - c2[2]) < 90)) continue;
+      found.push(c2);
+      if (found.length === 3) break;
+    }
+    return found.map((c2) => `#${hex(c2[0])}${hex(c2[1])}${hex(c2[2])}`);
+  } catch { return []; }
+}
+
+/** A picture shrunk to at most 2560 pixels wide, as base64 WebP (JPEG where WebP cannot be made). */
+async function shrink(file) {
+  const bitmap = await createImageBitmap(file);
+  const scale = Math.min(1, 2560 / bitmap.width);
+  const c = document.createElement("canvas");
+  c.width = Math.round(bitmap.width * scale); c.height = Math.round(bitmap.height * scale);
+  c.getContext("2d").drawImage(bitmap, 0, 0, c.width, c.height);
+  let url = c.toDataURL("image/webp", 0.85);
+  if (!url.startsWith("data:image/webp")) url = c.toDataURL("image/jpeg", 0.86);
+  return url.slice(url.indexOf(",") + 1);
+}
+
+async function send(path, body) {
+  const res = await fetch(path, {
+    method: "POST", headers: { "X-GMHub-Request": "1", "Content-Type": "application/json" }, body: JSON.stringify(body ?? {}),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error ?? `The server said no (${res.status}).`);
+  return data;
+}
+
+/**
+ * Fills two Settings sections: Theme (everyone's own) and Backdrop (the GM chooses; everyone
+ * else sees what was chosen). `isGm` decides which.
+ */
+export function mountAppearanceSettings(themeHost, backdropHost, isGm) {
+  // Theme: two choices, saved for this person.
+  const drawTheme = () => {
+    const t = theme();
+    themeHost.innerHTML = `<div class="gm-seg" role="radiogroup" aria-label="Theme">
+        <button type="button" role="radio" data-theme-pick="dark" aria-checked="${t === "dark"}">${MOON}<span>Dark</span></button>
+        <button type="button" role="radio" data-theme-pick="light" aria-checked="${t === "light"}">${SUN}<span>Light</span></button>
+      </div>
+      <p class="set-hint gm-said" role="status"></p>`;
+  };
+  drawTheme();
+  themeListeners.add(drawTheme);
+  themeHost.addEventListener("click", async (e) => {
+    const b = e.target.closest("[data-theme-pick]");
+    if (!b) return;
+    const ok = await setTheme(b.dataset.themePick);
+    const said = themeHost.querySelector(".gm-said");
+    if (said) said.textContent = ok ? "Saved. It follows you to every device you sign in on." : "Not saved: the server could not be reached. Try again.";
+  });
+
+  let draft = null, colours = [], said = "", busy = false;
+
+  const drawBackdrop = () => {
+    const kept = franchise?.settings ?? { kind: "default", dim: 0, blur: 0, glass: false };
+    const s = draft ?? kept;
+    const changed = draft && JSON.stringify(draft) !== JSON.stringify(kept);
+    const mine = `<label class="checkline gm-mine"><input type="checkbox" data-mine ${prefs.backdrop !== false ? "checked" : ""}>
+      <span>Show the franchise's backdrop</span></label>
+      <p class="set-hint">Only for you. Off shows the plain background on every device you sign in on.</p>`;
+    if (!isGm) {
+      const name = KINDS.find((k) => k[0] === kept.kind)?.[1] ?? "Default glow";
+      const extra = kept.kind === "preset" ? `: ${PRESETS.find((p) => p[0] === kept.preset)?.[1] ?? ""}` : "";
+      backdropHost.innerHTML = `<p class="gm-now">The GM has chosen <b>${esc(name + extra)}</b>.</p>${mine}`;
+      return;
+    }
+    const min = s.kind === "image" ? franchise?.minImageDim ?? 40 : 0;
+    const opts = s.kind === "colour"
+      ? `<div class="gm-opts">${(colours.length ? colours : ["#43d6e7"]).map((c) =>
+          `<button type="button" class="gm-chip" data-colour="${c}" aria-pressed="${s.colour === c}"><i style="background:${c}"></i>${c === "#43d6e7" && !colours.length ? "App cyan" : "From your logo"}</button>`).join("")}
+          <label class="gm-chip gm-pick"><input type="color" data-colour-input value="${esc(s.colour ?? "#43d6e7")}">Any colour</label></div>`
+      : s.kind === "preset"
+        ? `<div class="gm-opts">${PRESETS.map(([k, n]) => `<button type="button" class="gm-chip" data-preset="${k}" aria-pressed="${s.preset === k}">${n}</button>`).join("")}</div>`
+        : s.kind === "image"
+          ? `<div class="gm-opts"><label class="gm-upload"><input type="file" data-picture accept="image/png,image/jpeg,image/webp">${franchise?.picture ? "Choose another picture" : "Upload a picture"}</label>
+              ${franchise?.picture ? `<button type="button" class="gm-chip" data-remove-picture>Remove the picture</button>` : ""}</div>
+              <p class="set-hint">PNG, JPG or WebP. It is shrunk to 2560 pixels wide and kept on this server.</p>`
+          : s.kind === "watermark" && !franchise?.logo
+            ? `<p class="set-hint gm-warn">Put up a franchise logo first, under Franchise logo.</p>` : "";
+    backdropHost.innerHTML = `
+      <div class="gm-kinds">${KINDS.map(([k, n, note]) => `<button type="button" data-kind="${k}" aria-pressed="${s.kind === k}">
+        <span class="gm-sw" data-sw="${k}"></span><span><b>${n}</b><small>${note}</small></span></button>`).join("")}</div>
+      ${opts}
+      <div class="gm-sliders">
+        <label class="gm-slider"><span>Dim <em>${s.dim}%</em></span><input type="range" data-dim min="${min}" max="90" step="5" value="${Math.max(s.dim, min)}" ${s.kind === "default" ? "disabled" : ""}></label>
+        <label class="gm-slider"><span>Blur <em>${s.kind === "image" ? s.blur : 0}px</em></span><input type="range" data-blur min="0" max="20" step="1" value="${s.kind === "image" ? s.blur : 0}" ${s.kind === "image" ? "" : "disabled"}></label>
+      </div>
+      ${s.kind === "image" ? `<p class="set-hint">A picture can't be dimmed below ${min}%, so text stays readable.</p>` : ""}
+      <label class="checkline"><input type="checkbox" data-glass ${s.glass ? "checked" : ""} ${s.kind === "default" ? "disabled" : ""}><span>Glass panels: the backdrop shows faintly through them</span></label>
+      <div class="gm-actions">
+        <button type="button" class="primary" data-save ${changed && !busy ? "" : "disabled"}>Save for everyone</button>
+        <button type="button" data-undo ${changed && !busy ? "" : "disabled"}>Undo changes</button>
+        <span class="set-hint gm-said" role="status">${esc(said)}</span>
+      </div>
+      <p class="set-hint">Changes show on this page as you make them. Everyone on the team sees the backdrop once you save.</p>
+      ${mine}`;
+    for (const sw of backdropHost.querySelectorAll("[data-sw]")) {
+      const k = sw.dataset.sw;
+      const bg = k === "watermark" ? (franchise?.logo ? `url("/branding/logo?v=${encodeURIComponent(franchise.logo)}") center / 70% no-repeat, var(--inset)` : "var(--inset)")
+        : backgroundOf({ kind: k, colour: s.colour ?? colours[0] ?? "#43d6e7", preset: s.preset ?? "aurora" }, franchise ?? {})
+          ?? (k === "image" ? "linear-gradient(135deg, var(--inset), var(--hover))" : `radial-gradient(circle at 60% 0%, rgba(67,214,231,.2), transparent 70%), var(--bg)`);
+      sw.style.background = bg;
+    }
+  };
+
+  const tryOut = (next) => {
+    draft = next;
+    preview = draft;
+    said = "";
+    paint();
+    drawBackdrop();
+  };
+  const current = () => ({ ...(draft ?? franchise?.settings ?? { kind: "default", dim: 0, blur: 0, glass: false }) });
+
+  backdropHost.addEventListener("click", async (e) => {
+    const t = e.target;
+    const kind = t.closest("[data-kind]")?.dataset.kind;
+    if (kind) {
+      const s = current();
+      s.kind = kind;
+      if (kind === "colour") s.colour ??= colours[0] ?? "#43d6e7";
+      if (kind === "preset") s.preset ??= "aurora";
+      if (kind === "image") { s.dim = Math.max(s.dim || 55, franchise?.minImageDim ?? 40); s.blur = s.blur || 6; }
+      return tryOut(s);
+    }
+    const colour = t.closest("[data-colour]")?.dataset.colour;
+    if (colour) return tryOut({ ...current(), colour });
+    const preset = t.closest("[data-preset]")?.dataset.preset;
+    if (preset) return tryOut({ ...current(), preset });
+    if (t.closest("[data-undo]")) { draft = null; preview = null; said = ""; paint(); return drawBackdrop(); }
+    if (t.closest("[data-remove-picture]")) {
+      busy = true; drawBackdrop();
+      try { await send("/api/backdrop/picture/remove"); said = "Picture removed."; draft = null; preview = null; await refreshBackdrop(); }
+      catch (err) { said = err.message; }
+      busy = false; return drawBackdrop();
+    }
+    if (t.closest("[data-save]") && draft) {
+      busy = true; drawBackdrop();
+      try { await send("/api/backdrop", draft); said = "Saved. Everyone on the team sees it now."; draft = null; preview = null; await refreshBackdrop(); }
+      catch (err) { said = err.message; }
+      busy = false; return drawBackdrop();
+    }
+  });
+  // While a slider or the colour picker is being dragged, only the page and the slider's own
+  // number change: drawing the section again would drop the slider from under the pointer.
+  backdropHost.addEventListener("input", (e) => {
+    const t = e.target;
+    const next = t.matches("[data-dim]") ? { dim: Number(t.value) }
+      : t.matches("[data-blur]") ? { blur: Number(t.value) }
+      : t.matches("[data-colour-input]") ? { colour: t.value.toLowerCase() } : null;
+    if (!next) return;
+    draft = { ...current(), ...next };
+    preview = draft;
+    paint();
+    const label = t.closest(".gm-slider")?.querySelector("em");
+    if (label) label.textContent = t.matches("[data-dim]") ? `${t.value}%` : `${t.value}px`;
+    for (const b of backdropHost.querySelectorAll("[data-save], [data-undo]")) b.disabled = busy;
+  });
+  backdropHost.addEventListener("change", async (e) => {
+    const t = e.target;
+    if (t.matches("[data-dim], [data-blur]")) return drawBackdrop();
+    if (t.matches("[data-colour-input]")) return tryOut({ ...current(), colour: t.value.toLowerCase() });
+    if (t.matches("[data-glass]")) return tryOut({ ...current(), glass: t.checked });
+    if (t.matches("[data-mine]")) {
+      prefs.backdrop = t.checked;
+      paint();
+      said = (await savePrefs()) ? (t.checked ? "The backdrop is back on for you." : "The backdrop is off for you.") : "Not saved: the server could not be reached.";
+      return drawBackdrop();
+    }
+    if (t.matches("[data-picture]") && t.files?.[0]) {
+      busy = true; said = "Uploading…"; drawBackdrop();
+      try {
+        const image = await shrink(t.files[0]);
+        await send("/api/backdrop/picture", { image });
+        await refreshBackdrop();
+        said = "Picture uploaded. Save to show it to everyone.";
+        busy = false;
+        return tryOut({ ...current(), kind: "image", dim: Math.max(current().dim || 55, franchise?.minImageDim ?? 40), blur: current().blur || 6 });
+      } catch (err) { said = err.message || "That picture could not be read."; }
+      busy = false; drawBackdrop();
+    }
+  });
+
+  // The logo's colours are looked for once the franchise's backdrop (which names the logo) is known.
+  let lookedFor = null;
+  const findColours = () => {
+    if (!franchise?.logo || lookedFor === franchise.logo) return;
+    lookedFor = franchise.logo;
+    logoColours(franchise.logo).then((c) => { colours = c; if (!busy) drawBackdrop(); });
+  };
+  backdropListeners.add(() => { findColours(); if (!draft) drawBackdrop(); });
+  findColours();
+  drawBackdrop();
+}
+
+// ---- the layers' own look ----
+
+const style = document.createElement("style");
+style.textContent = `
+  #gm-backdrop { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; background: var(--bg); }
+  :root.gm-has-backdrop body { background: none; }
+  .gm-bd-img { position: absolute; inset: calc(var(--gm-bd-blur, 0px) * -2.5); filter: blur(var(--gm-bd-blur, 0px)); transition: filter .25s; }
+  .gm-bd-mark { position: absolute; right: -6vw; bottom: -14vh; width: min(46vw, 900px); height: auto; opacity: .07; }
+  html[data-theme="light"] .gm-bd-mark { opacity: .09; }
+  .gm-bd-dim { position: absolute; inset: 0; background: rgb(var(--ground, 7, 9, 11)); opacity: var(--gm-bd-dim, 0); transition: opacity .25s; }
+  /* Glass: the surfaces let the backdrop through, softened. Written as :root.gm-glass and put
+     after the shell's sheet, so it outranks the light theme's own --surface as well. */
+  :root.gm-glass { --surface: rgba(var(--surface-rgb, 18, 21, 24), .8); }
+  html.gm-glass .panel, html.gm-glass .set-block, html.gm-glass .ll-card, html.gm-glass .stat-card, html.gm-glass .card { backdrop-filter: blur(14px); }
+
+  button.gm-theme-toggle { flex: none; width: 36px; height: 36px; min-height: 0; padding: 0; display: grid; place-items: center;
+    border: 1px solid var(--line-strong); border-radius: 10px; background: rgba(var(--tint, 255, 255, 255), .03); color: var(--dim); cursor: pointer; }
+  button.gm-theme-toggle:hover:not(:disabled) { color: var(--text); background: rgba(var(--tint, 255, 255, 255), .06); border-color: var(--line-strong); }
+  button.gm-theme-toggle svg { width: 17px; height: 17px; }
+
+  .gm-seg { display: inline-flex; gap: 4px; padding: 4px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--inset); }
+  .gm-seg button { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 16px; border: 1px solid transparent; border-radius: 9px;
+    background: transparent; color: var(--dim); font: inherit; font-size: .84rem; font-weight: 550; cursor: pointer; }
+  .gm-seg button svg { width: 16px; height: 16px; }
+  .gm-seg button[aria-checked="true"] { color: var(--text); background: var(--surface); border-color: var(--line-strong); box-shadow: 0 1px 2px rgba(0,0,0,.15); }
+  .gm-kinds { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; margin: 4px 0 12px; }
+  .gm-kinds button { display: grid; grid-template-columns: 44px 1fr; gap: 12px; align-items: center; min-height: 58px; padding: 7px 12px 7px 7px; text-align: left;
+    border: 1px solid var(--line); border-radius: 12px; background: rgba(var(--tint, 255, 255, 255), .02); color: var(--text-2); font: inherit; cursor: pointer; }
+  .gm-kinds button:hover { background: rgba(var(--tint, 255, 255, 255), .045); }
+  .gm-kinds button[aria-pressed="true"] { border-color: var(--accent-ln); background: var(--accent-bg); color: var(--text); }
+  .gm-kinds b { display: block; font-size: .84rem; font-weight: 650; }
+  .gm-kinds small { display: block; color: var(--dim); font-size: .74rem; line-height: 1.35; }
+  .gm-sw { width: 44px; height: 44px; border-radius: 9px; border: 1px solid var(--line-strong); }
+  .gm-opts { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
+  .gm-chip { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 12px; border-radius: 9px; border: 1px solid var(--line-strong);
+    background: rgba(var(--tint, 255, 255, 255), .03); color: var(--text-2); font: inherit; font-size: .8rem; cursor: pointer; }
+  .gm-chip[aria-pressed="true"] { border-color: var(--accent-ln); background: var(--accent-bg); color: var(--accent-soft); }
+  .gm-chip i { width: 14px; height: 14px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(0,0,0,.2); }
+  .gm-pick input { width: 22px; height: 22px; padding: 0; border: 0; background: none; cursor: pointer; }
+  .gm-upload { display: inline-flex; align-items: center; min-height: 36px; padding: 0 14px; border: 1px dashed var(--accent-ln); border-radius: 9px;
+    color: var(--accent-soft); font-size: .8rem; cursor: pointer; }
+  .gm-upload input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+  .gm-upload:focus-within { outline: 2px solid var(--accent-ln); outline-offset: 2px; }
+  .gm-sliders { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 20px; max-width: 560px; }
+  .gm-slider { display: grid; gap: 0; font-size: .8rem; color: var(--text-2); }
+  .gm-slider span { display: flex; justify-content: space-between; }
+  .gm-slider em { font-style: normal; color: var(--dim); font-variant-numeric: tabular-nums; }
+  /* The shell's slider (a 4px track under a 22px thumb) needs room above and below for its thumb. */
+  .gm-slider input[type="range"] { margin: 14px 0 12px; }
+  .gm-sliders + .set-hint, .gm-sliders + .checkline { margin-top: 6px; }
+  .gm-slider input:disabled { opacity: .35; }
+  .gm-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 14px 0 4px; }
+  .gm-actions .gm-said { margin: 0; }
+  .gm-now { margin: 0 0 10px; color: var(--text-2); }
+  .gm-warn { color: var(--warn); }
+  .gm-mine { margin-top: 16px; }
+  @media (max-width: 760px) { .gm-sliders { grid-template-columns: 1fr; } .gm-kinds { grid-template-columns: 1fr; } }
+  @media (prefers-reduced-motion: reduce) { .gm-bd-img, .gm-bd-dim { transition: none; } }`;
+document.head.appendChild(style);
+
+// On load: the person's own choices (when signed in), then the franchise's backdrop.
+loadPrefs().finally(() => refreshBackdrop());

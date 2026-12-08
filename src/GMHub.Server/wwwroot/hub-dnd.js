@@ -523,9 +523,9 @@ function css() { return `
     border-radius: 6px; background: var(--crit-bg); border: 1px solid var(--crit-ln); color: var(--crit); font-variant-numeric: tabular-nums; line-height: 1; }
   button.ll-opt.dnd-opt b:empty { display: none; }
   button.ll-opt.dnd-opt.on { background: var(--crit-bg); color: var(--crit); border-color: var(--crit-ln); box-shadow: none; }
-  button.ll-opt.dnd-opt.on::before { background: var(--crit); box-shadow: 0 0 12px rgba(237, 157, 157, .6); }
+  button.ll-opt.dnd-opt.on::before { background: var(--crit); box-shadow: 0 0 12px color-mix(in srgb, var(--crit) 60%, transparent); }
   .ll-qin.dnd-qin { border-color: var(--crit-ln); }
-  .ll-qin.dnd-qin:focus { border-color: var(--crit-ln); box-shadow: 0 0 0 3px rgba(237, 157, 157, .12); }
+  .ll-qin.dnd-qin:focus { border-color: var(--crit-ln); box-shadow: 0 0 0 3px var(--crit-bg); }
   /* The rail is narrow, so the results fit inside it: the name, then tier and MMR. */
   .ll-results[data-dnd-results] { width: auto; right: 0; }
   .ll-results[data-dnd-results] button.ll-result { grid-template-columns: minmax(0, 1fr) auto; }
@@ -540,7 +540,7 @@ function css() { return `
   .dnd-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(272px, 1fr)); gap: 12px; align-items: start; }
   .dnd-cards.phone { grid-template-columns: minmax(0, 1fr); gap: 10px; }
   .dnd-card { position: relative; border: 1px solid var(--line); border-left: 3px solid var(--crit); border-radius: var(--radius); padding: 14px;
-    background: linear-gradient(150deg, rgba(255,255,255,.017), transparent 48%), var(--surface); display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+    background: linear-gradient(150deg, rgba(var(--tint), .017), transparent 48%), var(--surface); display: flex; flex-direction: column; gap: 10px; min-width: 0; }
   .dnd-top, .dnd-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .dnd-sp { flex: 1; }
   .dnd-name { font-size: .92rem; font-weight: 650; letter-spacing: -.02em; color: var(--text); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -551,42 +551,46 @@ function css() { return `
   .dnd-cs { font-size: .74rem; }
   .dnd-kept { font-size: .74rem; }
   textarea.dnd-reason { display: block; width: 100%; box-sizing: border-box; resize: none; overflow: hidden; font: inherit; font-size: .84rem;
-    line-height: 1.45; color: var(--text-2); background: #111417; border: 1px solid var(--line-strong); border-radius: 10px; padding: 7px 11px; min-height: 56px;
+    line-height: 1.45; color: var(--text-2); background: var(--field); border: 1px solid var(--line-strong); border-radius: 10px; padding: 7px 11px; min-height: 56px;
     transition: border-color .15s; }
-  textarea.dnd-reason:hover { border-color: rgba(255,255,255,.16); }
-  textarea.dnd-reason:focus { outline: none; border-color: var(--accent-ln); box-shadow: 0 0 0 3px rgba(67,214,231,.12); background: #111417; }
+  textarea.dnd-reason:hover { border-color: rgba(var(--tint), .16); }
+  textarea.dnd-reason:focus { outline: none; border-color: var(--accent-ln); box-shadow: 0 0 0 3px var(--accent-bg); background: var(--field); }
   .dnd-saved { font-size: .72rem; color: var(--faint); }
   .dnd-saved.ok { color: var(--ok); }
   .dnd-saved.bad { color: var(--crit); }
   button.dnd-off { display: inline-flex; align-items: center; height: 30px; padding: 0 10px; font-size: .76rem; font-weight: 550; border-radius: 8px;
-    border: 1px solid var(--line-strong); background: rgba(255,255,255,.04); color: var(--text-2); white-space: nowrap; cursor: pointer; }
-  button.dnd-off:hover:not(:disabled) { color: var(--text); border-color: rgba(255,255,255,.16); background: rgba(255,255,255,.08); }
+    border: 1px solid var(--line-strong); background: rgba(var(--tint), .04); color: var(--text-2); white-space: nowrap; cursor: pointer; }
+  button.dnd-off:hover:not(:disabled) { color: var(--text); border-color: rgba(var(--tint), .16); background: rgba(var(--tint), .08); }
   .dnd-empty { margin: 0; padding: 48px 20px; color: var(--dim); font-size: .86rem; text-align: center; }
 
   /* The reason question (from the longlist or a tryout). */
   .dnd-scrim { z-index: 60; background: rgba(4, 6, 8, .72); backdrop-filter: blur(6px); padding: 20px; }
+  /* A near-black scrim reads as a black sheet over a light page, so light dims it gently instead. */
+  :root[data-theme="light"] .dnd-scrim { background: rgba(16, 24, 32, .32); }
   .dnd-scrim .bd-dialog { max-width: 520px; padding: 0; gap: 0; border: 1px solid var(--line-strong); border-radius: 16px; overflow: hidden;
-    background: linear-gradient(150deg, rgba(255,255,255,.02), transparent 48%), var(--surface); box-shadow: var(--shadow-pop); }
+    background: linear-gradient(150deg, rgba(var(--tint), .02), transparent 48%), var(--surface); box-shadow: var(--shadow-pop); }
   .dnd-scrim .bd-dialoghead { align-items: center; gap: 12px; padding: 16px 20px; border-bottom: 1px solid var(--line); }
   .dnd-scrim .bd-dialoghead h3 { margin: 0; flex: 1; min-width: 0; font-size: 1rem; font-weight: 650; letter-spacing: -.03em; }
   .dnd-scrim .bd-dialoghead .bd-close { width: 35px; height: 35px; display: grid; place-items: center; margin-left: auto; padding: 0; font-size: 18px; line-height: 1;
     border: 1px solid transparent; border-radius: 9px; background: transparent; color: var(--dim); }
-  .dnd-scrim .bd-dialoghead .bd-close:hover { color: var(--text); border-color: var(--line); background: rgba(255,255,255,.035); }
+  .dnd-scrim .bd-dialoghead .bd-close:hover { color: var(--text); border-color: var(--line); background: rgba(var(--tint), .035); }
   .dnd-scrim .bd-field { gap: 5px; padding: 18px 20px 0; }
   .dnd-scrim .bd-field > span { font-size: .76rem; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--dim); }
   .dnd-scrim textarea { box-sizing: border-box; min-height: 72px; padding: 7px 11px; font-size: .84rem; line-height: 1.45; border-radius: 10px;
-    border: 1px solid var(--line-strong); background: #111417; color: var(--text-2); }
+    border: 1px solid var(--line-strong); background: var(--field); color: var(--text-2); }
   .dnd-hint { padding: 8px 20px 0; font-size: .74rem; color: var(--faint); line-height: 1.45; }
   .dnd-err { padding: 6px 20px 0; font-size: .76rem; color: var(--crit); }
   .dnd-err:empty { display: none; }
   .dnd-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; padding: 14px 20px; border-top: 1px solid var(--line); }
   .dnd-foot button { display: inline-flex; align-items: center; justify-content: center; height: 36px; padding: 0 14px; font-size: .82rem; font-weight: 550;
-    border: 1px solid var(--line-strong); border-radius: 10px; background: rgba(255,255,255,.04); color: var(--text-2); white-space: nowrap; }
-  .dnd-foot button:hover:not(:disabled) { background: rgba(255,255,255,.08); border-color: rgba(255,255,255,.16); color: var(--text); }
+    border: 1px solid var(--line-strong); border-radius: 10px; background: rgba(var(--tint), .04); color: var(--text-2); white-space: nowrap; }
+  .dnd-foot button:hover:not(:disabled) { background: rgba(var(--tint), .08); border-color: rgba(var(--tint), .16); color: var(--text); }
   .dnd-foot button.dnd-go { color: var(--crit); border-color: var(--crit-ln); background: var(--crit-bg); font-weight: 600; }
-  .dnd-foot button.dnd-go:hover:not(:disabled) { background: rgba(237,157,157,.2); border-color: var(--crit-ln); color: #ffb9b9; }
+  .dnd-foot button.dnd-go:hover:not(:disabled) { background: color-mix(in srgb, var(--crit) 20%, transparent); border-color: var(--crit-ln); color: #ffb9b9; }
+  /* The pale pink hover text would vanish on white, so light deepens the red instead. */
+  :root[data-theme="light"] .dnd-foot button.dnd-go:hover:not(:disabled) { background: color-mix(in srgb, var(--crit) 14%, transparent); color: #a3302b; }
 
-  .dnd-toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 70; background: rgba(23, 26, 30, .97); border: 1px solid var(--line-strong);
+  .dnd-toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 70; background: var(--raised); border: 1px solid var(--line-strong);
     color: var(--text-2); border-radius: 12px; padding: 11px 14px; font-family: var(--font); font-size: .8rem; line-height: 1.4; display: flex; gap: 14px; align-items: center;
     box-shadow: var(--shadow-pop); max-width: calc(100% - 24px); }
   .dnd-toast button { background: none; border: 0; color: var(--accent); font: inherit; font-weight: 650; cursor: pointer; padding: 0; border-radius: 0; }

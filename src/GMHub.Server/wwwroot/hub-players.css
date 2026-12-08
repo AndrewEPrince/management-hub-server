@@ -8,6 +8,24 @@
    ========================================================================== */
 
 /* ================= PLAYERS ================= */
+/* This page's own colours, kept as tokens so the light theme can change them without a rule
+   that outranks the cells' other colours. --pv-num is the stat numbers, a step below a name and
+   a step above the dim labels, a step the shell has no token for. The sticky pin and name cells
+   need a solid ground, so the faint row stripe and the cyan of a pinned row are mixed onto the
+   panel surface by hand: --pv-odd-solid and --pv-pin-solid. --pv-pin-wash is the pinned wash on
+   the cells that scroll, in the accent's hue for each theme. */
+:root {
+  --pv-num: #aeb4b8;
+  --pv-pin-wash: rgba(67, 214, 231, .05);
+  --pv-odd-solid: #141719;
+  --pv-pin-solid: #15201f;
+}
+:root[data-theme="light"] {
+  --pv-num: #3e4852;
+  --pv-pin-wash: rgba(8, 151, 170, .06);
+  --pv-odd-solid: #fbfcfc;
+  --pv-pin-solid: #f1f9fa;
+}
 #view-players { height: 100%; }
 /* The tab's own container has to pass that height on. Without this the two panes below grow
    to the full length of the player list — 30,000px for 1,300 players — and the whole page
@@ -17,7 +35,7 @@
 .pv-shell { display: grid; grid-template-columns: minmax(248px, 19%) minmax(0, 1fr); height: 100%; }
 
 /* ---- left: the filter rail ---- */
-.pv-side { border-right: 1px solid var(--line); display: flex; flex-direction: column; overflow-y: auto; overflow-x: hidden; background: rgba(255, 255, 255, .008); }
+.pv-side { border-right: 1px solid var(--line); display: flex; flex-direction: column; overflow-y: auto; overflow-x: hidden; background: rgba(var(--tint), .008); }
 .pv-search { padding: 10px 14px; border-bottom: 1px solid var(--line); }
 #pv-q { width: 100%; font-size: .8rem; padding: 6px 10px; }
 
@@ -36,11 +54,11 @@
 button.pv-chip {
   display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 9px;
   border: 1px solid var(--line); border-radius: 99px;
-  background: rgba(255, 255, 255, .03); color: var(--dim);
+  background: rgba(var(--tint), .03); color: var(--dim);
   font-size: .72rem; font-family: inherit; line-height: 1; white-space: nowrap; cursor: pointer;
   transition: border-color .15s ease, background-color .15s ease, color .15s ease;
 }
-button.pv-chip:hover { color: var(--text-2); border-color: var(--line-strong); background: rgba(255, 255, 255, .04); }
+button.pv-chip:hover { color: var(--text-2); border-color: var(--line-strong); background: rgba(var(--tint), .04); }
 button.pv-chip.on { background: var(--accent-bg); border-color: var(--accent-ln); color: var(--accent-soft); }
 button.pv-chip .n { color: var(--faint); font-size: .66rem; margin-left: 0; font-variant-numeric: tabular-nums; }
 button.pv-chip.on .n { color: var(--accent-soft); opacity: .85; }
@@ -60,8 +78,8 @@ button.pv-row {
   border-bottom: 1px solid var(--line-soft); border-radius: 0; font-family: inherit;
   cursor: pointer;
 }
-button.pv-row:hover { background: rgba(255, 255, 255, .035); border-color: var(--line-soft); }
-button.pv-row.sel { background: linear-gradient(90deg, rgba(67, 214, 231, .14), rgba(255, 255, 255, .055)); box-shadow: inset 2px 0 0 var(--accent); }
+button.pv-row:hover { background: rgba(var(--tint), .035); border-color: var(--line-soft); }
+button.pv-row.sel { background: linear-gradient(90deg, var(--accent-bg), rgba(var(--tint), .055)); box-shadow: inset 2px 0 0 var(--accent); }
 .pv-name { font-size: .82rem; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pv-mmr { font-size: .78rem; color: var(--text); font-variant-numeric: tabular-nums; }
 .pv-meta { font-size: .7rem; color: var(--faint); grid-column: 1; }
@@ -69,7 +87,7 @@ button.pv-row.sel { background: linear-gradient(90deg, rgba(67, 214, 231, .14), 
    purple renewed. */
 .pv-st {
   display: inline-flex; align-items: center; height: 22px; padding: 0 8px;
-  border: 1px solid var(--line-strong); border-radius: 6px; background: rgba(255, 255, 255, .04);
+  border: 1px solid var(--line-strong); border-radius: 6px; background: rgba(var(--tint), .04);
   color: var(--dim); font-size: .68rem; font-weight: 650; letter-spacing: .02em; line-height: 1; white-space: nowrap;
 }
 .pv-st.rostered { color: var(--ok); border-color: var(--ok-ln); background: var(--ok-bg); }
@@ -99,7 +117,7 @@ button.pv-row .pv-st { height: auto; padding: 0; border: 0; background: none; fo
 .pv-sp { flex: 1; }
 button.pv-nav {
   display: inline-flex; align-items: center; justify-content: center; height: 30px; min-width: 30px; padding: 0 10px;
-  border: 1px solid var(--line-strong); border-radius: 8px; background: rgba(255, 255, 255, .04);
+  border: 1px solid var(--line-strong); border-radius: 8px; background: rgba(var(--tint), .04);
   color: var(--text-2); font-size: .82rem; line-height: 1;
 }
 button.pv-nav + button.pv-nav { margin-left: -6px; }
@@ -111,12 +129,12 @@ button.pv-nav + button.pv-nav { margin-left: -6px; }
   display: inline-flex; align-items: stretch;
   border: 1px solid var(--line-strong); border-radius: 99px; overflow: hidden; font-size: .72rem;
 }
-.pv-dc:hover { border-color: rgba(255, 255, 255, .16); }
+.pv-dc:hover { border-color: rgba(var(--tint), .16); }
 .pv-dc button {
   height: 26px; padding: 0 9px; color: var(--dim); font-size: inherit; line-height: 1;
-  background: rgba(255, 255, 255, .03); border: 0; border-radius: 0;
+  background: rgba(var(--tint), .03); border: 0; border-radius: 0;
 }
-.pv-dc button:hover { color: var(--text); background: rgba(255, 255, 255, .07); border-color: transparent; }
+.pv-dc button:hover { color: var(--text); background: rgba(var(--tint), .07); border-color: transparent; }
 .pv-dc button.pv-dc-open { font-variant-numeric: tabular-nums; }
 /* The divider lives on the copy segment so the chip keeps one outer border. Selector has to
    out-specify `.pv-dc button { border: 0 }` above, or the divider silently never draws. */
@@ -128,7 +146,7 @@ button.pv-nav + button.pv-nav { margin-left: -6px; }
 .pv-block {
   margin-bottom: 14px; padding: 16px 18px; min-width: 0;
   border: 1px solid var(--line); border-radius: var(--radius);
-  background: linear-gradient(150deg, rgba(255, 255, 255, .017), transparent 48%), var(--surface);
+  background: linear-gradient(150deg, rgba(var(--tint), .017), transparent 48%), var(--surface);
 }
 .pv-block h2 {
   font-size: .88rem; font-weight: 650; letter-spacing: -.025em; text-transform: none;
@@ -139,21 +157,25 @@ button.pv-nav + button.pv-nav { margin-left: -6px; }
 
 /* ---- radar ---- */
 .pv-radar { width: 100%; max-width: 340px; display: block; }
-.pv-grid { fill: none; stroke: rgba(255, 255, 255, .06); }
-.pv-spoke { stroke: rgba(255, 255, 255, .08); }
+.pv-grid { fill: none; stroke: rgba(var(--tint), .06); }
+.pv-spoke { stroke: rgba(var(--tint), .08); }
 /* The tier median. A real shape now rather than a ring at the halfway mark, so it is drawn a
    little stronger — it is the thing the player's shape is read against. */
-.pv-peer { fill: rgba(255, 255, 255, .05); stroke: var(--faint); stroke-dasharray: 4 3; stroke-width: 1.2; }
+.pv-peer { fill: rgba(var(--tint), .05); stroke: var(--faint); stroke-dasharray: 4 3; stroke-width: 1.2; }
 /* Marks an axis where a lower number is the better one, and the plot is flipped to match. */
 .pv-axisf { fill: var(--faint); font-size: 7px; }
 span.pv-axisf { color: var(--faint); font-size: 9px; }
 .pv-me { fill: rgba(67, 214, 231, .16); stroke: var(--accent-soft); stroke-width: 2; filter: drop-shadow(0 0 4px rgba(67, 214, 231, .55)); }
+/* By day the cyan becomes the deeper light-theme teal, and the glow is kept faint: a strong
+   halo on white reads as a blur rather than a light. */
+:root[data-theme="light"] .pv-me { fill: rgba(8, 151, 170, .14); filter: drop-shadow(0 0 3px rgba(8, 151, 170, .3)); }
 .pv-axis { fill: var(--dim); font-size: 9.5px; font-family: var(--font); }
 .pv-axis.none { fill: var(--ghost); }
 
 .pv-legend { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 7px; font-size: .68rem; line-height: 1.6; color: var(--faint); margin: 8px 0 0; }
 .pv-key { width: 8px; height: 8px; border-radius: 2px; display: inline-block; }
 .pv-key.me { background: var(--accent-soft); box-shadow: 0 0 8px rgba(112, 240, 239, .4); }
+:root[data-theme="light"] .pv-key.me { box-shadow: 0 0 6px rgba(8, 151, 170, .3); }
 .pv-key.peer { background: transparent; border: 1px dashed var(--faint); }
 .pv-peers { margin-left: auto; }
 .pv-warn { font-size: .72rem; color: var(--warn); line-height: 1.5; margin: 8px 0 0; }
@@ -187,6 +209,7 @@ span.pv-axisf { color: var(--faint); font-size: 9px; }
 .pv-spark polyline { fill: none; stroke-width: 1.5; }
 /* The glowing-line style: the rising series in cyan with a soft glow, a falling one in amber. */
 .pv-spark.up polyline, .pv-spark.up circle { stroke: var(--accent-soft); fill: var(--accent-soft); filter: drop-shadow(0 0 3px rgba(112, 240, 239, .55)); }
+:root[data-theme="light"] .pv-spark.up polyline, :root[data-theme="light"] .pv-spark.up circle { filter: drop-shadow(0 0 2px rgba(8, 151, 170, .3)); }
 .pv-spark.up polyline { fill: none; }
 .pv-spark.down polyline { stroke: var(--warn); fill: none; }
 .pv-spark.down circle { fill: var(--warn); }
@@ -204,7 +227,7 @@ span.pv-axisf { color: var(--faint); font-size: 9px; }
 .pv-seasons th:first-child, .pv-seasons th.pv-l { text-align: left; }
 .pv-seasons td {
   padding: 7px 8px; text-align: right; border-top: 1px solid var(--line-soft); border-bottom: 0;
-  color: #aeb4b8; font-variant-numeric: tabular-nums; white-space: nowrap;
+  color: var(--pv-num); font-variant-numeric: tabular-nums; white-space: nowrap;
 }
 .pv-seasons tbody tr:first-child td { border-top: 0; }
 .pv-seasons td:first-child, .pv-seasons td.pv-tier { text-align: left; color: var(--text); }
@@ -214,13 +237,13 @@ span.pv-axisf { color: var(--faint); font-size: 9px; }
   text-align: left; color: var(--faint); max-width: 190px; font-weight: 400;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.pv-seasons tbody tr:hover td { background: rgba(255, 255, 255, .025); }
+.pv-seasons tbody tr:hover td { background: rgba(var(--tint), .025); }
 
 @media (max-width: 1200px) {
   .pv-top { grid-template-columns: 1fr; }
 }
 .pv-radar { max-width: 420px; }
-.pv-spoke.none { stroke: rgba(255, 255, 255, .05); stroke-dasharray: 3 3; }
+.pv-spoke.none { stroke: rgba(var(--tint), .05); stroke-dasharray: 3 3; }
 .pv-me.thin { fill: none; }
 .pv-axisn { fill: var(--faint); font-size: 8.5px; }
 /* ---- spreadsheet view of the pool ---- */
@@ -231,10 +254,10 @@ button.pv-back {
   background: none; border: 1px solid transparent; color: var(--dim);
   font-size: .76rem; font-family: inherit; cursor: pointer;
 }
-button.pv-back:hover { background: rgba(255, 255, 255, .05); border-color: transparent; color: var(--text); }
+button.pv-back:hover { background: rgba(var(--tint), .05); border-color: transparent; color: var(--text); }
 button.pv-tab {
   height: 30px; padding: 0 12px; border-radius: 8px;
-  background: rgba(255, 255, 255, .04); border: 1px solid var(--line-strong); color: var(--dim);
+  background: rgba(var(--tint), .04); border: 1px solid var(--line-strong); color: var(--dim);
   font-size: .76rem; font-family: inherit; cursor: pointer;
 }
 button.pv-tab.on { background: var(--accent-bg); border-color: var(--accent-ln); color: var(--accent-soft); }
@@ -244,7 +267,7 @@ button.pv-tab.on { background: var(--accent-bg); border-color: var(--accent-ln);
 .tb-wrap {
   flex: 1; display: flex; flex-direction: column; min-height: 0; padding: 0;
   border: 1px solid var(--line); border-radius: var(--radius);
-  background: linear-gradient(150deg, rgba(255, 255, 255, .017), transparent 48%), var(--surface);
+  background: linear-gradient(150deg, rgba(var(--tint), .017), transparent 48%), var(--surface);
   box-shadow: var(--shadow); overflow: hidden;
 }
 
@@ -278,7 +301,7 @@ button.tb-th.on { color: var(--text-2); }
 button.tb-th i { font-style: normal; margin-left: 4px; color: var(--accent); font-size: .7rem; }
 
 .tb-td {
-  padding: 7px 8px; font-size: .73rem; text-align: right; color: #aeb4b8;
+  padding: 7px 8px; font-size: .73rem; text-align: right; color: var(--pv-num);
   border-bottom: 1px solid var(--line-soft); overflow: hidden; white-space: nowrap;
 }
 .tb-td.r { text-align: right; }
@@ -304,18 +327,23 @@ button.tb-td.name:hover { color: var(--accent-soft); background: none; border-co
 /* tier-hub extras */
 input.tb-find {
   margin-left: auto; width: 190px; min-height: 0; height: 30px; padding: 4px 10px; font-size: .76rem;
-  background: rgba(255, 255, 255, .035); color: var(--text);
+  background: rgba(var(--tint), .035); color: var(--text);
   border: 1px solid var(--line); border-radius: 8px; font-family: inherit;
 }
 input.tb-find:hover { border-color: var(--line-strong); }
-input.tb-find:focus { border-color: var(--accent-ln); box-shadow: 0 0 0 3px rgba(67, 214, 231, .12); }
+input.tb-find:focus { border-color: var(--accent-ln); box-shadow: 0 0 0 3px var(--accent-bg); }
+/* On a phone (the phone script marks the page with data-phone) the box keeps 16px text, or iOS
+   zooms the page the moment it is focused. The rule above outranks the shell's phone-wide
+   input rule, so the size has to be said again here. The 30px height stays so the box lines
+   up with the buttons beside it. */
+#view-players[data-phone] input.tb-find { font-size: 16px; }
 .tb-hint { margin-left: 0; }
 
 /* Colour-scale toggle. The swatch carries the legend, so the ramp needs no caption. */
 button.tb-heat {
   display: inline-flex; align-items: center; gap: 7px; height: 30px;
   padding: 0 10px; font-size: .76rem; font-weight: 550; font-family: inherit; cursor: pointer;
-  color: var(--text-2); background: rgba(255, 255, 255, .04);
+  color: var(--text-2); background: rgba(var(--tint), .04);
   border: 1px solid var(--line-strong); border-radius: 8px;
 }
 button.tb-heat:hover { color: var(--text); }
@@ -330,15 +358,15 @@ button.tb-heat.on .tb-heat-swatch { opacity: 1; }
 .tb-td.g-s2, .tb-th:nth-child(16) { border-left: 1px solid var(--line-strong); }
 .tb-td.g-s3, .tb-th:nth-child(19) { border-left: 1px solid var(--line-strong); }
 .tb-td.new { color: var(--ok); font-size: .66rem; font-weight: 750; letter-spacing: .06em; }
-.tb-td.odd { background: rgba(255, 255, 255, .012); }
-.tb-td.pinned { background: rgba(67, 214, 231, .05); }
+.tb-td.odd { background: rgba(var(--tint), .012); }
+.tb-td.pinned { background: var(--pv-pin-wash); }
 .tb-td.pin {
   text-align: center; padding: 3px 0; font-size: .8rem;
   background: none; border: none; border-bottom: 1px solid var(--line-soft);
   border-radius: 0; color: var(--ghost); cursor: pointer; font-family: inherit;
 }
-.tb-td.pin.odd { background: rgba(255, 255, 255, .012); }
-.tb-td.pin.pinned { background: rgba(67, 214, 231, .05); }
+.tb-td.pin.odd { background: rgba(var(--tint), .012); }
+.tb-td.pin.pinned { background: var(--pv-pin-wash); }
 .tb-td.pin:hover { color: var(--accent); background: none; border-color: var(--line-soft); }
 .tb-td.pin.on { color: var(--accent); text-shadow: var(--glow); }
 
@@ -349,11 +377,11 @@ button.tb-heat.on .tb-heat-swatch { opacity: 1; }
 .tb-grid > .tb-th:nth-child(2), .tb-grid > .tb-td.name { position: sticky; left: 26px; box-shadow: 1px 0 0 var(--line); }
 .tb-grid > .tb-th:nth-child(1), .tb-grid > .tb-th:nth-child(2) { z-index: 3; }
 .tb-grid > .tb-td.pin, .tb-grid > .tb-td.name { z-index: 1; background: var(--surface); }
-.tb-grid > .tb-td.pin.odd, .tb-grid > .tb-td.name.odd { background: #141719; }
-.tb-grid > .tb-td.pin.pinned, .tb-grid > .tb-td.name.pinned { background: #15201f; }
+.tb-grid > .tb-td.pin.odd, .tb-grid > .tb-td.name.odd { background: var(--pv-odd-solid); }
+.tb-grid > .tb-td.pin.pinned, .tb-grid > .tb-td.name.pinned { background: var(--pv-pin-solid); }
 .tb-grid > button.tb-td.name:hover { background: var(--surface); }
-.tb-grid > button.tb-td.name.odd:hover { background: #141719; }
-.tb-grid > button.tb-td.name.pinned:hover { background: #15201f; }
+.tb-grid > button.tb-td.name.odd:hover { background: var(--pv-odd-solid); }
+.tb-grid > button.tb-td.name.pinned:hover { background: var(--pv-pin-solid); }
 
 /* ---- the player profile overlay ---- */
 /* The player profile overlay. Same frame as the scouting card so dismissing works the same way
@@ -364,10 +392,13 @@ button.tb-heat.on .tb-heat-swatch { opacity: 1; }
   display: flex; align-items: flex-start; justify-content: center;
   padding: 40px 24px; overflow-y: auto;
 }
+/* By day a near-black veil at that strength turns the page into a dark slab behind a white
+   card; a lighter slate veil still sets the card apart without the jump. */
+:root[data-theme="light"] .pc-scrim { background: rgba(16, 24, 32, 0.32); }
 .pc-scrim[hidden] { display: none; }
 .pc-panel {
   width: min(1100px, 100%);
-  background: linear-gradient(150deg, rgba(255, 255, 255, .02), transparent 48%), var(--surface);
+  background: linear-gradient(150deg, rgba(var(--tint), .02), transparent 48%), var(--surface);
   border: 1px solid var(--line-strong); border-radius: 16px;
   box-shadow: var(--shadow-pop);
 }
@@ -379,7 +410,7 @@ button.pc-close {
   background: none; border: 1px solid transparent; border-radius: 8px;
   color: var(--dim); font-family: inherit; font-size: .82rem; line-height: 1; cursor: pointer;
 }
-button.pc-close:hover { color: var(--text); background: rgba(255, 255, 255, .05); border-color: transparent; }
+button.pc-close:hover { color: var(--text); background: rgba(var(--tint), .05); border-color: transparent; }
 
 /* ---- pinned panel, profile side, season table extras ---- */
 /* pinned panel in the sidebar */

@@ -129,7 +129,7 @@ app.Use(async (context, next) =>
 });
 
 var startedStamp = DateTime.UtcNow.Ticks.ToString();   // changes each time the server starts
-var prefKeys = new HashSet<string> { "players-columns", "player-profile", "scheduler" };   // the preferences a page may keep
+var prefKeys = new HashSet<string> { "players-columns", "player-profile", "scheduler", Appearance.PrefKey };   // the preferences a page may keep
 // Pages, scripts and styles are always checked with the server before a browser reuses its
 // saved copy. Without this a browser can go on running an old script for hours after the
 // server has a newer one — a fix is made here and the person looking at the page still sees
@@ -162,6 +162,28 @@ app.Use((context, next) =>
         });
     }
     return next();
+});
+
+// The server's own front page (sign-in, setup, the Team page, the scout's page) opens in the
+// theme its reader chose, written onto the page here so it never flashes the other one first.
+app.Use(async (context, next) =>
+{
+    var path = context.Request.Path.Value ?? "";
+    if (HttpMethods.IsGet(context.Request.Method) && (path == "/" || path.Equals("/index.html", StringComparison.OrdinalIgnoreCase)))
+    {
+        var file = Path.Combine(app.Environment.WebRootPath, "index.html");
+        if (File.Exists(file))
+        {
+            var page = await File.ReadAllTextAsync(file);
+            using (var connection = Open())
+                page = page.Replace("<html lang=\"en\">", Appearance.HtmlTag(Appearance.ThemeOf(connection, Caller(context, connection)?.DiscordId)));
+            context.Response.ContentType = "text/html; charset=utf-8";
+            context.Response.Headers.CacheControl = "no-cache";
+            await context.Response.WriteAsync(page);
+            return;
+        }
+    }
+    await next();
 });
 
 app.UseDefaultFiles();
@@ -216,6 +238,8 @@ if (Directory.Exists(hubPages))
             // drawn without waiting to ask. With none, the page is exactly as it always was.
             using (var connection = Open())
             {
+                // The reader's own theme, light or dark (Settings > Appearance), from the first paint.
+                page = page.Replace("<html lang=\"en\">", Appearance.HtmlTag(Appearance.ThemeOf(connection, Caller(context, connection)?.DiscordId)));
                 if (Branding.Version(connection) is { } stamp)
                 {
                     var franchise = WebUtility.HtmlEncode(SettingsRepository.Get(connection, Setup.FranchiseKey) ?? "");
@@ -269,6 +293,8 @@ if (Directory.Exists(hubPages))
             : path.Equals("/hub/scripts/web-brand.js", StringComparison.OrdinalIgnoreCase) ? "hub-brand.js"
             : path.Equals("/hub/scripts/web-shell.js", StringComparison.OrdinalIgnoreCase) ? "hub-shell.js"
             : path.Equals("/hub/scripts/web-whatsnew.js", StringComparison.OrdinalIgnoreCase) ? "hub-whatsnew.js"
+            // The theme and the franchise's backdrop: the same file the server's own pages load as /appearance.js.
+            : path.Equals("/hub/scripts/web-appearance.js", StringComparison.OrdinalIgnoreCase) ? "appearance.js"
             // The one hub page the server serves its own copy of: the Longlist, with the
             // newest-first order, the free agent and draft eligible filters and the find box.
             : path.Equals("/hub/scripts/longlist.js", StringComparison.OrdinalIgnoreCase) ? "hub-longlist.js"
@@ -463,6 +489,104 @@ IResult RemoveBranding(HttpContext http, LiveUpdates live)
 }
 app.MapPost("/api/branding/remove", RemoveBranding);
 app.MapDelete("/api/branding", RemoveBranding);
+
+// ---- the franchise's backdrop ----
+//
+// What is behind the panels on every page (Settings > Appearance). Chosen by the GM, seen by
+// everyone, signed in or not, like the logo: it is not a secret. Each person can turn it off
+// for themselves in their own appearance preference. See Backdrop.
+
+app.MapGet("/api/backdrop", () =>
+{
+    using var connection = Open();
+    return Results.Ok(new
+    {
+        settings = Backdrop.Get(connection),
+        picture = Backdrop.PictureVersion(connection),
+        logo = Branding.Version(connection),
+        minImageDim = Backdrop.MinImageDim,
+    });
+});
+
+app.MapPost("/api/backdrop", async (HttpContext http, LiveUpdates live) =>
+{
+    using var connection = Open();
+    if (Caller(http, connection)?.IsOwner != true) return GmOnly();
+    BackdropSettings? sent;
+    try { sent = await http.Request.ReadFromJsonAsync<BackdropSettings>(); }
+    catch (System.Text.Json.JsonException) { sent = null; }
+    if (sent is null) return Results.BadRequest(new { error = "The backdrop did not arrive whole. Try again." });
+    var (settings, problem) = Backdrop.Check(sent);
+    if (problem is not null) return Results.BadRequest(new { error = problem });
+    if (settings!.Kind == "image" && Backdrop.PictureVersion(connection) is null)
+        return Results.BadRequest(new { error = "Upload a picture first." });
+    if (settings.Kind == "watermark" && Branding.Version(connection) is null)
+        return Results.BadRequest(new { error = "Put up a franchise logo first (Settings > Franchise logo)." });
+    Backdrop.Set(connection, settings);
+    live.Publish("backdrop.saved", new { });
+    return Results.Ok(new { settings, picture = Backdrop.PictureVersion(connection) });
+});
+
+// The picture, shrunk by the page and sent as base64 in JSON, like the logo.
+app.MapPost("/api/backdrop/picture", async (HttpContext http, LiveUpdates live) =>
+{
+    Member? me;
+    using (var connection = Open()) me = Caller(http, connection);
+    if (me?.IsOwner != true) return GmOnly();
+
+    using var buffer = new MemoryStream();
+    var chunk = new byte[16384];
+    int read;
+    while ((read = await http.Request.Body.ReadAsync(chunk)) > 0)
+    {
+        buffer.Write(chunk, 0, read);
+        if (buffer.Length > Backdrop.MaxUploadBytes) return Results.BadRequest(new { error = "That picture is larger than 4 MB. Choose a smaller picture." });
+    }
+    string? text;
+    try
+    {
+        using var sent = System.Text.Json.JsonDocument.Parse(buffer.ToArray());
+        text = sent.RootElement.ValueKind == System.Text.Json.JsonValueKind.Object
+            && sent.RootElement.TryGetProperty("image", out var v) && v.ValueKind == System.Text.Json.JsonValueKind.String ? v.GetString() : null;
+    }
+    catch (System.Text.Json.JsonException) { return Results.BadRequest(new { error = "The picture did not arrive whole. Choose it again." }); }
+
+    var (image, type, problem) = Backdrop.CheckPicture(text);
+    if (problem is not null) return Results.BadRequest(new { error = problem });
+    using var db = Open();
+    var stamp = Backdrop.SetPicture(db, image!, type!, me);
+    live.Publish("backdrop.saved", new { });
+    return Results.Ok(new { picture = stamp });
+});
+
+// Taking the picture down; a backdrop that was the picture goes back to the default glow.
+IResult RemoveBackdropPicture(HttpContext http, LiveUpdates live)
+{
+    using var connection = Open();
+    if (Caller(http, connection)?.IsOwner != true) return GmOnly();
+    Backdrop.RemovePicture(connection);
+    if (Backdrop.Get(connection).Kind == "image") Backdrop.Set(connection, Backdrop.Default);
+    live.Publish("backdrop.saved", new { });
+    return Results.Ok(new { settings = Backdrop.Get(connection), picture = (string?)null });
+}
+app.MapPost("/api/backdrop/picture/remove", RemoveBackdropPicture);
+app.MapDelete("/api/backdrop/picture", RemoveBackdropPicture);
+
+app.MapGet("/branding/backdrop", (HttpContext http) =>
+{
+    using var connection = Open();
+    var headers = http.Response.Headers;
+    headers.XContentTypeOptions = "nosniff";
+    if (Backdrop.GetPicture(connection) is not { } kept) return Results.NotFound();
+    var stamp = kept.Version;
+    var tag = $"\"{stamp}-backdrop\"";
+    headers.ETag = tag;
+    headers.CacheControl = http.Request.Query["v"] == stamp ? "public, max-age=31536000, immutable" : "no-cache";
+    headers.ContentSecurityPolicy = "default-src 'none'; sandbox";
+    if (http.Request.Headers.IfNoneMatch.ToString().Contains(tag, StringComparison.Ordinal))
+        return Results.StatusCode(StatusCodes.Status304NotModified);
+    return Results.Bytes(kept.Image, kept.ImageType);
+});
 
 // The pictures themselves. The icon is also the site's own icon wherever a browser or a phone
 // looks for one by its usual name.
@@ -1835,12 +1959,14 @@ IResult Page(string message, (string Href, string Label)? action = null, string 
         : $"<img class=\"card-logo\" src=\"/branding/logo?v={stamp}\" alt=\"\">"
           + (string.IsNullOrEmpty(franchise) ? "" : $"<p class=\"eyebrow\">{WebUtility.HtmlEncode(franchise)}</p>");
     var title = stamp is null ? "GM Hub Server" : "GM Hub";
+    // The tab follows the same rule as the hub page: the franchise's name once a logo is up.
+    var tab = stamp is null ? "GM Hub Server" : string.IsNullOrEmpty(franchise) ? "GM Hub" : $"{franchise} · GM Hub";
     var go = action is { } a
         ? $"<a class=\"button discord\" href=\"{WebUtility.HtmlEncode(a.Href)}\">{WebUtility.HtmlEncode(a.Label)}</a>"
         : "<a class=\"button\" href=\"/\">Back to GM Hub Server</a>";
     return Results.Content(
         "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
-        + "<title>GM Hub Server</title>"
+        + $"<title>{WebUtility.HtmlEncode(tab)}</title>"
         + "<link rel=\"preconnect\" href=\"https://fonts.googleapis.com\"><link rel=\"preconnect\" href=\"https://fonts.gstatic.com\" crossorigin>"
         + "<link rel=\"stylesheet\" href=\"https://fonts.googleapis.com/css2?family=Inter:wght@100..900&amp;display=swap\">"
         + "<link rel=\"stylesheet\" href=\"/server.css\">"

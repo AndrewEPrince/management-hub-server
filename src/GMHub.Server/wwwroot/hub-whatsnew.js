@@ -130,8 +130,10 @@ style.textContent = `
   html.wn-locked { overflow: hidden; }
   .wn-scrim { position: fixed; inset: 0; z-index: 46; background: rgba(4, 6, 8, .72); backdrop-filter: blur(6px); display: flex; align-items: flex-start;
     justify-content: center; padding: 20px; overflow-y: auto; }
+  /* By day a near-black scrim reads as a black sheet over a white page; a soft ink wash still sets the card apart. */
+  :root[data-theme="light"] .wn-scrim { background: rgba(16, 24, 32, .32); }
   .wn-card { width: min(600px, 100%); margin: auto 0; border: 1px solid var(--line-strong); border-radius: 16px; overflow: hidden;
-    background: linear-gradient(150deg, rgba(255,255,255,.02), transparent 48%), var(--surface); box-shadow: var(--shadow-pop);
+    background: linear-gradient(150deg, rgba(var(--tint), .02), transparent 48%), var(--surface); box-shadow: var(--shadow-pop);
     padding: 0; display: flex; flex-direction: column; color: var(--text); font-family: var(--font); font-size: .84rem; }
   .wn-card:focus { outline: none; }
   .wn-head { display: flex; align-items: center; gap: 12px; padding: 16px 20px; border-bottom: 1px solid var(--line); }
@@ -140,7 +142,7 @@ style.textContent = `
   .wn-name { margin: 0; font-weight: 650; font-size: 1.05rem; letter-spacing: -.03em; line-height: 1.2; color: var(--text); }
   button.wn-close { flex: none; width: 35px; height: 35px; display: grid; place-items: center; padding: 0; background: transparent; border: 1px solid transparent;
     border-radius: 9px; color: var(--dim); font-size: 18px; line-height: 1; cursor: pointer; }
-  button.wn-close:hover { color: var(--text); border-color: var(--line); background: rgba(255,255,255,.035); }
+  button.wn-close:hover { color: var(--text); border-color: var(--line); background: rgba(var(--tint), .035); }
   .wn-body { max-height: min(60vh, 520px); overflow-y: auto; padding: 16px 20px 4px; }
   .wn-h { margin: 14px 0 8px; font-size: .68rem; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); font-weight: 700; }
   .wn-h:first-child { margin-top: 0; }
@@ -157,10 +159,12 @@ style.textContent = `
   button.wn-ok { min-height: 36px; padding: 0 18px; font: inherit; font-size: .84rem; font-weight: 600; border-radius: 10px;
     background: var(--accent-bg); border: 1px solid var(--accent-ln); color: var(--accent-soft); cursor: pointer; }
   button.wn-ok:hover { background: rgba(67,214,231,.2); }
+  /* The light theme's accent is a deeper teal, so the hover wash follows it. */
+  :root[data-theme="light"] button.wn-ok:hover { background: rgba(8, 151, 170, .16); }
   button.wn-ok:focus-visible, button.wn-close:focus-visible, .wn-link:focus-visible, button.wn-again:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--accent-ln); }
-  button.wn-again { min-height: 34px; padding: 0 14px; font: inherit; font-size: .82rem; font-weight: 500; border-radius: 9px; background: rgba(255,255,255,.03);
+  button.wn-again { min-height: 34px; padding: 0 14px; font: inherit; font-size: .82rem; font-weight: 500; border-radius: 9px; background: rgba(var(--tint), .03);
     border: 1px solid var(--line-strong); color: var(--text-2); cursor: pointer; }
-  button.wn-again:hover { color: var(--text); background: rgba(255,255,255,.05); }
+  button.wn-again:hover { color: var(--text); background: rgba(var(--tint), .05); }
   @media (prefers-reduced-motion: no-preference) {
     .wn-scrim { animation: wn-fade .14s ease-out; }
     .wn-card { animation: wn-rise .16s ease-out; }

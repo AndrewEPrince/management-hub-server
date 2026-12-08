@@ -51,7 +51,9 @@ if (nav && content && planner && !document.getElementById("view-current")) {
     .cr-sub button { background: transparent; border: 0; border-radius: 7px; color: var(--faint); padding: 6px 12px; font-size: .75rem; font-weight: 550;
       transition: color .15s ease, background-color .15s ease; }
     .cr-sub button:hover:not(.active) { color: var(--dim); background: transparent; border-color: transparent; }
-    .cr-sub button.active { background: #202428; color: #e7e9ea; box-shadow: inset 0 0 0 1px rgba(255,255,255,.05); border-color: transparent; }
+    .cr-sub button.active { background: var(--seg-on); color: var(--seg-on-tx); box-shadow: inset 0 0 0 1px rgba(var(--tint), .05); border-color: transparent; }
+    /* On a light page a black well reads as a grey slab; a faint ink wash keeps the white chosen tab standing out. */
+    :root[data-theme="light"] .cr-sub { background: rgba(var(--tint), .06); }
     /* Current Rosters' pane head carries the conference, not a cap */
     #view-current .ph-cap .pc-cap { font-size: .8rem; font-weight: 500; letter-spacing: 0; color: var(--dim); line-height: 1.4; }
     .cr-all { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 28px 44px; }
@@ -60,9 +62,9 @@ if (nav && content && planner && !document.getElementById("view-current")) {
     .cr-all-head .sn-meta { font-size: .8rem; color: var(--dim); }
     .cr-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
     button.cr-card { display: flex; flex-direction: column; gap: 10px; text-align: left; padding: 14px; border: 1px solid var(--line); border-radius: var(--radius);
-      background: linear-gradient(150deg, rgba(255,255,255,.017), transparent 48%), var(--surface); box-shadow: var(--shadow);
+      background: linear-gradient(150deg, rgba(var(--tint), .017), transparent 48%), var(--surface); box-shadow: var(--shadow);
       color: var(--text); font: inherit; letter-spacing: inherit; cursor: pointer; min-width: 0; transition: border-color .15s ease; }
-    button.cr-card:hover:not(:disabled) { border-color: var(--line-strong); background: linear-gradient(150deg, rgba(255,255,255,.03), transparent 48%), var(--surface); color: var(--text); }
+    button.cr-card:hover:not(:disabled) { border-color: var(--line-strong); background: linear-gradient(150deg, rgba(var(--tint), .03), transparent 48%), var(--surface); color: var(--text); }
     .cr-top { display: flex; align-items: baseline; gap: 9px; min-width: 0; }
     .cr-team { font-size: .95rem; font-weight: 650; letter-spacing: -.02em; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .cr-cols, .cr-row { display: grid; grid-template-columns: minmax(0, 1fr) 44px 48px; gap: 8px; }
@@ -86,12 +88,14 @@ if (nav && content && planner && !document.getElementById("view-current")) {
     /* The team view's table, in a panel of its own: two more columns than the Season screen's,
        and set a size up, since here the players are the whole point of the screen. */
     #view-current .sn-sq { margin: 0; padding: 16px 20px 12px; flex: none; border: 1px solid var(--line); border-radius: var(--radius);
-      background: linear-gradient(150deg, rgba(255,255,255,.017), transparent 48%), var(--surface); box-shadow: var(--shadow); min-width: 0; }
+      background: linear-gradient(150deg, rgba(var(--tint), .017), transparent 48%), var(--surface); box-shadow: var(--shadow); min-width: 0; }
     #view-current .sn-sq h2 { font-family: var(--sans); font-size: .92rem; font-weight: 650; letter-spacing: -.025em; margin: 0 0 12px; display: flex; align-items: baseline; gap: 8px; }
     #view-current .sn-sq h2 .sn-meta { font-size: .76rem; font-weight: 400; color: var(--faint); }
     #view-current .sn-sqt { grid-template-columns: minmax(150px, 1fr) 62px 58px 58px 62px 64px 46px 74px 66px 46px 46px 46px; }
     #view-current .sn-sqt > .h { font-size: .68rem; font-weight: 700; letter-spacing: .06em; padding: 0 8px 8px; border-bottom: 1px solid var(--line); }
     #view-current .sn-sqt > .c { font-size: .84rem; padding: 9px 8px; color: #aeb4b8; }
+    /* That grey sits between the second text colour and dim; on white it would be too faint, so the second text colour stands in. */
+    :root[data-theme="light"] #view-current .sn-sqt > .c { color: var(--text-2); }
     #view-current .sn-sqt > .c.dim { color: var(--dim); }
     #view-current .sn-sqt > .c.nm, #view-current .sn-sqt > .c.tot:first-of-type { font-size: .9rem; font-weight: 600; color: var(--text); }
     #view-current .sn-sqt > button.sq-open { border-bottom: none; font-size: .9rem; }
@@ -104,14 +108,14 @@ if (nav && content && planner && !document.getElementById("view-current")) {
       color: var(--dim); background: none; border: 1px solid transparent; border-radius: 7px; padding: 4px 8px; margin-left: -8px; box-shadow: none; }
     .cr-pnote textarea::placeholder { color: var(--faint); opacity: .8; }
     .cr-pnote textarea:hover { border-color: var(--line-soft); }
-    .cr-pnote textarea:focus { outline: none; border-color: var(--accent-ln); background: #111417; color: var(--text); box-shadow: 0 0 0 3px rgba(67,214,231,.12); }
+    .cr-pnote textarea:focus { outline: none; border-color: var(--accent-ln); background: var(--field); color: var(--text); box-shadow: 0 0 0 3px var(--accent-bg); }
     .cr-pnote textarea.unsaved { border-color: var(--crit-ln); }
     .cr-used { font-weight: 700; color: var(--text); }
     .cr-left { color: var(--ok); }
     .cr-left.over, .cr-left.full { color: var(--crit); }
     .cr-stat.tight b { color: var(--warn); }
     .cr-stat.full b, .cr-stat.over b { color: var(--crit); }
-    #view-current .sn-sqt > .c.tot { font-weight: 700; background: rgba(255,255,255,.025); border-bottom: 1px solid var(--line); color: var(--text); }
+    #view-current .sn-sqt > .c.tot { font-weight: 700; background: rgba(var(--tint), .025); border-bottom: 1px solid var(--line); color: var(--text); }
     /* A contract running out with the season just ended (the off season only). */
     .cr-exp { display: inline-flex; align-items: center; flex: none; margin-left: 8px; padding: 0 6px; height: 18px; font-style: normal; border: 0; border-radius: 4px;
       background: var(--warn-bg); color: var(--warn); font-size: .62rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; line-height: 1;
@@ -121,7 +125,7 @@ if (nav && content && planner && !document.getElementById("view-current")) {
     .sq-open > .cr-nmx { width: 100%; }
     /* On Inactive Reserve: on the roster, not playing. Quieter than the expiring mark. */
     .cr-ir { display: inline-flex; align-items: center; flex: none; margin-left: 8px; padding: 0 6px; height: 18px; font-style: normal; border: 0; border-radius: 4px;
-      background: rgba(255,255,255,.04); color: var(--faint); font-size: .62rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; line-height: 1;
+      background: rgba(var(--tint), .04); color: var(--faint); font-size: .62rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; line-height: 1;
       vertical-align: 2px; white-space: nowrap; }
     .cr-sl { font-variant-numeric: tabular-nums; }
     .cr-sl.last { color: var(--text); font-weight: 600; }
@@ -740,7 +744,7 @@ phoneStyle.textContent = `
   button.crp-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 46px; padding: 10px 14px; background: none; border: 0; border-radius: 0; color: var(--text-2);
     font: inherit; font-size: .84rem; text-align: left; cursor: pointer; }
   button.crp-row:hover:not(:disabled) { background: var(--hover); border-color: transparent; color: var(--text); }
-  .crp-team.open > button.crp-row { background: rgba(255, 255, 255, .035); color: var(--text); }
+  .crp-team.open > button.crp-row { background: rgba(var(--tint), .035); color: var(--text); }
   .crp-id { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
   .crp-nm { flex: 1; min-width: 0; font-weight: 600; font-size: .88rem; letter-spacing: -.02em; }
   .crp-id .crp-nm { flex: none; }
@@ -752,7 +756,7 @@ phoneStyle.textContent = `
   .crp-num small { font-size: .62rem; color: var(--faint); }
   .crp-num.strong { color: var(--text); font-weight: 600; min-width: 38px; text-align: right; }
   .crp-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); box-shadow: var(--glow); margin-left: 6px; vertical-align: middle; }
-  .crp-body { padding: 4px 14px 14px; display: flex; flex-direction: column; gap: 8px; background: rgba(255, 255, 255, .02); }
+  .crp-body { padding: 4px 14px 14px; display: flex; flex-direction: column; gap: 8px; background: rgba(var(--tint), .02); }
   .crp-mini { display: grid; grid-template-columns: 1fr auto auto; gap: 5px 14px; font-size: .8rem; font-variant-numeric: tabular-nums; }
   .crp-mini .h { font-size: .62rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); text-align: right; }
   .crp-mini span:nth-child(3n+2), .crp-mini span:nth-child(3n) { text-align: right; color: var(--dim); }
@@ -764,10 +768,14 @@ phoneStyle.textContent = `
     color: var(--accent); font: inherit; font-size: .9rem; font-weight: 500; cursor: pointer; }
   button.crp-back:hover:not(:disabled) { background: none; border-color: transparent; color: var(--accent-soft); text-decoration: underline; text-underline-offset: 2px; }
   .crp-card { border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; display: flex; flex-direction: column; gap: 8px; flex: none;
-    background: linear-gradient(150deg, rgba(255, 255, 255, .017), transparent 48%), var(--surface); box-shadow: var(--shadow); }
-  .crp-cap { height: 5px; border-radius: 99px; background: rgba(255, 255, 255, .055); overflow: hidden; }
+    background: linear-gradient(150deg, rgba(var(--tint), .017), transparent 48%), var(--surface); box-shadow: var(--shadow); }
+  .crp-cap { height: 5px; border-radius: 99px; background: rgba(var(--tint), .055); overflow: hidden; }
   .crp-cap i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #5fc9a4, var(--ok)); }
   .crp-cap.tight i { background: linear-gradient(90deg, #d9a74a, var(--warn)); } .crp-cap.over i { background: linear-gradient(90deg, var(--crit-strong), var(--crit)); }
+  /* The bars start on a shade of their own colour. The light theme's green and amber are much
+     darker, so the dark theme's pale starting shades would fade out on white. */
+  :root[data-theme="light"] .crp-cap:not(.tight):not(.over) i { background: linear-gradient(90deg, #3fae86, var(--ok)); }
+  :root[data-theme="light"] .crp-cap.tight i { background: linear-gradient(90deg, #c98f2a, var(--warn)); }
   .crp-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
   .crp-stats div { padding: 7px 4px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--inset); text-align: center;
     font-variant-numeric: tabular-nums; font-size: .95rem; font-weight: 680; letter-spacing: -.04em; color: var(--text); }

@@ -17,19 +17,22 @@
 /* Reuses button.pv-tab from the Players mode bar so the active state reads the same way in
    both places; here it is drawn as the segmented control of the mock (.tabs / .tab). */
 .sn-scope { display: inline-flex; gap: 4px; padding: 3px; border-radius: 9px; background: rgba(0, 0, 0, .2); }
+/* By day a black well would read as a grey smudge; a soft dark wash makes the same sunken
+   track the white chosen button sits in. */
+:root[data-theme="light"] .sn-scope { background: rgba(var(--tint), .06); }
 .sn-scope button.pv-tab {
   border: 0; border-radius: 7px; padding: 6px 11px; background: transparent; color: var(--faint);
   font-size: .76rem; font-weight: 500; white-space: nowrap; transition: .15s ease;
 }
 .sn-scope button.pv-tab:hover:not(:disabled) { color: var(--dim); background: transparent; border-color: transparent; }
-.sn-scope button.pv-tab.on, .sn-scope button.pv-tab.on:hover:not(:disabled) { color: #e7e9ea; background: #202428; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .05); }
+.sn-scope button.pv-tab.on, .sn-scope button.pv-tab.on:hover:not(:disabled) { color: var(--seg-on-tx); background: var(--seg-on); box-shadow: inset 0 0 0 1px rgba(var(--tint), .05); }
 .sn-sp { flex: 1; }
 .sn-own { font-size: .76rem; color: var(--faint); }
 .sn-select {
   width: auto; min-height: 30px; padding: 4px 28px 4px 9px; font-size: .76rem; font-family: inherit;
-  background: #111417; color: var(--text-2);
+  background: var(--field); color: var(--text-2);
   border: 1px solid var(--line-strong); border-radius: 8px; appearance: none; cursor: pointer;
-  background-image: linear-gradient(45deg, transparent 50%, #6f777d 50%), linear-gradient(135deg, #6f777d 50%, transparent 50%);
+  background-image: var(--chevron);
   background-position: calc(100% - 14px) 12px, calc(100% - 9px) 12px; background-size: 5px 5px, 5px 5px; background-repeat: no-repeat;
 }
 
@@ -38,7 +41,7 @@
 .sn-split {
   display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
   gap: 0; border: 1px solid var(--line); border-radius: var(--radius);
-  background: linear-gradient(150deg, rgba(255, 255, 255, .017), transparent 48%), var(--surface);
+  background: linear-gradient(150deg, rgba(var(--tint), .017), transparent 48%), var(--surface);
   box-shadow: var(--shadow); overflow: hidden;
   flex: 1; min-height: 0;
 }
@@ -75,7 +78,11 @@
 .sn-row .tier { color: var(--faint); font-size: .64rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; }
 .sn-row .wl { font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--text-2); }
 .sn-row .of { color: var(--faint); font-size: .68rem; }
-.sn-row:hover:not(:disabled) { background: rgba(255, 255, 255, .025); border-color: var(--line-soft); color: #aeb4b8; }
+.sn-row:hover:not(:disabled) { background: rgba(var(--tint), .025); border-color: var(--line-soft); color: #aeb4b8; }
+/* The row's plain cells are a light grey by night, which would all but vanish on white, so by
+   day they take the dim text colour instead. */
+:root[data-theme="light"] .sn-row,
+:root[data-theme="light"] .sn-row:hover:not(:disabled) { color: var(--dim); }
 .sn-row.own { background: rgba(72, 137, 255, .06); }
 .sn-row.own .tm { color: var(--text); font-weight: 650; }
 .sn-row.sel, .sn-row.sel:hover:not(:disabled) { background: rgba(67, 214, 231, .07); box-shadow: inset 2px 0 0 var(--accent); }

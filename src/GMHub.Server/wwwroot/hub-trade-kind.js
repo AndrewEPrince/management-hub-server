@@ -390,10 +390,10 @@ style.textContent = `
     border-radius: 50%; background: var(--lc, var(--dim)); box-shadow: 0 0 8px color-mix(in srgb, var(--lc, var(--dim)) 60%, transparent); }
   .tk-back { display: inline-flex; align-items: center; height: 30px; padding: 0 10px; margin-left: -8px; margin-right: 2px; font: inherit; font-size: .76rem; font-weight: 550;
     background: transparent; border: 1px solid transparent; border-radius: 8px; color: var(--dim); cursor: pointer; white-space: nowrap; }
-  .tk-back:hover { background: rgba(255,255,255,.05); color: var(--text); text-decoration: none; }
+  .tk-back:hover { background: rgba(var(--tint), .05); color: var(--text); text-decoration: none; }
   .tk-choices { display: grid; grid-template-columns: 1fr; gap: 10px; }
   button.tk-choice { display: grid; gap: 3px; width: 100%; text-align: left;
-    padding: 12px 14px; min-height: 0; background: rgba(255,255,255,.02); color: var(--text-2);
+    padding: 12px 14px; min-height: 0; background: rgba(var(--tint), .02); color: var(--text-2);
     border: 1px solid var(--line); border-radius: 10px; font: inherit; font-size: .86rem; cursor: pointer;
     transition: border-color .15s ease, background-color .15s ease; }
   button.tk-choice b { font-size: .86rem; font-weight: 650; color: var(--text); }
@@ -408,7 +408,7 @@ style.textContent = `
   .tk-q b { color: var(--accent-soft); font-weight: 650; }
   .tk-rounds { display: flex; flex-wrap: wrap; gap: 8px; }
   button.tk-round { display: inline-flex; align-items: center; justify-content: center; min-width: 110px; height: 36px; padding: 0 14px;
-    font: inherit; font-size: .82rem; font-weight: 550; background: rgba(255,255,255,.04); color: var(--text-2);
+    font: inherit; font-size: .82rem; font-weight: 550; background: rgba(var(--tint), .04); color: var(--text-2);
     border: 1px solid var(--line-strong); border-radius: 10px; cursor: pointer; transition: .15s ease; }
   .lane-trade_up button.tk-round:is(:hover, :focus-visible):not(:disabled), .lane-trade_down button.tk-round:is(:hover, :focus-visible):not(:disabled) {
     border-color: var(--accent-ln); background: var(--accent-bg); color: var(--accent-soft); }

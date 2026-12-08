@@ -11,8 +11,17 @@
 
 import { home, stop } from "./team.js";
 import { loadBrand, currentBrand, logoImg } from "./brand.js";
+// The reader's light or dark theme and the franchise's backdrop, as on the hub's pages.
+import { themeToggle } from "./appearance.js";
 
 const app = document.getElementById("app");
+
+// The light/dark switch sits at the end of the signed-in line (.who), on whichever screen is
+// drawn: the screens are drawn again often, so it is put back whenever the line is new.
+new MutationObserver(() => {
+  const who = app.querySelector(".who");
+  if (who && !who.querySelector(".gm-theme-toggle")) who.append(themeToggle());
+}).observe(app, { childList: true, subtree: true });
 let state = null;
 let pollTimer = null;
 

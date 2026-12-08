@@ -192,6 +192,8 @@ style.textContent = `
     .mh-bwords small { font-size: 11px; color: var(--faint); }
 
     .mh-scrim { display: block; position: fixed; inset: 0; z-index: 40; background: rgba(0, 0, 0, .55); }
+    /* Near-black over a white page reads as a blackout, so the light theme dims it more gently. */
+    :root[data-theme="light"] .mh-scrim { background: rgba(16, 24, 32, .32); }
     .mh-menu { display: flex; flex-direction: column; position: fixed; z-index: 41; top: 0; bottom: 0; left: 0; width: min(80vw, 300px);
       background: var(--surface); border-right: 1px solid var(--line);
       padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); padding-left: env(safe-area-inset-left, 0px); }
@@ -200,14 +202,16 @@ style.textContent = `
     .mh-item { display: block; width: 100%; text-align: left; padding: 12px 18px; background: none; border: 0; border-left: 3px solid transparent;
       color: var(--dim); font: inherit; font-size: 15px; text-decoration: none; cursor: pointer; }
     .mh-item.sub { padding-left: 32px; font-size: 14px; }
-    .mh-item.on { color: var(--text); background: linear-gradient(90deg, rgba(67,214,231,.14), rgba(255,255,255,.055)); border-left-color: var(--accent); }
+    .mh-item.on { color: var(--text); background: linear-gradient(90deg, rgba(67,214,231,.14), rgba(var(--tint), .055)); border-left-color: var(--accent); }
+    /* The dark theme's cyan is too pale to see on white, so the light theme uses its deeper cyan. */
+    :root[data-theme="light"] .mh-item.on { background: linear-gradient(90deg, rgba(8,151,170,.12), rgba(var(--tint), .035)); }
     .mh-group { padding: 12px 18px 4px; font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); font-weight: 600; }
     .mh-foot { flex: none; display: flex; flex-direction: column; gap: 10px; padding: 14px 18px; border-top: 1px solid var(--line); font-size: 13px; color: var(--dim); }
     .mh-who { display: flex; align-items: baseline; gap: 8px; color: var(--text); }
     .mh-role { font-size: 11px; color: var(--faint); }
     .mh-viewas { display: flex; align-items: center; gap: 8px; color: var(--faint); }
     .mh-viewas select { font: inherit; flex: 1; color: var(--dim); }
-    .mh-out { align-self: flex-start; background: rgba(255,255,255,.04); border: 1px solid var(--line-strong); border-radius: 8px; color: var(--text-2); font: inherit; font-size: .76rem; font-weight: 550; padding: 0 10px; height: 30px; cursor: pointer; }
+    .mh-out { align-self: flex-start; background: rgba(var(--tint), .04); border: 1px solid var(--line-strong); border-radius: 8px; color: var(--text-2); font: inherit; font-size: .76rem; font-weight: 550; padding: 0 10px; height: 30px; cursor: pointer; }
     html.mh-open, html.mh-open body { overflow: hidden; }
   }`;
 // The bar and menu's styles would hide the sidebar page's nav, so they are only for the
@@ -313,7 +317,7 @@ playersStyle.textContent = `
     #view-players[data-phone] .tb-bar .wc-pick { order: 1; flex: 1 1 130px; min-width: 120px; display: flex; align-items: center; gap: 6px; }
     #view-players[data-phone] .tb-bar .wc-pick select { flex: 1; min-width: 0; font: inherit; padding: 6px 6px; }
     #view-players[data-phone] .mhp-btns { order: 2; display: flex; gap: 6px; }
-    .mhp-btn { font: inherit; font-size: .76rem; font-weight: 550; padding: 0 10px; height: 30px; border-radius: 8px; border: 1px solid var(--line-strong); background: rgba(255,255,255,.04); color: var(--text-2); white-space: nowrap; cursor: pointer; }
+    .mhp-btn { font: inherit; font-size: .76rem; font-weight: 550; padding: 0 10px; height: 30px; border-radius: 8px; border: 1px solid var(--line-strong); background: rgba(var(--tint), .04); color: var(--text-2); white-space: nowrap; cursor: pointer; }
     .mhp-btn.on { background: var(--accent-bg); border-color: var(--accent-ln); color: var(--accent-soft); }
     #view-players[data-phone] .tb-bar .tb-find { order: 3; flex: 1 1 100px; min-width: 0; }
     #view-players[data-phone] .tb-bar .tb-heat { order: 4; }
@@ -329,6 +333,8 @@ playersStyle.textContent = `
     #view-players[data-phone] .tb-td.pin, #view-players[data-phone] .tb-td.name { z-index: 1; background: var(--bg); }
     #view-players[data-phone] .tb-td.pin.odd, #view-players[data-phone] .tb-td.name.odd { background: var(--inset); }
     #view-players[data-phone] .tb-td.pin.pinned, #view-players[data-phone] .tb-td.name.pinned { background: #0d1a1c; }
+    /* The held cells must be solid for the stats to slide under them, so the light theme has its own pale cyan. */
+    :root[data-theme="light"] #view-players[data-phone] .tb-td.pin.pinned, :root[data-theme="light"] #view-players[data-phone] .tb-td.name.pinned { background: #dfeef1; }
 
     /* Pinned players are out of the list, and on their own under Pinned. */
     #view-players[data-phone]:not(.mhp-pinsonly) .tb-td.pinned { display: none; }
@@ -341,6 +347,8 @@ playersStyle.textContent = `
     #view-players[data-phone] .pv-chip { padding-top: 6px; padding-bottom: 6px; }
     .mhp-done { display: block; position: fixed; z-index: 31; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom, 0px));
       padding: 13px; border-radius: 10px; border: 1px solid transparent; background: linear-gradient(135deg, var(--accent-soft), var(--accent)); color: var(--accent-ink); box-shadow: 0 0 20px rgba(67,214,231,.25); font: inherit; font-size: 15px; font-weight: 650; cursor: pointer; }
+    /* A glow suits a dark page; on a light one it becomes a soft shadow in the deeper cyan. */
+    :root[data-theme="light"] .mhp-done { box-shadow: 0 4px 14px rgba(8,151,170,.22); }
     .mhp-done[hidden] { display: none; }
 
     /* A profile: one page, top to bottom. */

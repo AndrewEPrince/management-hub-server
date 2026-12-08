@@ -32,6 +32,9 @@ import "./web-tradekind.js";
 // The "What's new" card a GM or AGM sees once, the first time they open the server after it
 // has moved to a new release (see hub-whatsnew.js).
 import { mountWhatsNewSetting } from "./web-whatsnew.js";
+// Each person's light or dark theme and the franchise's backdrop (see appearance.js, served
+// here as web-appearance.js): the switch in the top bar and Settings > Appearance.
+import { themeToggle, mountAppearanceSettings, refreshBackdrop } from "./web-appearance.js";
 
 // Tryouts asks for a day and times for a new session, and shows them (see hub-tryout-times.js).
 setTimeout(() => import("./web-tryouts.js").catch(() => {}), 0);
@@ -292,6 +295,15 @@ fetch("/api/me").then((res) => (res.ok ? res.json() : null)).then((me) => {
     added.push(profiles);
     mountProfileSettings(profiles.lastElementChild);
 
+    // Appearance: the theme (each person's own) and the backdrop (the GM's choice for everyone).
+    // Drawn and run by web-appearance.js.
+    const theme = section("web-set-theme", "Theme",
+      "Light or dark. This is your own: it follows you to every device you sign in on, and changes nobody else's.", null);
+    const backdrop = section("web-set-backdrop", "Backdrop",
+      me.role === "gm" ? "What sits behind the panels on every page, for everyone on the team." : "What sits behind the panels on every page. The GM chooses it for the team.", null);
+    added.unshift(theme, backdrop);
+    mountAppearanceSettings(theme.lastElementChild, backdrop.lastElementChild, me.role === "gm");
+
     // Above the sheet links, which are long and rarely changed.
     if (sheets) sheets.before(...added);
     else document.getElementById("view-settings")?.append(...added);
@@ -309,11 +321,12 @@ fetch("/api/me").then((res) => (res.ok ? res.json() : null)).then((me) => {
       : block.id === "web-set-players" ? "players"
       : block.id === "web-set-profiles" ? "profiles"
       : block.id === "web-set-brand" ? "brand"
+      : block.id === "web-set-theme" || block.id === "web-set-backdrop" ? "appearance"
       : "general";
     const blocks = [...settings.querySelectorAll(".set-block")];
     blocks.forEach((b) => { b.dataset.tab = tabOf(b); });
 
-    const names = [["general", "General"], ["brand", "Franchise logo"], ["players", "Players"], ["profiles", "Player profiles"], ["sheets", "Source sheets"]]
+    const names = [["general", "General"], ["appearance", "Appearance"], ["brand", "Franchise logo"], ["players", "Players"], ["profiles", "Player profiles"], ["sheets", "Source sheets"]]
       .filter(([key]) => blocks.some((b) => b.dataset.tab === key));
     const bar = document.createElement("nav");
     bar.className = "web-settabs";
@@ -363,7 +376,7 @@ fetch("/api/me").then((res) => (res.ok ? res.json() : null)).then((me) => {
       padding: 9px 34px; font-size: .8rem; color: var(--warn); background: var(--warn-bg); border-bottom: 1px solid var(--warn-ln); }
     .web-viewing button { font: inherit; font-size: .76rem; font-weight: 600; cursor: pointer; background: none; color: var(--warn);
       border: 1px solid var(--warn-ln); border-radius: 8px; padding: 0 10px; height: 30px; }
-    .web-viewing button:hover { border-color: var(--warn); background: rgba(240, 197, 111, .1); }`;
+    .web-viewing button:hover { border-color: var(--warn); background: var(--warn-bg); }`;
   document.head.appendChild(style);
 
   if (me.viewingAs) {
@@ -555,7 +568,7 @@ function updateBar() {
     .web-update .web-update-pct { font-variant-numeric: tabular-nums; opacity: .8; }
     .web-update .web-update-pct:empty { display: none; }
     .web-update .web-update-track { position: absolute; left: 0; right: 0; bottom: -1px; height: 3px;
-      background: rgba(255, 255, 255, .06); overflow: hidden; }
+      background: rgba(var(--tint), .06); overflow: hidden; }
     .web-update .web-update-fill { height: 100%; width: 0; background: var(--accent); box-shadow: var(--glow); transition: width .3s ease; }
     .web-update.waiting .web-update-fill { width: 30% !important; animation: web-update-slide 1.4s linear infinite; }
     .web-update.done { color: var(--ok); background: var(--ok-bg); border-color: var(--ok-ln); }
@@ -564,7 +577,7 @@ function updateBar() {
     .web-update.failed .web-update-track { display: none; }
     .web-update button { font: inherit; font-size: .76rem; font-weight: 600; cursor: pointer; background: none; color: inherit;
       border: 1px solid currentColor; border-radius: 8px; padding: 0 10px; height: 30px; opacity: .85; }
-    .web-update button:hover, .web-update button:focus-visible { opacity: 1; background: rgba(255, 255, 255, .06); }
+    .web-update button:hover, .web-update button:focus-visible { opacity: 1; background: rgba(var(--tint), .06); }
     @keyframes web-update-slide { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
     @media (prefers-reduced-motion: reduce) {
       .web-update.waiting .web-update-fill { animation: none; width: 100% !important; opacity: .5; }
@@ -667,6 +680,14 @@ function reloadWhenBack(version) {
   setTimeout(look, 2500);
 }
 on("server.restarting", ({ version }) => reloadWhenBack(version));
+// The GM saved a new backdrop: every open page shows it.
+on("backdrop.saved", () => refreshBackdrop());
+
+// The light/dark switch, in the top bar beside the sync status.
+{
+  const pill = document.getElementById("sync-pill");
+  if (pill && !document.querySelector("#top-actions .gm-theme-toggle")) pill.before(themeToggle());
+}
 on("updates.progress", (p) => showUpdate(p));
 
 // On opening a page: an update already under way (or one that just failed) is shown, and a

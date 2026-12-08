@@ -586,8 +586,11 @@ function css() { return `
   html.lo-locked { overflow: hidden; }
   .lo-scrim { position: fixed; inset: 0; z-index: 45; background: rgba(4, 6, 8, .72); backdrop-filter: blur(6px); display: flex; align-items: flex-start;
     justify-content: center; padding: 20px; overflow-y: auto; }
+  /* A near-black veil turns a white page into a slab of grey; in light a thinner, cooler one
+     is enough to set the dialog apart. */
+  :root[data-theme="light"] .lo-scrim { background: rgba(16, 24, 32, .34); }
   .lo-dialog { width: min(620px, 100%); margin: auto 0; border: 1px solid var(--line-strong); border-radius: 16px; overflow: hidden;
-    background: linear-gradient(150deg, rgba(255,255,255,.02), transparent 48%), var(--surface); box-shadow: var(--shadow-pop);
+    background: linear-gradient(150deg, rgba(var(--tint), .02), transparent 48%), var(--surface); box-shadow: var(--shadow-pop);
     padding: 0; display: flex; flex-direction: column; gap: 14px; color: var(--text); font-family: var(--font); font-size: .84rem; }
   /* the head and the foot run edge to edge; everything between them is the body */
   .lo-dialog > :not(.lo-head):not(.lo-hint):not(.lo-loading) { margin: 0 20px; }
@@ -603,7 +606,7 @@ function css() { return `
   .lo-meta { margin: 3px 0 0; font-size: .76rem; color: var(--dim); }
   button.lo-close { flex: none; width: 35px; height: 35px; display: grid; place-items: center; padding: 0; background: transparent; border: 1px solid transparent;
     border-radius: 9px; color: var(--dim); font-size: 18px; line-height: 1; cursor: pointer; }
-  button.lo-close:hover { color: var(--text); border-color: var(--line); background: rgba(255,255,255,.035); }
+  button.lo-close:hover { color: var(--text); border-color: var(--line); background: rgba(var(--tint), .035); }
   .lo-scores { gap: 8px; }
   .lo-scores span { padding: 10px 8px; }
   .lo-scores b { font-size: 1.05rem; }
@@ -625,20 +628,22 @@ function css() { return `
   .lo-chip { display: inline-flex; align-items: center; height: 18px; padding: 0 6px; margin-left: 6px; vertical-align: 2px; font-size: .62rem; font-weight: 650; letter-spacing: .02em;
     line-height: 1; color: var(--warn); border: 1px solid var(--warn-ln); background: var(--warn-bg); border-radius: 6px; }
   button.lo-btn { justify-self: end; display: inline-flex; align-items: center; justify-content: center; height: 24px; padding: 0 8px; font: inherit; font-size: .7rem; font-weight: 550;
-    border-radius: 7px; background: rgba(255,255,255,.04); border: 1px solid var(--line-strong); color: var(--text-2); white-space: nowrap; cursor: pointer; transition: .15s ease; }
-  button.lo-btn:hover:not(:disabled) { color: var(--text); border-color: rgba(255,255,255,.16); background: rgba(255,255,255,.08); }
+    border-radius: 7px; background: rgba(var(--tint), .04); border: 1px solid var(--line-strong); color: var(--text-2); white-space: nowrap; cursor: pointer; transition: .15s ease; }
+  button.lo-btn:hover:not(:disabled) { color: var(--text); border-color: rgba(var(--tint), .16); background: rgba(var(--tint), .08); }
   button.lo-btn.back { color: var(--accent-soft); border-color: var(--accent-ln); background: var(--accent-bg); }
   button.lo-btn.back:hover:not(:disabled) { color: var(--accent-soft); border-color: var(--accent-ln); background: rgba(67,214,231,.2); }
+  /* the light theme's accent is a deeper teal, so its hover wash is too */
+  :root[data-theme="light"] button.lo-btn.back:hover:not(:disabled) { background: rgba(8, 151, 170, .16); }
   button.lo-btn:disabled { opacity: .4; cursor: default; }
   button.lo-btn:focus-visible, button.lo-close:focus-visible, .lo-why input:focus-visible, button.lo-back:focus-visible,
     button.lo-extra:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .lo-when { font-size: .72rem; color: var(--faint); }
   .lo-changed { font-size: .72rem; color: var(--warn); }
   .lo-why { display: flex; flex-direction: column; gap: 4px; font-size: .72rem; color: var(--faint); margin: 0; max-width: 360px; }
-  .lo-why input { width: 100%; box-sizing: border-box; min-height: 30px; padding: 4px 9px; font: inherit; font-size: .76rem; background: #111417; color: var(--text-2);
+  .lo-why input { width: 100%; box-sizing: border-box; min-height: 30px; padding: 4px 9px; font: inherit; font-size: .76rem; background: var(--field); color: var(--text-2);
     border: 1px solid var(--line-strong); border-radius: 8px; outline: 0; transition: border-color .15s; }
-  .lo-why input:hover { border-color: rgba(255,255,255,.16); }
-  .lo-why input:focus { border-color: var(--accent-ln); box-shadow: 0 0 0 3px rgba(67,214,231,.12); }
+  .lo-why input:hover { border-color: rgba(var(--tint), .16); }
+  .lo-why input:focus { border-color: var(--accent-ln); box-shadow: 0 0 0 3px var(--accent-bg); }
   .lo-note { margin: 0; font-size: .76rem; color: var(--dim); overflow-wrap: anywhere; border-left: 2px solid var(--line-strong); padding-left: 9px; }
   .lo-r.out .lo-note { opacity: .7; }
   .lo-legend { margin: 0; font-size: .72rem; color: var(--faint); display: flex; align-items: center; gap: 6px; }
@@ -669,7 +674,7 @@ function css() { return `
   .lo-full { position: fixed; inset: 0; z-index: 55; background: var(--bg); display: flex; flex-direction: column; color: var(--text); font-family: var(--sans); }
   .lo-phone { display: flex; flex-direction: column; height: 100%; min-height: 0; }
   .lo-pbar { flex: none; display: flex; align-items: center; gap: 10px; height: calc(56px + env(safe-area-inset-top, 0px)); padding: env(safe-area-inset-top, 0px) 14px 0;
-    background: rgba(7, 9, 11, .86); backdrop-filter: blur(14px); border-bottom: 1px solid var(--line); }
+    background: rgba(var(--ground), .86); backdrop-filter: blur(14px); border-bottom: 1px solid var(--line); }
   button.lo-back { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 4px; margin-left: -4px; background: none; border: 0; border-radius: 8px;
     color: var(--accent); font: inherit; font-size: .9rem; font-weight: 500; cursor: pointer; }
   button.lo-back:hover:not(:disabled) { background: none; border-color: transparent; color: var(--accent-soft); text-decoration: underline; text-underline-offset: 2px; }
@@ -678,7 +683,7 @@ function css() { return `
   .lo-pbody { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 14px calc(24px + env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; gap: 12px; }
   .lo-pbody > .lo-meta { margin: 0; font-size: .84rem; }
   .lo-ptiles { border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; display: flex; flex-direction: column; gap: 8px;
-    background: linear-gradient(150deg, rgba(255, 255, 255, .017), transparent 48%), var(--surface); }
+    background: linear-gradient(150deg, rgba(var(--tint), .017), transparent 48%), var(--surface); }
   .lo-ptiles .lo-scores { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
   .lo-ptiles .lo-scores span { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 7px 2px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--inset);
     font-size: .62rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); }
@@ -688,7 +693,7 @@ function css() { return `
   .lo-ptiles .lo-scores .tot b { color: var(--accent-soft); }
   .lo-ptiles .lo-was { margin: 0; font-size: .78rem; color: var(--faint); }
   .lo-pm { border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; display: flex; flex-direction: column; gap: 8px;
-    background: linear-gradient(150deg, rgba(255, 255, 255, .017), transparent 48%), var(--surface); }
+    background: linear-gradient(150deg, rgba(var(--tint), .017), transparent 48%), var(--surface); }
   .lo-pm.out { border-style: dashed; }
   .lo-pm-h { display: flex; align-items: center; gap: 8px; }
   .lo-pm-h .lo-who { font-weight: 650; font-size: .92rem; letter-spacing: -.02em; flex: 1; }
@@ -705,7 +710,9 @@ function css() { return `
   .lo-pm .lo-note { font-size: .8rem; }
   button.lo-btn.big { justify-self: stretch; width: 100%; height: 44px; min-height: 44px; font-size: .9rem; border-radius: 10px; }
   .lo-pbody > .lo-legend { margin: 2px 0; }
-  button.lo-extra { width: 100%; height: 44px; min-height: 0; margin-top: 4px; padding: 0 14px; border: 1px solid var(--line-strong); border-radius: 10px; background: rgba(255, 255, 255, .04);
+  button.lo-extra { width: 100%; height: 44px; min-height: 0; margin-top: 4px; padding: 0 14px; border: 1px solid var(--line-strong); border-radius: 10px; background: rgba(var(--tint), .04);
     color: var(--text-2); font: inherit; font-size: .9rem; font-weight: 550; text-align: center; cursor: pointer; }
   button.lo-extra.bad { color: var(--crit); border-color: var(--crit-ln); background: var(--crit-bg); }
-  button.lo-extra.bad:hover:not(:disabled) { background: rgba(237, 157, 157, .2); border-color: var(--crit-ln); color: #ffb9b9; }`; }
+  button.lo-extra.bad:hover:not(:disabled) { background: rgba(237, 157, 157, .2); border-color: var(--crit-ln); color: #ffb9b9; }
+  /* On white the pale-pink hover text would all but vanish: in light the red deepens instead. */
+  :root[data-theme="light"] button.lo-extra.bad:hover:not(:disabled) { background: rgba(200, 69, 63, .14); color: #a3342f; }`; }

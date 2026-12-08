@@ -29,7 +29,7 @@
 .set-block {
   margin-bottom: 16px; max-width: 760px; padding: 18px 20px 20px;
   border: 1px solid var(--line); border-radius: var(--radius);
-  background: linear-gradient(150deg, rgba(255, 255, 255, .017), transparent 48%), var(--surface);
+  background: linear-gradient(150deg, rgba(var(--tint), .017), transparent 48%), var(--surface);
   box-shadow: var(--shadow); min-width: 0;
 }
 .set-block h2 { font-size: .92rem; font-weight: 650; letter-spacing: -.025em; margin: 0 0 6px; }
@@ -45,22 +45,27 @@
 #view-settings #cred-pick, #view-settings #sync-run, #view-settings #settings-save,
 #view-settings #web-set-updates > button, #view-settings .sheet-input button {
   display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 36px; padding: 0 14px;
-  border: 1px solid var(--line-strong); border-radius: 10px; background: rgba(255, 255, 255, .04); color: var(--text-2);
+  border: 1px solid var(--line-strong); border-radius: 10px; background: rgba(var(--tint), .04); color: var(--text-2);
   font-size: .82rem; font-weight: 550; white-space: nowrap; transition: .15s ease;
 }
 #view-settings #cred-pick:hover:not(:disabled), #view-settings #web-set-updates > button:hover:not(:disabled), #view-settings .sheet-input button:hover:not(:disabled) {
-  background: rgba(255, 255, 255, .08); border-color: rgba(255, 255, 255, .16); color: var(--text);
+  background: rgba(var(--tint), .08); border-color: rgba(var(--tint), .16); color: var(--text);
 }
 /* Sync now: the go button */
 #view-settings #sync-run { border-color: var(--accent-ln); background: var(--accent-bg); color: var(--accent-soft); }
 #view-settings #sync-run:hover:not(:disabled) { background: rgba(67, 214, 231, .2); border-color: var(--accent-ln); color: var(--accent-soft); }
+:root[data-theme="light"] #view-settings #sync-run:hover:not(:disabled) { background: rgba(8, 151, 170, .16); }
 /* Save franchise: the primary */
 #view-settings #settings-save { border-color: transparent; background: linear-gradient(135deg, var(--accent-soft), var(--accent)); color: var(--accent-ink); font-weight: 650; box-shadow: 0 0 20px rgba(67, 214, 231, .25); }
 #view-settings #settings-save:hover:not(:disabled) { background: linear-gradient(135deg, #8df6f3, #5de0ee); color: var(--accent-ink); border-color: transparent; box-shadow: 0 0 26px rgba(67, 214, 231, .4); }
+/* By day the hover can't brighten to pale cyan, which the white ink would vanish on: it
+   deepens instead, and the glow is kept faint so it doesn't smudge the white panel. */
+:root[data-theme="light"] #view-settings #settings-save { box-shadow: 0 0 14px rgba(8, 151, 170, .2); }
+:root[data-theme="light"] #view-settings #settings-save:hover:not(:disabled) { background: linear-gradient(135deg, #05707e, #088a9b); box-shadow: 0 0 18px rgba(8, 151, 170, .3); }
 #view-settings #sync-run:disabled, #view-settings #settings-save:disabled { opacity: .4; }
 
 #franchise-select { display: block; margin-bottom: 10px; width: 100%; max-width: 320px; min-height: 36px; padding: 7px 32px 7px 11px; border-radius: 10px; font-size: .84rem; appearance: none; cursor: pointer;
-  background-image: linear-gradient(45deg, transparent 50%, #6f777d 50%), linear-gradient(135deg, #6f777d 50%, transparent 50%);
+  background-image: var(--chevron);
   background-position: calc(100% - 16px) 15px, calc(100% - 11px) 15px; background-size: 5px 5px, 5px 5px; background-repeat: no-repeat; }
 
 /* ticks (the hub's .checkline, the profile block's .wp-tick): the mock's .check */
@@ -70,7 +75,7 @@
 }
 .checkline input, #view-settings .wp-tick input {
   appearance: none; width: 17px; height: 17px; margin: 0; flex: none; border: 1px solid var(--line-strong); border-radius: 5px;
-  background: #111417; display: grid; place-items: center; cursor: pointer; transition: border-color .15s ease, background-color .15s ease;
+  background: var(--field); display: grid; place-items: center; cursor: pointer; transition: border-color .15s ease, background-color .15s ease;
 }
 .checkline input::after, #view-settings .wp-tick input::after { content: ""; width: 9px; height: 9px; border-radius: 2px; background: var(--accent); box-shadow: var(--glow); transform: scale(0); transition: transform .12s; }
 .checkline input:checked, #view-settings .wp-tick input:checked { border-color: var(--accent-ln); background: var(--accent-bg); }
@@ -108,7 +113,7 @@
 /* ---- sync progress ---- */
 #sync-progress { margin-top: 14px; max-width: 460px; display: grid; gap: 6px; }
 #sync-progress[hidden] { display: none; }
-#sync-progress .track { height: 5px; border-radius: 99px; overflow: hidden; background: rgba(255, 255, 255, .055); border: 0; }
+#sync-progress .track { height: 5px; border-radius: 99px; overflow: hidden; background: rgba(var(--tint), .055); border: 0; }
 #sync-progress .bar { height: 100%; width: 0; background: var(--accent); box-shadow: var(--glow); transition: width 220ms ease-out; }
 #sync-progress.done .bar { background: var(--ok); box-shadow: none; }
 #sync-progress.failed .bar { background: var(--crit); box-shadow: none; }
@@ -148,12 +153,12 @@
 #view-settings .wbs-slide { accent-color: var(--accent); }
 #view-settings .wbs-row button, #view-settings .wbs-confirm button {
   height: 36px; padding: 0 14px; border-radius: 10px; font-size: .82rem; font-weight: 550;
-  border: 1px solid var(--line-strong); background: rgba(255, 255, 255, .04); color: var(--text-2);
+  border: 1px solid var(--line-strong); background: rgba(var(--tint), .04); color: var(--text-2);
 }
 #view-settings .wbs-confirm button { height: 30px; padding: 0 10px; border-radius: 8px; font-size: .76rem; }
 
 /* Players: column presets (hub-columns.js) */
-#view-settings .wc-preset { border: 1px solid var(--line); border-radius: 99px; background: rgba(255, 255, 255, .03); overflow: hidden; }
+#view-settings .wc-preset { border: 1px solid var(--line); border-radius: 99px; background: rgba(var(--tint), .03); overflow: hidden; }
 #view-settings .wc-preset button { background: none; border: 0; border-radius: 0; padding: 5px 11px; color: var(--dim); font-size: .74rem; font-weight: 500; }
 #view-settings .wc-preset button:hover:not(:disabled) { color: var(--text-2); background: none; }
 #view-settings .wc-preset:hover { border-color: var(--line-strong); }
@@ -170,14 +175,14 @@
 #view-settings .wc-h { margin: 8px 0 0; font-size: .88rem; font-weight: 650; letter-spacing: -.02em; }
 #view-settings .wc-h span { color: var(--faint); font-size: .78rem; font-weight: 400; }
 #view-settings .wc-pick { font-size: .74rem; color: var(--faint); }
-#view-settings .wc-pick select { font-size: .74rem; min-height: 28px; padding: 3px 24px 3px 8px; border-radius: 8px; background-color: #111417; border-color: var(--line-strong); }
+#view-settings .wc-pick select { font-size: .74rem; min-height: 28px; padding: 3px 24px 3px 8px; border-radius: 8px; background-color: var(--field); border-color: var(--line-strong); }
 #view-settings .wc-set > span { padding-top: 7px; font-size: .76rem; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--dim); }
 #view-settings .wc-preview { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
 #view-settings .wc-chip, #view-settings .wp-chip {
   display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 11px; border: 1px solid var(--line); border-radius: 99px;
-  background: rgba(255, 255, 255, .03); color: var(--dim); font-size: .74rem; white-space: nowrap; transition: .15s ease;
+  background: rgba(var(--tint), .03); color: var(--dim); font-size: .74rem; white-space: nowrap; transition: .15s ease;
 }
-#view-settings .wc-chip:hover:not(:disabled), #view-settings .wp-chip:hover:not(:disabled) { color: var(--text-2); border-color: var(--line-strong); background: rgba(255, 255, 255, .03); }
+#view-settings .wc-chip:hover:not(:disabled), #view-settings .wp-chip:hover:not(:disabled) { color: var(--text-2); border-color: var(--line-strong); background: rgba(var(--tint), .03); }
 #view-settings .wc-chip.on, #view-settings .wp-chip.on, #view-settings .wc-chip.on:hover:not(:disabled), #view-settings .wp-chip.on:hover:not(:disabled) { color: var(--accent-soft); border-color: var(--accent-ln); background: var(--accent-bg); }
 #view-settings .wp-chip.on.strong, #view-settings .wp-chip.on.strong:hover:not(:disabled) { color: var(--ok); border-color: var(--ok-ln); background: var(--ok-bg); font-weight: 650; }
 #view-settings .wc-chip:disabled, #view-settings .wp-chip:disabled { opacity: .5; }
@@ -187,6 +192,7 @@
 #view-settings .wc-said.bad, #view-settings .wp-said.bad { color: var(--crit); }
 body .wc-ghost, body .wp-ghost { border-radius: 8px; background: var(--accent-bg); border: 1px solid var(--accent-ln); color: var(--accent-soft); box-shadow: var(--shadow-pop); }
 body .wc-drop, body .wp-drop { box-shadow: 0 0 0 1px rgba(67, 214, 231, .35), 0 0 10px rgba(67, 214, 231, .6); }
+:root[data-theme="light"] body .wc-drop, :root[data-theme="light"] body .wp-drop { box-shadow: 0 0 0 1px rgba(8, 151, 170, .5), 0 0 10px rgba(8, 151, 170, .35); }
 
 /* Player profiles (hub-profiles.js) */
 #view-settings .wp-part { padding-bottom: 12px; border-bottom: 1px solid var(--line-soft); }
@@ -196,11 +202,14 @@ body .wc-drop, body .wp-drop { box-shadow: 0 0 0 1px rgba(67, 214, 231, .35), 0 
 #view-settings .wp-lbl { font-size: .76rem; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--dim); }
 #view-settings .wp-side > .wp-lbl { margin-bottom: 2px; }
 #view-settings .wp-preview { border: 1px solid var(--line); border-radius: 12px; background: var(--inset); }
-#view-settings .wp-row button { height: 30px; padding: 0 10px; border-radius: 8px; font-size: .76rem; font-weight: 550; border: 1px solid var(--line-strong); background: rgba(255, 255, 255, .04); color: var(--text-2); }
+#view-settings .wp-row button { height: 30px; padding: 0 10px; border-radius: 8px; font-size: .76rem; font-weight: 550; border: 1px solid var(--line-strong); background: rgba(var(--tint), .04); color: var(--text-2); }
 #view-settings .wp-exp { border: 1px solid var(--warn-ln); background: var(--warn-bg); color: var(--warn); border-radius: 4px; }
 #view-settings .wp-trk-open { color: var(--accent-soft); border: 1px solid var(--accent-ln); background: var(--accent-bg); border-radius: 7px; padding: 2px 9px; font-size: .74rem; }
 #view-settings .wp-trk-open:hover { border-color: var(--accent); color: var(--accent-soft); background: rgba(67, 214, 231, .2); }
+:root[data-theme="light"] #view-settings .wp-trk-open:hover { background: rgba(8, 151, 170, .16); }
 #view-settings .wp-trk-list { border: 1px solid var(--line-strong); border-radius: 10px; background: rgba(12, 15, 18, .98); box-shadow: var(--shadow-pop); }
+/* the near-black menu would be a dark slab on a white page: by day it is a white card */
+:root[data-theme="light"] #view-settings .wp-trk-list { background: rgba(var(--surface-rgb), .98); }
 #view-settings .wp-trk-list a { border-radius: 7px; }
 #view-settings .wp-trk-list a:hover, #view-settings .wp-trk-list a:focus-visible { background: var(--hover); }
 #view-settings .wp-trk-list b { color: var(--accent-soft); }

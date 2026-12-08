@@ -782,7 +782,7 @@ style.textContent = `
     .ph-page[hidden] { display: none; }
   }
   /* the pinned head under the top bar, and the page that scrolls under it */
-  .ph-pin { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 10px 14px; background: rgba(7, 9, 11, .86); backdrop-filter: blur(14px); border-bottom: 1px solid var(--line); }
+  .ph-pin { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 10px 14px; background: rgba(var(--ground), .86); backdrop-filter: blur(14px); border-bottom: 1px solid var(--line); }
   .ph-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 14px 44px; display: flex; flex-direction: column; gap: 12px; }
   .ph-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
   .ph-sp { flex: 1; }
@@ -797,20 +797,23 @@ style.textContent = `
   .ph-mmr { font-variant-numeric: tabular-nums; font-weight: 700; color: var(--text); white-space: nowrap; }
   .ph-rk { width: 20px; flex: none; text-align: center; color: var(--faint); font-size: .74rem; font-variant-numeric: tabular-nums; }
   button.ph-dd { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: 40px; min-height: 0; padding: 0 12px;
-    background: rgba(255, 255, 255, .04); border: 1px solid var(--line-strong); border-radius: 10px; color: var(--text-2); font: inherit; font-size: .84rem; text-align: left; cursor: pointer; }
+    background: rgba(var(--tint), .04); border: 1px solid var(--line-strong); border-radius: 10px; color: var(--text-2); font: inherit; font-size: .84rem; text-align: left; cursor: pointer; }
   button.ph-dd .ph-nm { font-size: .84rem; }
-  button.ph-icon { width: 40px; height: 40px; min-height: 0; flex: none; display: grid; place-items: center; padding: 0; background: rgba(255, 255, 255, .04);
+  button.ph-icon { width: 40px; height: 40px; min-height: 0; flex: none; display: grid; place-items: center; padding: 0; background: rgba(var(--tint), .04);
     border: 1px solid var(--line-strong); border-radius: 10px; color: var(--dim); font-size: 18px; line-height: 1; cursor: pointer; }
   button.ph-icon.ph-dndq { border-color: var(--crit-ln); color: var(--crit); background: var(--crit-bg); }
   .ph-pin select { flex: 1; min-width: 0; min-height: 40px; padding: 4px 28px 4px 12px; font-size: 16px; }
-  .ph-capbar { height: 5px; border-radius: 99px; background: rgba(255, 255, 255, .055); overflow: hidden; }
+  .ph-capbar { height: 5px; border-radius: 99px; background: rgba(var(--tint), .055); overflow: hidden; }
   .ph-capbar i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #5fc9a4, var(--ok)); }
   .ph-capbar.tight i { background: linear-gradient(90deg, #d9a74a, var(--warn)); } .ph-capbar.over i { background: linear-gradient(90deg, var(--crit-strong), var(--crit)); }
+  /* By day the good and warning colours are darker, so the bar starts from a deeper shade of each to keep the same gentle rise. */
+  :root[data-theme="light"] .ph-capbar i { background: linear-gradient(90deg, #3faa83, var(--ok)); }
+  :root[data-theme="light"] .ph-capbar.tight i { background: linear-gradient(90deg, #c78f2a, var(--warn)); }
   .ph-capline { font-variant-numeric: tabular-nums; font-size: .74rem; color: var(--dim); }
   .ph-pin .ph-find { width: 100%; box-sizing: border-box; min-height: 40px; font: inherit; font-size: 16px; padding: 4px 12px;
-    background: rgba(255, 255, 255, .04); color: var(--text); border: 1px solid var(--line-strong); border-radius: 10px; }
+    background: rgba(var(--tint), .04); color: var(--text); border: 1px solid var(--line-strong); border-radius: 10px; }
   .ph-pin .ph-find::placeholder { color: var(--faint); }
-  .ph-pin .ph-find:focus-visible { outline: none; border-color: var(--accent-ln); box-shadow: 0 0 0 3px rgba(67, 214, 231, .12); }
+  .ph-pin .ph-find:focus-visible { outline: none; border-color: var(--accent-ln); box-shadow: 0 0 0 3px var(--accent-bg); }
   .ph-card[hidden] { display: none; }
   .ph-capline b { color: var(--text); }
   .ph-left.ok { color: var(--ok); } .ph-left.tight { color: var(--warn); } .ph-left.over { color: var(--crit); }
@@ -825,12 +828,14 @@ style.textContent = `
   .ph-need { color: var(--crit); font-size: .74rem; }
   /* segmented tabs */
   .ph-seg { display: flex; gap: 4px; padding: 3px; border-radius: 9px; background: rgba(0, 0, 0, .2); }
+  /* A black wash on a white page reads as a heavy grey slab; a faint ink wash keeps the white chosen button standing out. */
+  :root[data-theme="light"] .ph-seg { background: rgba(var(--tint), .06); }
   .ph-seg button { flex: 1; min-height: 0; padding: 8px 6px; background: transparent; border: 0; border-radius: 7px; color: var(--faint); font: inherit; font-size: .75rem; font-weight: 550; cursor: pointer; white-space: nowrap; text-align: center; }
-  .ph-seg button.on { color: #e7e9ea; background: #202428; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .05); }
+  .ph-seg button.on { color: var(--seg-on-tx); background: var(--seg-on); box-shadow: inset 0 0 0 1px rgba(var(--tint), .05); }
   /* cards */
   .ph-cards { display: flex; flex-direction: column; gap: 12px; }
   .ph-card { position: relative; display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1px solid var(--line); border-radius: var(--radius); min-width: 0;
-    background: linear-gradient(150deg, rgba(255, 255, 255, .017), transparent 48%), var(--surface); box-shadow: var(--shadow);
+    background: linear-gradient(150deg, rgba(var(--tint), .017), transparent 48%), var(--surface); box-shadow: var(--shadow);
     -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
   .ph-card.lifted { z-index: 5; border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), var(--shadow-pop); opacity: .96; }
   .ph-dropline { height: 2px; border-radius: 99px; background: var(--accent); box-shadow: var(--glow); margin: -1px 0; }
@@ -841,7 +846,7 @@ style.textContent = `
   .ph-longlist .ph-card > .ph-row:first-child .ph-sp { display: none; }
   .ph-longlist .ph-card > .ph-row:first-child .ph-mmr { grid-area: mmr; }
   .ph-btn { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 5px; height: 32px; min-height: 0; padding: 0 10px; border-radius: 8px;
-    border: 1px solid var(--line-strong); background: rgba(255, 255, 255, .04); color: var(--text-2); font: inherit; font-size: .76rem; font-weight: 550; white-space: nowrap; cursor: pointer; }
+    border: 1px solid var(--line-strong); background: rgba(var(--tint), .04); color: var(--text-2); font: inherit; font-size: .76rem; font-weight: 550; white-space: nowrap; cursor: pointer; }
   .ph-btn.go { border-color: var(--accent-ln); background: var(--accent-bg); color: var(--accent-soft); font-weight: 600; }
   .ph-btn.done { color: var(--ok); border-color: var(--ok-ln); background: var(--ok-bg); }
   .ph-btn:disabled { opacity: .4; }
@@ -850,8 +855,8 @@ style.textContent = `
   .ph-fl { display: inline-flex; align-items: center; gap: 5px; height: 28px; min-height: 0; padding: 0 10px; border: 1px solid var(--line); border-radius: 99px;
     background: transparent; color: var(--faint); font: inherit; font-size: .7rem; font-weight: 650; white-space: nowrap; line-height: 1; cursor: pointer; }
   span.ph-fl { cursor: default; }
-  .ph-fl.rd { color: var(--text-2); border-color: var(--line-strong); background: rgba(255, 255, 255, .04); }
-  select.ph-fl.rd { appearance: none; width: auto; min-height: 0; padding: 0 24px 0 10px; font-size: .7rem; line-height: 1; background-color: rgba(255, 255, 255, .04);
+  .ph-fl.rd { color: var(--text-2); border-color: var(--line-strong); background: rgba(var(--tint), .04); }
+  select.ph-fl.rd { appearance: none; width: auto; height: 28px; min-height: 0; padding: 0 24px 0 10px; font-size: 16px; font-weight: 600; line-height: 1; background-color: rgba(var(--tint), .04);
     background-image: linear-gradient(45deg, transparent 50%, var(--faint) 50%), linear-gradient(135deg, var(--faint) 50%, transparent 50%);
     background-position: calc(100% - 13px) calc(50% - 1px), calc(100% - 9px) calc(50% - 1px); background-size: 4px 4px; background-repeat: no-repeat; }
   .ph-fl.draft { border-color: var(--info-ln); color: var(--info-tx); background: var(--info-bg); }
@@ -875,7 +880,7 @@ style.textContent = `
   /* the roster's four lines */
   .ph-list { display: grid; gap: 6px; }
   button.ph-line { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 46px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px;
-    background: rgba(255, 255, 255, .02); color: var(--text-2); font: inherit; font-size: .84rem; text-align: left; cursor: pointer; }
+    background: rgba(var(--tint), .02); color: var(--text-2); font: inherit; font-size: .84rem; text-align: left; cursor: pointer; }
   button.ph-line .ph-nm { font-size: .84rem; font-weight: 550; }
   button.ph-line .ph-rk { width: 24px; text-align: right; font-size: .72rem; }
   button.ph-line:has(.ph-und) { border-style: dashed; }
@@ -884,24 +889,26 @@ style.textContent = `
   .ph-link { background: none; border: 0; min-height: 0; padding: 0; color: var(--accent); font: inherit; font-size: .74rem; cursor: pointer; }
   .ph-plan { display: flex; flex-direction: column; gap: 5px; margin: 0; }
   .ph-page textarea, .ph-sheet textarea, .ph-sheet input[type="text"] { width: 100%; box-sizing: border-box; min-height: 0; padding: 9px 12px; font-size: 16px; resize: none;
-    background: #111417; color: var(--text-2); border: 1px solid var(--line-strong); border-radius: 10px; }
+    background: var(--field); color: var(--text-2); border: 1px solid var(--line-strong); border-radius: 10px; }
   .ph-at { font-size: .74rem; color: var(--faint); display: inline-flex; align-items: center; gap: 6px; margin: 0; }
   .ph-at select { width: auto; min-width: 72px; min-height: 36px; padding: 2px 28px 2px 10px; font-size: 16px; }
   .ph-hint, .ph-empty { margin: 0; font-size: .78rem; color: var(--faint); }
   .ph-empty { padding: 18px 6px; color: var(--dim); font-size: .86rem; }
   .ph-flash { flex: none; margin: 0; padding: 0 14px; font-size: .8rem; color: var(--warn); }
-  .ph-flash:not(:empty) { padding: 8px 14px calc(8px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--line); background: rgba(7, 9, 11, .86); backdrop-filter: blur(14px); }
+  .ph-flash:not(:empty) { padding: 8px 14px calc(8px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--line); background: rgba(var(--ground), .86); backdrop-filter: blur(14px); }
   /* bottom sheets */
   .ph-scrim { position: fixed; inset: 0; z-index: 50; background: rgba(4, 6, 8, .72); backdrop-filter: blur(6px); display: flex; align-items: flex-end; }
+  /* By day a near-black scrim turns the page into a dark slab; a lighter ink wash still sets the sheet apart. */
+  :root[data-theme="light"] .ph-scrim { background: rgba(16, 24, 32, .38); }
   .ph-sheet { width: 100%; max-height: 90%; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding: 0 20px calc(18px + env(safe-area-inset-bottom, 0px));
     border: 1px solid var(--line-strong); border-bottom: 0; border-radius: 16px 16px 0 0; box-shadow: var(--shadow-pop);
-    background: linear-gradient(150deg, rgba(255, 255, 255, .02), transparent 48%), var(--surface); animation: ph-rise .2s ease; }
+    background: linear-gradient(150deg, rgba(var(--tint), .02), transparent 48%), var(--surface); animation: ph-rise .2s ease; }
   @keyframes ph-rise { from { opacity: 0; transform: translateY(8px); } }
   @media (prefers-reduced-motion: reduce) { .ph-sheet { animation: none; } }
-  .ph-bar { width: 40px; height: 4px; margin: 8px 0 -2px; border-radius: 99px; background: rgba(255, 255, 255, .14); align-self: center; flex: none; }
+  .ph-bar { width: 40px; height: 4px; margin: 8px 0 -2px; border-radius: 99px; background: rgba(var(--tint), .14); align-self: center; flex: none; }
   .ph-sheet > .ph-dim { margin-top: -6px; }
   .ph-act { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 46px; margin: 0; padding: 9px 12px; border: 1px solid var(--line); border-radius: 10px;
-    background: rgba(255, 255, 255, .02); color: var(--text-2); font: inherit; font-size: .9rem; font-weight: 500; text-align: left; cursor: pointer; }
+    background: rgba(var(--tint), .02); color: var(--text-2); font: inherit; font-size: .9rem; font-weight: 500; text-align: left; cursor: pointer; }
   .ph-act > span:first-child { min-width: 0; }
   .ph-act small { margin-left: auto; color: var(--faint); font-size: .74rem; white-space: nowrap; text-align: right; }
   .ph-act.on { border-color: var(--accent-ln); background: var(--accent-bg); }

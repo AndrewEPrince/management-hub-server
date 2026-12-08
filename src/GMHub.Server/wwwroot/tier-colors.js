@@ -34,10 +34,17 @@ export function tierOf(name) {
   return byLower.get(key) ?? ALIASES[key] ?? null;
 }
 
-/** A tier's colour, or null for a name that is not a coloured tier. */
+/**
+ * A tier's colour, or null for a name that is not a coloured tier.
+ *
+ * It comes back as the stylesheet's --tier-* token, with the league's colour behind it for a
+ * page without one. The light theme redefines those tokens a shade darker, since several of
+ * the league's colours (Veteran, Legend, Amateur) are pale enough to vanish on white. Every
+ * caller puts the colour into CSS, so the token is resolved there and follows the theme.
+ */
 export function tierColor(name) {
   const tier = tierOf(name);
-  return tier ? TIER_COLORS[tier] : null;
+  return tier ? `var(--tier-${tier.toLowerCase()}, ${TIER_COLORS[tier]})` : null;
 }
 
 const NAMES = [...Object.keys(TIER_COLORS), ...Object.keys(ALIASES)]

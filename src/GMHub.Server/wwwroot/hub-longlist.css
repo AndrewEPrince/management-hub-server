@@ -13,7 +13,7 @@
 .ll { display: grid; grid-template-columns: 236px minmax(0, 1fr); height: 100%; min-height: 0; }
 .ll-rail {
   display: flex; flex-direction: column; gap: 18px; padding: 24px 18px 28px;
-  border-right: 1px solid var(--line); background: rgba(255, 255, 255, 0.012); overflow-y: auto; min-height: 0;
+  border-right: 1px solid var(--line); background: rgba(var(--tint), 0.012); overflow-y: auto; min-height: 0;
 }
 .ll-rail h1 { margin: 0; font-size: 1.25rem; font-weight: 700; letter-spacing: -0.04em; line-height: 1.1; }
 .ll-n { color: var(--dim); font-weight: 500; font-variant-numeric: tabular-nums; }
@@ -28,11 +28,14 @@ button.ll-opt {
   background: transparent; border: 1px solid transparent; border-radius: 9px; color: var(--dim);
   transition: background-color .15s ease, color .15s ease;
 }
-button.ll-opt:hover:not(:disabled) { color: var(--text-2); background: rgba(255, 255, 255, 0.035); border-color: transparent; }
+button.ll-opt:hover:not(:disabled) { color: var(--text-2); background: rgba(var(--tint), 0.035); border-color: transparent; }
 button.ll-opt.on {
   position: relative; color: var(--text); border-color: transparent;
-  background: linear-gradient(90deg, rgba(67, 214, 231, 0.14), rgba(255, 255, 255, 0.055)); box-shadow: none;
+  background: linear-gradient(90deg, rgba(67, 214, 231, 0.14), rgba(var(--tint), 0.055)); box-shadow: none;
 }
+/* the dark theme's cyan wash is too pale to see on white, so light uses its deeper teal; the theme test is
+   wrapped in :where() so the tier pills' own chosen look below still wins */
+:where(:root[data-theme="light"]) button.ll-opt.on { background: linear-gradient(90deg, rgba(8, 151, 170, 0.12), rgba(var(--tint), 0.04)); }
 button.ll-opt.on::before {
   content: ""; position: absolute; left: 0; top: 50%; width: 2px; height: 16px; margin-top: -8px; border-radius: 99px;
   background: var(--accent); box-shadow: 0 0 12px var(--accent);
@@ -40,24 +43,27 @@ button.ll-opt.on::before {
 /* the tier filters are pills in a row (the name itself is painted its tier's colour by web-tiers.js) */
 button.ll-opt[data-filter^="tier:"] {
   flex: 0 0 auto; min-height: 28px; height: 28px; padding: 0 11px; margin: 2px 0;
-  font-size: .74rem; border-radius: 99px; border-color: var(--line); background: rgba(255, 255, 255, 0.03);
+  font-size: .74rem; border-radius: 99px; border-color: var(--line); background: rgba(var(--tint), 0.03);
 }
-button.ll-opt[data-filter^="tier:"]:hover:not(:disabled) { border-color: var(--line-strong); background: rgba(255, 255, 255, 0.05); }
+button.ll-opt[data-filter^="tier:"]:hover:not(:disabled) { border-color: var(--line-strong); background: rgba(var(--tint), 0.05); }
 button.ll-opt[data-filter^="tier:"].on { border-color: var(--accent-ln); background: var(--accent-bg); box-shadow: 0 0 0 1px rgba(67, 214, 231, 0.08); }
 button.ll-opt[data-filter^="tier:"].on::before { display: none; }
+:root[data-theme="light"] button.ll-opt[data-filter^="tier:"].on { box-shadow: 0 0 0 1px rgba(8, 151, 170, 0.08); }
 .ll-opts:has(> button[data-filter^="tier:"]) { gap: 3px 6px; }
 .ll-flash { margin: 0; font-size: .78rem; color: var(--warn); min-height: 1.4em; }
 
 .ll-add { position: relative; }
 .ll-qin {
   width: 100%; min-height: 36px; padding: 7px 11px; font-size: .84rem; font-family: inherit;
-  background: #111417; color: var(--text-2); border: 1px solid var(--line-strong); border-radius: 10px;
+  background: var(--field); color: var(--text-2); border: 1px solid var(--line-strong); border-radius: 10px;
 }
 .ll-results {
   position: absolute; left: 0; top: calc(100% + 4px); z-index: 20; width: 300px; padding: 4px;
   background: rgba(12, 15, 18, 0.98); border: 1px solid var(--line-strong); border-radius: 10px; box-shadow: var(--shadow-pop);
   max-height: 260px; overflow-y: auto;
 }
+/* the dark list is near-black; on a light page it is a white card like the others */
+:root[data-theme="light"] .ll-results { background: rgba(var(--surface-rgb), 0.98); }
 button.ll-result {
   display: grid; grid-template-columns: minmax(0, 1fr) 44px 70px; gap: 8px; align-items: center; width: 100%; text-align: left;
   padding: 8px 10px; font-size: .8rem; font-family: inherit;
@@ -73,7 +79,7 @@ button.ll-result:hover:not(:disabled) { background: var(--hover); border-color: 
 .ll-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(272px, 1fr)); gap: 12px; align-items: start; }
 .ll-card {
   position: relative; border: 1px solid var(--line); border-radius: var(--radius); padding: 14px;
-  background: linear-gradient(150deg, rgba(255, 255, 255, 0.017), transparent 48%), var(--surface); box-shadow: var(--shadow);
+  background: linear-gradient(150deg, rgba(var(--tint), 0.017), transparent 48%), var(--surface); box-shadow: var(--shadow);
   display: flex; flex-direction: column; gap: 10px; min-width: 0;
 }
 .ll-top, .ll-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
@@ -87,7 +93,7 @@ button.ll-x {
   width: 28px; height: 28px; display: grid; place-items: center; margin: -4px -6px -4px 0; padding: 0;
   background: transparent; border: 1px solid transparent; border-radius: var(--radius-sm); color: var(--faint); font-size: 15px; line-height: 1;
 }
-button.ll-x:hover:not(:disabled) { color: var(--text); border-color: var(--line); background: rgba(255, 255, 255, 0.035); }
+button.ll-x:hover:not(:disabled) { color: var(--text); border-color: var(--line); background: rgba(var(--tint), 0.035); }
 button.ll-x.armed, button.ll-x.armed:hover:not(:disabled) {
   width: auto; height: 24px; padding: 0 8px; font-size: .7rem; font-weight: 600; border-radius: 7px;
   color: var(--crit); border-color: var(--crit); background: var(--crit-bg);
@@ -138,8 +144,9 @@ button.ll-scout, button.ll-sl {
   background: var(--accent-bg); border: 1px solid var(--accent-ln); color: var(--accent-soft);
 }
 button.ll-scout:hover:not(:disabled) { background: rgba(67, 214, 231, 0.2); border-color: var(--accent-ln); color: var(--accent-soft); }
-button.ll-sl { font-weight: 550; background: rgba(255, 255, 255, 0.04); border-color: var(--line-strong); color: var(--text-2); }
-button.ll-sl:hover:not(:disabled) { color: var(--text); border-color: rgba(255, 255, 255, 0.16); background: rgba(255, 255, 255, 0.08); }
+:root[data-theme="light"] button.ll-scout:hover:not(:disabled) { background: rgba(8, 151, 170, 0.16); }
+button.ll-sl { font-weight: 550; background: rgba(var(--tint), 0.04); border-color: var(--line-strong); color: var(--text-2); }
+button.ll-sl:hover:not(:disabled) { color: var(--text); border-color: rgba(var(--tint), 0.16); background: rgba(var(--tint), 0.08); }
 .ll-on { display: inline-flex; align-items: center; height: 30px; padding: 0 6px; font-size: .74rem; font-weight: 550; color: var(--dim); opacity: .7; }
 /* the card's last row (Scout / + shortlist) sits at the foot, a little apart */
 .ll-card > .ll-row:last-child { margin-top: 2px; }
@@ -149,10 +156,12 @@ button.ll-sl:hover:not(:disabled) { color: var(--text); border-color: rgba(255, 
   position: fixed; inset: 0; z-index: 60; background: rgba(4, 6, 8, 0.72); backdrop-filter: blur(6px);
   display: flex; align-items: flex-start; justify-content: center; padding: 5vh 16px 16px; overflow-y: auto;
 }
+/* a near-black scrim at this strength blacks out a light page; light dims it with a soft ink wash instead */
+:root[data-theme="light"] .ll-scrim { background: rgba(16, 24, 32, 0.38); }
 .ll-scrim[hidden] { display: none; }
 .ll-panel {
   width: min(1040px, 100%); margin: auto 0;
-  background: linear-gradient(150deg, rgba(255, 255, 255, 0.02), transparent 48%), var(--surface);
+  background: linear-gradient(150deg, rgba(var(--tint), 0.02), transparent 48%), var(--surface);
   border: 1px solid var(--line-strong); border-radius: 16px; box-shadow: var(--shadow-pop);
   padding: 20px 22px 22px; display: flex; flex-direction: column; gap: 14px;
 }
@@ -163,27 +172,28 @@ button.ll-close {
   width: 35px; height: 35px; display: grid; place-items: center; padding: 0;
   background: transparent; border: 1px solid transparent; border-radius: var(--radius-sm); color: var(--dim); font-size: 15px; line-height: 1;
 }
-button.ll-close:hover:not(:disabled) { color: var(--text); border-color: var(--line); background: rgba(255, 255, 255, 0.035); }
+button.ll-close:hover:not(:disabled) { color: var(--text); border-color: var(--line); background: rgba(var(--tint), 0.035); }
 .ll-cat { display: flex; flex-direction: column; gap: 6px; font-size: .76rem; font-weight: 600; color: var(--dim); }
 .ll-keys { display: grid; grid-template-columns: repeat(10, 1fr); gap: 4px; }
 button.ll-k {
   height: 30px; padding: 0; font-size: .76rem; font-weight: 600; font-family: inherit; font-variant-numeric: tabular-nums;
-  background: rgba(255, 255, 255, 0.03); border: 1px solid var(--line-strong); border-radius: 7px; color: var(--dim);
+  background: rgba(var(--tint), 0.03); border: 1px solid var(--line-strong); border-radius: 7px; color: var(--dim);
 }
-button.ll-k:hover:not(:disabled) { color: var(--text); border-color: rgba(255, 255, 255, 0.16); background: rgba(255, 255, 255, 0.08); }
+button.ll-k:hover:not(:disabled) { color: var(--text); border-color: rgba(var(--tint), 0.16); background: rgba(var(--tint), 0.08); }
 button.ll-k.on, button.ll-k.on:hover:not(:disabled) { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 700; box-shadow: var(--glow); }
 .ll-notein {
   width: 100%; min-height: 72px; resize: vertical; font-family: inherit; font-size: .84rem; line-height: 1.45; padding: 7px 11px;
-  background: #111417; color: var(--text-2); border: 1px solid var(--line-strong); border-radius: 10px;
+  background: var(--field); color: var(--text-2); border: 1px solid var(--line-strong); border-radius: 10px;
 }
 button.ll-nav {
   display: inline-flex; align-items: center; justify-content: center; height: 30px; padding: 0 10px; font-size: .76rem; font-weight: 550; font-family: inherit;
-  border-radius: 8px; background: rgba(255, 255, 255, 0.04); border: 1px solid var(--line-strong); color: var(--text-2); white-space: nowrap;
+  border-radius: 8px; background: rgba(var(--tint), 0.04); border: 1px solid var(--line-strong); color: var(--text-2); white-space: nowrap;
 }
-button.ll-nav:hover:not(:disabled) { color: var(--text); border-color: rgba(255, 255, 255, 0.16); background: rgba(255, 255, 255, 0.08); }
+button.ll-nav:hover:not(:disabled) { color: var(--text); border-color: rgba(var(--tint), 0.16); background: rgba(var(--tint), 0.08); }
 button.ll-nav:disabled { opacity: 0.4; }
 button.ll-nav.go { background: var(--accent-bg); border-color: var(--accent-ln); color: var(--accent-soft); font-weight: 600; }
 button.ll-nav.go:hover:not(:disabled) { background: rgba(67, 214, 231, 0.2); border-color: var(--accent-ln); color: var(--accent-soft); }
+:root[data-theme="light"] button.ll-nav.go:hover:not(:disabled) { background: rgba(8, 151, 170, 0.16); }
 
 /* The second nav row is shared by every group; tabs outside the open group are hidden. */
 .ll-why { margin: 8px 0 0; padding: 0 2px; font-size: .72rem; line-height: 1.45; color: var(--faint); }
@@ -218,7 +228,7 @@ button.ll-nav.go:hover:not(:disabled) { background: rgba(67, 214, 231, 0.2); bor
   border: 1px solid var(--line); border-radius: var(--radius); background: var(--inset);
 }
 @media (max-width: 860px) { .ll-cols { grid-template-columns: 1fr; } }
-button.ll-tab { height: 26px; padding: 0 11px; font-size: .74rem; font-family: inherit; border-radius: 99px; background: rgba(255, 255, 255, 0.03); border: 1px solid var(--line); color: var(--dim); }
+button.ll-tab { height: 26px; padding: 0 11px; font-size: .74rem; font-family: inherit; border-radius: 99px; background: rgba(var(--tint), 0.03); border: 1px solid var(--line); color: var(--dim); }
 button.ll-tab:hover:not(:disabled) { color: var(--text-2); border-color: var(--line-strong); }
 button.ll-tab.on { color: var(--accent-soft); border-color: var(--accent-ln); background: var(--accent-bg); }
 .ll-tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
@@ -232,12 +242,15 @@ button.ll-tab.on { color: var(--accent-soft); border-color: var(--accent-ln); ba
 .ll-hist th { text-align: right; font-size: .66rem; letter-spacing: .06em; text-transform: uppercase; font-weight: 600; color: var(--faint); padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
 .ll-hist td { text-align: right; padding: 7px 8px; border-bottom: 1px solid var(--line-soft); color: #aeb4b8; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .ll-hist th:nth-child(-n+2), .ll-hist td:nth-child(-n+2) { text-align: left; }
+/* #aeb4b8 sits between the dark theme's dim and text-2; on white it is too pale, so light uses text-2.
+   The theme test is wrapped in :where() so the dim cells and the average row below still win. */
+:where(:root[data-theme="light"]) .ll-hist td { color: var(--text-2); }
 .ll-hist td.dim { color: var(--faint); }
-.ll-hist tr.avg td { font-weight: 700; color: var(--text); background: rgba(255, 255, 255, 0.025); border-bottom-color: var(--line); }
+.ll-hist tr.avg td { font-weight: 700; color: var(--text); background: rgba(var(--tint), 0.025); border-bottom-color: var(--line); }
 .ll-right > .ll-meta { font-size: .72rem; color: var(--faint); }
 .ll-bars { display: grid; grid-template-columns: minmax(96px, auto) 1fr 40px; gap: 6px 10px; align-items: center; font-size: .76rem; color: var(--dim); }
 .ll-bars em { font-style: normal; font-size: .64rem; color: var(--faint); }
-.ll-bars .track { height: 5px; background: rgba(255, 255, 255, 0.055); border-radius: 99px; overflow: hidden; }
+.ll-bars .track { height: 5px; background: rgba(var(--tint), 0.055); border-radius: 99px; overflow: hidden; }
 .ll-bars .track i { display: block; height: 100%; border-radius: inherit; }
 .ll-bars .hi { background: var(--ok); } .ll-bars .mid { background: var(--warn); } .ll-bars .lo { background: var(--crit); }
 .ll-bars b { text-align: right; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
