@@ -409,15 +409,23 @@ function longlist() {
   if (!page) return;
   const { root } = page;
   let state = null, tier = "", sort = 0, flash = "", loading = false;
+  let find = "";                             // typed in the find box: only names containing it are shown
   let dndSort = "new", dndWaiting = false;   // tier "dnd" shows the DND list in place of the cards
 
   const SORTS = [
+    // Entries are numbered as they are added, so the highest number is the latest arrival.
+    ["Newest first", (a, b) => b.entryId - a.entryId],
     ["Highest overall", (a, b) => (b.adjustedOverall ?? -Infinity) - (a.adjustedOverall ?? -Infinity)],
     ["Lowest overall", (a, b) => (a.adjustedOverall ?? Infinity) - (b.adjustedOverall ?? Infinity)],
     ["Unscouted first", (a, b) => a.scoutCount - b.scoutCount],
     ["MMR", (a, b) => (b.mmr ?? 0) - (a.mmr ?? 0)],
   ];
-  const FILTERS = [["", "All"], ["mine", "Not scouted by me"], ["undecided", "Undecided"]];
+  const FILTERS = [["", "All"], ["fa", "Free agents"], ["de", "Draft eligible"], ["mine", "Not scouted by me"], ["undecided", "Undecided"]];
+  // The contract status is the sheet's own wording, matched loosely, as on a computer.
+  const status = (e) => (e.contractStatus ?? "").toLowerCase();
+  const isFreeAgent = (e) => /free agent|\bperm(anent)? ?fa\b/.test(status(e));
+  const isDraftEligible = (e) => status(e).includes("draft eligible");
+  const named = (e) => !find || e.playerName.toLowerCase().includes(find);
   const say = (m) => { flash = m; const f = root.querySelector(".ph-flash"); if (f) f.textContent = m; };
 
   // Asked again while a reading is under way (a change made meanwhile may have come after it
@@ -441,10 +449,12 @@ function longlist() {
     return res;
   }
 
-  const shown = () => (state.entries ?? []).filter((e) =>
-    tier === "mine" ? !e.myRatings.some((r) => r != null)
+  const shown = () => (state.entries ?? []).filter((e) => named(e) && (
+    tier === "fa" ? isFreeAgent(e)
+      : tier === "de" ? isDraftEligible(e)
+      : tier === "mine" ? !e.myRatings.some((r) => r != null)
       : tier === "undecided" ? !e.designation && !e.priority
-      : tier ? e.tier === tier : true).sort(SORTS[sort][1]);
+      : tier ? e.tier === tier : true)).sort(SORTS[sort][1]);
 
   function card(e) {
     const facts = !e.rscId ? "not in the pool" : [e.tier, e.keeperRound ? `R${e.keeperRound} keeper` : null].filter(Boolean).join(" · ");
@@ -491,7 +501,9 @@ function longlist() {
           <select id="ph-ll-show" aria-label="Show">${showOptions(tiers)}</select>
           <select id="ph-ll-sort" aria-label="Sort">${SORTS.map(([l], i) => `<option value="${i}" ${sort === i ? "selected" : ""}>${l}</option>`).join("")}</select>
           <button class="ph-icon" id="ph-ll-add" aria-label="Add a player to the longlist">⌕</button></div>
-        <span class="ph-dim">${list.length} of ${state.entries.length} on the longlist</span>
+        <input type="text" id="ph-ll-find" class="ph-find" placeholder="find on the longlist…" autocomplete="off" spellcheck="false"
+               aria-label="Find a player on the longlist" value="${esc(find)}">
+        <span class="ph-dim" id="ph-ll-count">${list.length} of ${state.entries.length} on the longlist</span>
       </div>
       <div class="ph-scroll">${list.length ? `<div class="ph-cards">${list.map(card).join("")}</div>`
         : `<p class="ph-empty">${state.entries.length ? "Nobody matches that." : "Nobody on the longlist yet. Use ⌕ to add a player."}</p>`}</div>
@@ -500,6 +512,20 @@ function longlist() {
 
     root.querySelector("#ph-ll-show").addEventListener("change", (e) => { tier = e.target.value; draw(); });
     root.querySelector("#ph-ll-sort").addEventListener("change", (e) => { sort = Number(e.target.value); draw(); });
+    // Typing in the find box narrows the cards in place, so the keyboard stays up: a redraw
+    // would take the box, and the focus, away. The next redraw draws the same narrowing.
+    root.querySelector("#ph-ll-find").addEventListener("input", (e) => {
+      find = e.target.value.trim().toLowerCase();
+      const byId = (id) => state.entries.find((x) => x.entryId === id);
+      let seen = 0;
+      root.querySelectorAll(".ph-card[data-card]").forEach((c) => {
+        const ok = named(byId(Number(c.dataset.card)) ?? { playerName: "" });
+        c.hidden = !ok;
+        if (ok) seen += 1;
+      });
+      const count = root.querySelector("#ph-ll-count");
+      if (count) count.textContent = `${seen} of ${state.entries.length} on the longlist`;
+    });
     root.querySelector("#ph-ll-add").addEventListener("click", openAdd);
     const entry = (id) => state.entries.find((e) => e.entryId === id);
     root.querySelectorAll("select[data-round]").forEach((s) => s.addEventListener("change", () =>
@@ -781,6 +807,11 @@ style.textContent = `
   .ph-capbar i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #5fc9a4, var(--ok)); }
   .ph-capbar.tight i { background: linear-gradient(90deg, #d9a74a, var(--warn)); } .ph-capbar.over i { background: linear-gradient(90deg, var(--crit-strong), var(--crit)); }
   .ph-capline { font-variant-numeric: tabular-nums; font-size: .74rem; color: var(--dim); }
+  .ph-pin .ph-find { width: 100%; box-sizing: border-box; min-height: 40px; font: inherit; font-size: 16px; padding: 4px 12px;
+    background: rgba(255, 255, 255, .04); color: var(--text); border: 1px solid var(--line-strong); border-radius: 10px; }
+  .ph-pin .ph-find::placeholder { color: var(--faint); }
+  .ph-pin .ph-find:focus-visible { outline: none; border-color: var(--accent-ln); box-shadow: 0 0 0 3px rgba(67, 214, 231, .12); }
+  .ph-card[hidden] { display: none; }
   .ph-capline b { color: var(--text); }
   .ph-left.ok { color: var(--ok); } .ph-left.tight { color: var(--warn); } .ph-left.over { color: var(--crit); }
   .ph-picks { flex-wrap: wrap; gap: 6px; font-size: .74rem; }

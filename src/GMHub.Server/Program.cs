@@ -58,6 +58,7 @@ if (LocalReleaseFeed.Folder is { } feedFolder) builder.Services.AddSingleton<IRe
 else builder.Services.AddSingleton<IReleaseFeed, GitHubReleases>();
 builder.Services.AddSingleton<ServerUpdater>();
 builder.Services.AddHostedService<AutoUpdate>();
+builder.Services.AddSingleton<IReleaseNotes, GitHubReleaseNotes>();   // the "What's new" card after an update
 builder.Services.AddHttpClient<IDiscord, Discord>();
 
 // Where to listen. A hosting service says so itself (PORT, or ASPNETCORE_URLS). Otherwise
@@ -267,6 +268,10 @@ if (Directory.Exists(hubPages))
             : path.Equals("/hub/scripts/web-tradekind.js", StringComparison.OrdinalIgnoreCase) ? "hub-trade-kind.js"
             : path.Equals("/hub/scripts/web-brand.js", StringComparison.OrdinalIgnoreCase) ? "hub-brand.js"
             : path.Equals("/hub/scripts/web-shell.js", StringComparison.OrdinalIgnoreCase) ? "hub-shell.js"
+            : path.Equals("/hub/scripts/web-whatsnew.js", StringComparison.OrdinalIgnoreCase) ? "hub-whatsnew.js"
+            // The one hub page the server serves its own copy of: the Longlist, with the
+            // newest-first order, the free agent and draft eligible filters and the find box.
+            : path.Equals("/hub/scripts/longlist.js", StringComparison.OrdinalIgnoreCase) ? "hub-longlist.js"
             : null;
         if (own is not null)
         {
@@ -1636,6 +1641,43 @@ app.MapPost("/api/prefs/{key}", async (HttpContext http, string key) =>
         INSERT INTO server_member_prefs (discord_id, pref_key, value, updated_at) VALUES (@id, @key, @value, @now)
         ON CONFLICT (discord_id, pref_key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at;
         """, new { id = me.DiscordId, key, value, now = DateTime.UtcNow.ToString("O") });
+    return Results.Ok(new { ok = true });
+});
+
+// ---- what's new ----
+//
+// The release notes for the version this server is on, and whether this GM or AGM has seen
+// them yet: the page shows them once, the first time each person opens it after an update.
+
+app.MapGet("/api/whatsnew", async (HttpContext http, IReleaseNotes notes, CancellationToken ct) =>
+{
+    using var connection = Open();
+    if (Caller(http, connection) is not { IsActive: true, Role: Members.Gm or Members.Agm } me)
+        return Results.Json(new { error = "What's new is for the GM and AGMs." }, statusCode: 403);
+    var current = ServerUpdater.CurrentVersion;
+    var unseen = WhatsNew.SeenVersion(connection, me.DiscordId) != current;
+    // Not asked of GitHub for someone who has already put this version away.
+    var text = unseen ? await WhatsNew.NotesAsync(connection, notes, current, ct) : null;
+    return Results.Ok(new { version = current, notes = text, unseen, url = $"https://github.com/{GitHubReleases.Repo}/releases/tag/v{current}" });
+});
+
+// The notes whether or not they have been seen: Settings > This release > What's new.
+app.MapGet("/api/whatsnew/notes", async (HttpContext http, IReleaseNotes notes, CancellationToken ct) =>
+{
+    using var connection = Open();
+    if (Caller(http, connection) is not { IsActive: true, Role: Members.Gm or Members.Agm })
+        return Results.Json(new { error = "What's new is for the GM and AGMs." }, statusCode: 403);
+    var current = ServerUpdater.CurrentVersion;
+    var text = await WhatsNew.NotesAsync(connection, notes, current, ct);
+    return Results.Ok(new { version = current, notes = text, url = $"https://github.com/{GitHubReleases.Repo}/releases/tag/v{current}" });
+});
+
+app.MapPost("/api/whatsnew/seen", (HttpContext http) =>
+{
+    using var connection = Open();
+    if (Caller(http, connection) is not { IsActive: true, Role: Members.Gm or Members.Agm } me)
+        return Results.Json(new { error = "What's new is for the GM and AGMs." }, statusCode: 403);
+    WhatsNew.MarkSeen(connection, me.DiscordId, ServerUpdater.CurrentVersion);
     return Results.Ok(new { ok = true });
 });
 

@@ -29,6 +29,9 @@ import "./web-ratings.js";
 // The Trade Board's Trade Up and Trade Down lanes ask what kind of trade first: to a round, or
 // a pick as before (see hub-trade-kind.js).
 import "./web-tradekind.js";
+// The "What's new" card a GM or AGM sees once, the first time they open the server after it
+// has moved to a new release (see hub-whatsnew.js).
+import { mountWhatsNewSetting } from "./web-whatsnew.js";
 
 // Tryouts asks for a day and times for a new session, and shows them (see hub-tryout-times.js).
 setTimeout(() => import("./web-tryouts.js").catch(() => {}), 0);
@@ -345,6 +348,11 @@ fetch("/api/me").then((res) => (res.ok ? res.json() : null)).then((me) => {
     gone(document.getElementById("franchise-select")?.closest(".set-block"));
   } else {
     mountUpdateSetting().catch(() => {});
+  }
+  if (me.role !== "scout") {
+    // After the GM's updates section has been built, so this one sits under it.
+    fetch("/api/whatsnew/notes").then((r) => (r.ok ? r.json() : null))
+      .then((state) => { if (state) mountWhatsNewSetting(state.version); }).catch(() => {});
   }
   const style = document.createElement("style");
   style.textContent = `

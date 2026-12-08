@@ -143,6 +143,13 @@ public sealed class HubOnWebTests : IDisposable
         Assert.Contains("paintTiers", await (await anyone.GetAsync(versioned + "scripts/web-tiers.js")).Content.ReadAsStringAsync());
         Assert.Contains("#3498DB", await (await anyone.GetAsync(versioned + "scripts/tier-colors.js")).Content.ReadAsStringAsync());
         Assert.Contains("#3498DB", await (await anyone.GetAsync("/tier-colors.js")).Content.ReadAsStringAsync());
+        // The Longlist page is the server's own copy: newest first, the status filters, the find box.
+        var longlist = await (await anyone.GetAsync(versioned + "scripts/longlist.js")).Content.ReadAsStringAsync();
+        Assert.Contains("Newest first", longlist);
+        Assert.Contains("Free agents", longlist);
+        Assert.Contains("Draft eligible", longlist);
+        Assert.Contains("ll-find", longlist);
+        Assert.Contains("longlist.get", longlist);      // still the hub's page underneath
 
         // A browser must ask before reusing a saved copy, or a fixed script goes unseen.
         Assert.True(screen.Headers.CacheControl?.NoCache);
