@@ -390,6 +390,9 @@ function decorate({ list = true } = {}) {
   sortOpts?.querySelectorAll("[data-dnd-sort]").forEach((b) => b.classList.toggle("on", b.dataset.dndSort === dndSort));
   const scores = railBlock("[data-adjusted]");
   if (scores) scores.hidden = true;
+  // The find box narrows the wall of cards, which is not on screen while the list is.
+  const findBox = railBlock("#ll-find");
+  if (findBox) findBox.hidden = true;
 
   // The search at the top adds to the list instead of the longlist.
   const add = r.querySelector(".ll-add");
