@@ -1,0 +1,211 @@
+/* ==========================================================================
+   GM Hub — Settings (blocks, sync progress, first run) (served as /hub/styles/web-settings.css)
+
+   The hub's markup (hub-page.html, settings.js, sync.js) and the server's additions
+   (hub-bridge.js: the tab strip, Server updates; hub-brand.js, hub-columns.js,
+   hub-profiles.js: Franchise logo, Players, Player profiles) are restyled here to the
+   mock: underline tabs, one floating 14px panel per block, pill chips, a glowing sync bar
+   and a mono log. The scripts' own injected styles come after this sheet in the head, so
+   the rules that replace theirs are written from #view-settings to outweigh them.
+   ========================================================================== */
+
+/* The roster planner zeroes #content's padding for its full-height two-pane grid, so
+   Settings supplies its own. */
+#view-settings { padding: 26px 28px 60px; max-width: 1180px; }
+#view-settings > h1 { margin-bottom: 18px; }
+
+/* ---- the tab strip (hub-bridge.js adds it; its own style is overridden here) ---- */
+#view-settings .web-settabs { display: flex; flex-wrap: nowrap; gap: 2px; margin: 0 0 22px; padding: 0; border-bottom: 1px solid var(--line); overflow-x: auto; }
+#view-settings .web-settabs button {
+  position: relative; flex: none; border: 0; border-radius: 0; background: none; padding: 10px 14px;
+  color: var(--dim); font-size: .84rem; font-weight: 500; white-space: nowrap; transition: color .15s ease;
+}
+#view-settings .web-settabs button:hover:not(.active) { color: var(--text-2); background: none; border-color: transparent; }
+#view-settings .web-settabs button.active { color: var(--text); background: none; border-color: transparent; }
+#view-settings .web-settabs button.active::after { content: ""; position: absolute; left: 10px; right: 10px; bottom: -1px; height: 2px; border-radius: 99px; background: var(--accent); box-shadow: var(--glow); }
+
+/* ================= SETTINGS ================= */
+/* each block is a panel */
+.set-block {
+  margin-bottom: 16px; max-width: 760px; padding: 18px 20px 20px;
+  border: 1px solid var(--line); border-radius: var(--radius);
+  background: linear-gradient(150deg, rgba(255, 255, 255, .017), transparent 48%), var(--surface);
+  box-shadow: var(--shadow); min-width: 0;
+}
+.set-block h2 { font-size: .92rem; font-weight: 650; letter-spacing: -.025em; margin: 0 0 6px; }
+.set-hint, .sheet-hint { font-size: .78rem; color: var(--faint); line-height: 1.5; margin: 0 0 12px; }
+.set-hint:last-child { margin-bottom: 0; }
+/* the wide blocks: the Players preview and the profile layout need the room (hub-bridge sets
+   the Players block's width inline, so this has to outweigh it) */
+#view-settings #web-set-players, #view-settings #web-set-profiles { max-width: none !important; }
+.set-block .hint { font-size: .8rem; }
+.set-block .hint.quiet { font-size: .76rem; color: var(--faint); }
+
+/* the buttons the hub's blocks hold: drawn like .btn */
+#view-settings #cred-pick, #view-settings #sync-run, #view-settings #settings-save,
+#view-settings #web-set-updates > button, #view-settings .sheet-input button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px; height: 36px; padding: 0 14px;
+  border: 1px solid var(--line-strong); border-radius: 10px; background: rgba(255, 255, 255, .04); color: var(--text-2);
+  font-size: .82rem; font-weight: 550; white-space: nowrap; transition: .15s ease;
+}
+#view-settings #cred-pick:hover:not(:disabled), #view-settings #web-set-updates > button:hover:not(:disabled), #view-settings .sheet-input button:hover:not(:disabled) {
+  background: rgba(255, 255, 255, .08); border-color: rgba(255, 255, 255, .16); color: var(--text);
+}
+/* Sync now: the go button */
+#view-settings #sync-run { border-color: var(--accent-ln); background: var(--accent-bg); color: var(--accent-soft); }
+#view-settings #sync-run:hover:not(:disabled) { background: rgba(67, 214, 231, .2); border-color: var(--accent-ln); color: var(--accent-soft); }
+/* Save franchise: the primary */
+#view-settings #settings-save { border-color: transparent; background: linear-gradient(135deg, var(--accent-soft), var(--accent)); color: var(--accent-ink); font-weight: 650; box-shadow: 0 0 20px rgba(67, 214, 231, .25); }
+#view-settings #settings-save:hover:not(:disabled) { background: linear-gradient(135deg, #8df6f3, #5de0ee); color: var(--accent-ink); border-color: transparent; box-shadow: 0 0 26px rgba(67, 214, 231, .4); }
+#view-settings #sync-run:disabled, #view-settings #settings-save:disabled { opacity: .4; }
+
+#franchise-select { display: block; margin-bottom: 10px; width: 100%; max-width: 320px; min-height: 36px; padding: 7px 32px 7px 11px; border-radius: 10px; font-size: .84rem; appearance: none; cursor: pointer;
+  background-image: linear-gradient(45deg, transparent 50%, #6f777d 50%), linear-gradient(135deg, #6f777d 50%, transparent 50%);
+  background-position: calc(100% - 16px) 15px, calc(100% - 11px) 15px; background-size: 5px 5px, 5px 5px; background-repeat: no-repeat; }
+
+/* ticks (the hub's .checkline, the profile block's .wp-tick): the mock's .check */
+.checkline, #view-settings .wp-tick {
+  display: flex; align-items: center; gap: 9px; cursor: pointer;
+  font-size: .84rem; color: var(--text-2); margin: 0 0 6px;
+}
+.checkline input, #view-settings .wp-tick input {
+  appearance: none; width: 17px; height: 17px; margin: 0; flex: none; border: 1px solid var(--line-strong); border-radius: 5px;
+  background: #111417; display: grid; place-items: center; cursor: pointer; transition: border-color .15s ease, background-color .15s ease;
+}
+.checkline input::after, #view-settings .wp-tick input::after { content: ""; width: 9px; height: 9px; border-radius: 2px; background: var(--accent); box-shadow: var(--glow); transform: scale(0); transition: transform .12s; }
+.checkline input:checked, #view-settings .wp-tick input:checked { border-color: var(--accent-ln); background: var(--accent-bg); }
+.checkline input:checked::after, #view-settings .wp-tick input:checked::after { transform: scale(1); }
+.checkline input:disabled, #view-settings .wp-tick input:disabled { opacity: .4; cursor: default; }
+.checkline + .set-hint { margin-top: 2px; }
+#flags-result { margin-top: 10px; font-size: .78rem; color: var(--dim); }
+#flags-result:empty { display: none; }
+#web-set-updates > button { margin-top: 2px; }
+#web-set-updates > button + .set-hint { margin: 10px 0 0; color: var(--dim); }
+
+/* ---- source sheets ---- */
+.sheet-row { margin-bottom: 16px; }
+.sheet-row:last-child { margin-bottom: 0; }
+.sheet-row label { display: block; margin: 0; color: var(--text-2); font-size: .82rem; font-weight: 600; }
+.sheet-row .sheet-hint { margin: 2px 0 6px; font-size: .74rem; }
+.sheet-input { display: flex; gap: 6px; }
+.sheet-input input {
+  flex: 1; min-width: 0; min-height: 36px; padding: 7px 11px; border-radius: 10px;
+  font-family: var(--mono); font-size: .78rem;
+}
+#view-settings .sheet-input button { height: 36px; padding: 0 14px; }
+
+/* ---- results and the sync log ---- */
+#settings-result { margin-top: 10px; white-space: pre-wrap; font-size: .78rem; color: var(--dim); }
+#settings-result:empty { display: none; }
+#settings-result.error { color: var(--crit); }
+#sync-result {
+  margin: 14px 0 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--inset);
+  white-space: pre-wrap; font-family: var(--mono); font-size: .74rem; line-height: 1.55; color: var(--dim);
+}
+#sync-result:empty { display: none; }
+#sync-result.error { color: var(--crit); }
+
+/* ---- sync progress ---- */
+#sync-progress { margin-top: 14px; max-width: 460px; display: grid; gap: 6px; }
+#sync-progress[hidden] { display: none; }
+#sync-progress .track { height: 5px; border-radius: 99px; overflow: hidden; background: rgba(255, 255, 255, .055); border: 0; }
+#sync-progress .bar { height: 100%; width: 0; background: var(--accent); box-shadow: var(--glow); transition: width 220ms ease-out; }
+#sync-progress.done .bar { background: var(--ok); box-shadow: none; }
+#sync-progress.failed .bar { background: var(--crit); box-shadow: none; }
+#sync-progress .meta { display: flex; justify-content: space-between; gap: 12px; margin: 0; font-size: .72rem; color: var(--faint); }
+#sync-progress .pct { font-variant-numeric: tabular-nums; }
+
+/* ---- first run / credential ---- */
+.firstrun { max-width: 560px; margin: 40px auto; padding: 0 24px; }
+.firstrun h1 { font-family: var(--font); font-size: 1.65rem; font-weight: 700; margin: 0 0 10px; letter-spacing: -0.045em; line-height: 1.1; }
+.firstrun p { color: var(--dim); font-size: .86rem; margin: 0 0 18px; }
+.firstrun ol { margin: 0 0 22px; padding-left: 20px; color: var(--dim); font-size: .84rem; line-height: 1.8; }
+.firstrun ol strong { color: var(--text); font-weight: 650; }
+
+#cred-state { margin-bottom: 10px; font-size: .84rem; }
+#cred-state:empty { display: none; }
+#cred-state p { margin: 0 0 5px; }
+#cred-state code { font-size: .78rem; background: var(--inset); border: 1px solid var(--line); border-radius: 4px; padding: 1px 6px; }
+.cred-ok { color: var(--ok); }
+.cred-ok strong { font-weight: 600; }
+.cred-missing { color: var(--warn); line-height: 1.6; }
+.cred-problem { color: var(--crit); }
+
+/* ---- the sections the server adds (their scripts' styles are outweighed from here) ---- */
+#view-settings .web-set-soon { font-size: .8rem; color: var(--faint); padding: 14px 16px; border: 1px dashed var(--line-strong); border-radius: 10px; text-align: center; }
+
+/* Franchise logo (hub-brand.js) */
+#view-settings .wbs-look { padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--inset); }
+#view-settings .wbs-head { padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+#view-settings .wbs-tabs { padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+#view-settings .wbs-tab { border-radius: 8px 8px 0 0; background: var(--hover); color: var(--text-2); font-size: .74rem; }
+#view-settings .wbs-big { font-size: .68rem; }
+#view-settings .wbs-none { padding: 18px; border: 1px dashed var(--line-strong); border-radius: 12px; color: var(--faint); font-size: .82rem; text-align: center; }
+#view-settings .wbs-crop { border-radius: 8px; border: 1px solid var(--line); background: repeating-conic-gradient(var(--raised) 0% 25%, var(--inset) 0% 50%) 0 0 / 16px 16px; }
+#view-settings .wbs-confirm { padding: 12px 14px; border: 1px solid var(--warn-ln); border-radius: 10px; background: var(--warn-bg); color: var(--warn); font-size: .82rem; }
+#view-settings .wbs-said { font-size: .78rem; color: var(--dim); }
+#view-settings .wbs-said.bad { color: var(--crit); }
+#view-settings .wbs-slide { accent-color: var(--accent); }
+#view-settings .wbs-row button, #view-settings .wbs-confirm button {
+  height: 36px; padding: 0 14px; border-radius: 10px; font-size: .82rem; font-weight: 550;
+  border: 1px solid var(--line-strong); background: rgba(255, 255, 255, .04); color: var(--text-2);
+}
+#view-settings .wbs-confirm button { height: 30px; padding: 0 10px; border-radius: 8px; font-size: .76rem; }
+
+/* Players: column presets (hub-columns.js) */
+#view-settings .wc-preset { border: 1px solid var(--line); border-radius: 99px; background: rgba(255, 255, 255, .03); overflow: hidden; }
+#view-settings .wc-preset button { background: none; border: 0; border-radius: 0; padding: 5px 11px; color: var(--dim); font-size: .74rem; font-weight: 500; }
+#view-settings .wc-preset button:hover:not(:disabled) { color: var(--text-2); background: none; }
+#view-settings .wc-preset:hover { border-color: var(--line-strong); }
+#view-settings .wc-preset.on { border-color: var(--accent-ln); background: var(--accent-bg); }
+#view-settings .wc-preset.on button { color: var(--accent-soft); }
+#view-settings .wc-preset .wc-x { padding: 5px 9px; color: var(--faint); border-left: 1px solid var(--line); font-size: .66rem; }
+#view-settings .wc-preset.on .wc-x { color: var(--accent-soft); opacity: .7; border-left-color: var(--accent-ln); }
+#view-settings .wc-preset .wc-x:hover { color: var(--crit); opacity: 1; }
+#view-settings .wc-state { font-size: .8rem; color: var(--dim); }
+#view-settings .wc-state b { color: var(--text); font-weight: 650; }
+#view-settings .wc-link { color: var(--accent); font-size: .78rem; }
+#view-settings .wc-link:hover { color: var(--accent-soft); background: none; border-color: transparent; }
+#view-settings .wc-name { width: 240px; min-height: 30px; padding: 4px 9px; font-size: .76rem; border-radius: 8px; }
+#view-settings .wc-h { margin: 8px 0 0; font-size: .88rem; font-weight: 650; letter-spacing: -.02em; }
+#view-settings .wc-h span { color: var(--faint); font-size: .78rem; font-weight: 400; }
+#view-settings .wc-pick { font-size: .74rem; color: var(--faint); }
+#view-settings .wc-pick select { font-size: .74rem; min-height: 28px; padding: 3px 24px 3px 8px; border-radius: 8px; background-color: #111417; border-color: var(--line-strong); }
+#view-settings .wc-set > span { padding-top: 7px; font-size: .76rem; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--dim); }
+#view-settings .wc-preview { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+#view-settings .wc-chip, #view-settings .wp-chip {
+  display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 11px; border: 1px solid var(--line); border-radius: 99px;
+  background: rgba(255, 255, 255, .03); color: var(--dim); font-size: .74rem; white-space: nowrap; transition: .15s ease;
+}
+#view-settings .wc-chip:hover:not(:disabled), #view-settings .wp-chip:hover:not(:disabled) { color: var(--text-2); border-color: var(--line-strong); background: rgba(255, 255, 255, .03); }
+#view-settings .wc-chip.on, #view-settings .wp-chip.on, #view-settings .wc-chip.on:hover:not(:disabled), #view-settings .wp-chip.on:hover:not(:disabled) { color: var(--accent-soft); border-color: var(--accent-ln); background: var(--accent-bg); }
+#view-settings .wp-chip.on.strong, #view-settings .wp-chip.on.strong:hover:not(:disabled) { color: var(--ok); border-color: var(--ok-ln); background: var(--ok-bg); font-weight: 650; }
+#view-settings .wc-chip:disabled, #view-settings .wp-chip:disabled { opacity: .5; }
+#view-settings .wc-hint, #view-settings .wp-hint { font-size: .76rem; color: var(--faint); }
+#view-settings .wc-hint b, #view-settings .wp-hint b { color: var(--dim); font-weight: 600; }
+#view-settings .wc-said, #view-settings .wp-said { font-size: .78rem; color: var(--dim); }
+#view-settings .wc-said.bad, #view-settings .wp-said.bad { color: var(--crit); }
+body .wc-ghost, body .wp-ghost { border-radius: 8px; background: var(--accent-bg); border: 1px solid var(--accent-ln); color: var(--accent-soft); box-shadow: var(--shadow-pop); }
+body .wc-drop, body .wp-drop { box-shadow: 0 0 0 1px rgba(67, 214, 231, .35), 0 0 10px rgba(67, 214, 231, .6); }
+
+/* Player profiles (hub-profiles.js) */
+#view-settings .wp-part { padding-bottom: 12px; border-bottom: 1px solid var(--line-soft); }
+#view-settings .wp-tick { align-items: flex-start; }
+#view-settings .wp-tick input { margin-top: 1px; }
+#view-settings .wp-tick i { font-size: .74rem; color: var(--faint); }
+#view-settings .wp-lbl { font-size: .76rem; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--dim); }
+#view-settings .wp-side > .wp-lbl { margin-bottom: 2px; }
+#view-settings .wp-preview { border: 1px solid var(--line); border-radius: 12px; background: var(--inset); }
+#view-settings .wp-row button { height: 30px; padding: 0 10px; border-radius: 8px; font-size: .76rem; font-weight: 550; border: 1px solid var(--line-strong); background: rgba(255, 255, 255, .04); color: var(--text-2); }
+#view-settings .wp-exp { border: 1px solid var(--warn-ln); background: var(--warn-bg); color: var(--warn); border-radius: 4px; }
+#view-settings .wp-trk-open { color: var(--accent-soft); border: 1px solid var(--accent-ln); background: var(--accent-bg); border-radius: 7px; padding: 2px 9px; font-size: .74rem; }
+#view-settings .wp-trk-open:hover { border-color: var(--accent); color: var(--accent-soft); background: rgba(67, 214, 231, .2); }
+#view-settings .wp-trk-list { border: 1px solid var(--line-strong); border-radius: 10px; background: rgba(12, 15, 18, .98); box-shadow: var(--shadow-pop); }
+#view-settings .wp-trk-list a { border-radius: 7px; }
+#view-settings .wp-trk-list a:hover, #view-settings .wp-trk-list a:focus-visible { background: var(--hover); }
+#view-settings .wp-trk-list b { color: var(--accent-soft); }
+
+@media (max-width: 760px) {
+  #view-settings { padding: 18px 14px 40px; }
+  .set-block { padding: 14px 14px 16px; }
+}

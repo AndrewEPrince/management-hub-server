@@ -150,9 +150,11 @@ async function start() {
 const style = document.createElement("style");
 style.textContent = `
   textarea.wn-locked, textarea.wn-locked:hover, textarea.wn-locked:focus {
-    border-color: var(--warn) !important; background: #221d13 !important; color: var(--dim) !important;
-    box-shadow: 0 0 0 1px var(--warn); cursor: not-allowed; outline: none; }
-  .wn-who { display: block; margin: 3px 0 0 1px; font-size: 11.5px; color: var(--warn); }`;
+    border-color: var(--warn-ln) !important; background: var(--warn-bg) !important; color: var(--warn) !important;
+    box-shadow: none !important; cursor: not-allowed; outline: none; }
+  /* the planner's notes are a bare line: the held one gets a solid amber line and a little room */
+  textarea.pl-notes.wn-locked { border-bottom-style: solid !important; border-radius: 6px 6px 0 0; padding-left: 6px; }
+  .wn-who { display: block; margin: 4px 0 0 1px; font-size: .72rem; color: var(--warn); }`;
 document.head.appendChild(style);
 
 // After the hub's own scripts have run.

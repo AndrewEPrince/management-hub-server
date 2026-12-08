@@ -6,7 +6,7 @@
 // outside what the hub redraws, and what is open is kept as a class on the page's outer
 // element. So the hub goes on drawing, saving and refreshing exactly as it does on a computer.
 
-const PHONE = window.matchMedia("(max-width: 720px)");
+const PHONE = window.matchMedia("(max-width: 760px)");
 
 const el = (tag, cls, text) => {
   const node = document.createElement(tag);
@@ -165,35 +165,40 @@ page("invites", (bar, view, host) => {
 const style = document.createElement("style");
 style.textContent = `
   .po-bar, .po-done { display: none; }
-  @media (max-width: 720px) {
-    /* ---- shared ---- */
+  @media (max-width: 760px) {
+    /* ---- shared: the pinned bar, segmented tabs, the big Done ---- */
     .view[data-phone] > .po-bar { display: flex; flex-direction: column; gap: 8px; position: sticky; top: 0; z-index: 6;
-      padding: 10px 12px; background: var(--surface); border-bottom: 1px solid var(--line); }
-    .view[data-phone] > .po-bar[hidden], .po-bar:empty { display: none; }
-    .po-seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+      padding: 10px 14px; background: rgba(7, 9, 11, .86); backdrop-filter: blur(14px); border-bottom: 1px solid var(--line); }
+    .view[data-phone] > .po-bar[hidden], .view[data-phone] > .po-bar:empty { display: none; }
+    /* The top bar names the page: the drawn eyebrows and the page titles under them go. */
+    #view-trade[data-phone] .tc-bar h1::before, #view-board[data-phone] .bd-bar h1::before, #view-invites[data-phone] .iv-bar h2::before,
+    #view-draft[data-phone] #draft-content::before, #view-draft[data-phone] #draft-content::after, #view-tryout[data-phone] .ty-title::before { display: none; }
+    #view-invites[data-phone] .iv-bar h2, #view-tryout[data-phone] .ty-title { font-size: 1.15rem; letter-spacing: -.03em; }
+    .po-seg { display: flex; gap: 4px; padding: 3px; border-radius: 9px; background: rgba(0, 0, 0, .2); }
     .po-seg[hidden] { display: none; }
-    .po-seg button { padding: 9px 2px; background: none; border: 0; color: var(--dim); font: inherit; font-size: 12.5px; white-space: nowrap; cursor: pointer; }
-    .po-seg button.on { background: #1b2740; color: #bcd0f5; }
-    .po-done { display: block; position: fixed; z-index: 31; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom, 0px));
-      padding: 13px; border-radius: 7px; border: 1px solid var(--accent); background: #1b2740; color: #dbe6ff; font: inherit; font-size: 15px; cursor: pointer; }
+    .po-seg button { flex: 1; min-height: 0; padding: 8px 6px; background: transparent; border: 0; border-radius: 7px; color: var(--faint); font: inherit; font-size: .75rem; font-weight: 550; white-space: nowrap; cursor: pointer; }
+    .po-seg button.on { color: #e7e9ea; background: #202428; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .05); }
+    .po-done { display: block; position: fixed; z-index: 31; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); height: 44px; min-height: 0;
+      border-radius: 10px; border: 1px solid transparent; background: linear-gradient(135deg, var(--accent-soft), var(--accent)); color: var(--accent-ink);
+      box-shadow: 0 0 20px rgba(67, 214, 231, .25), var(--shadow-pop); font: inherit; font-size: .9rem; font-weight: 650; cursor: pointer; }
     .po-done[hidden] { display: none; }
     #view-trade[data-phone], #view-board[data-phone], #view-tryout[data-phone], #view-draft[data-phone], #view-invites[data-phone] { padding: 0; }
     #view-trade[data-phone] > #trade-content, #view-board[data-phone] > #board-content, #view-tryout[data-phone] > #tryout-content,
-    #view-draft[data-phone] > #draft-content, #view-invites[data-phone] > #invites-content { padding: 12px 12px 48px; }
+    #view-draft[data-phone] > #draft-content, #view-invites[data-phone] > #invites-content { padding: 14px 14px 48px; }
 
     /* ---- Trade ---- */
-    .po-bal { display: flex; align-items: baseline; gap: 8px; font-size: 12px; color: var(--dim); font-variant-numeric: tabular-nums; }
-    .po-bal b { font-size: 19px; color: var(--dim); } .po-bal.gain b { color: var(--ok); } .po-bal.loss b { color: var(--crit); }
+    .po-bal { display: flex; align-items: baseline; gap: 8px; font-size: .74rem; color: var(--dim); font-variant-numeric: tabular-nums; }
+    .po-bal b { font-size: 1.3rem; font-weight: 700; letter-spacing: -.04em; color: var(--text); } .po-bal.gain b { color: var(--ok); } .po-bal.loss b { color: var(--crit); }
     #view-trade[data-phone] .tc-bar { flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
     #view-trade[data-phone] .tc-bar h1, #view-trade[data-phone] .tc-bar .tc-bal, #view-trade[data-phone] .tc-bar .tc-sp { display: none; }
     #view-trade[data-phone] .tc-vs { flex: 1; min-width: 0; }
-    #view-trade[data-phone] .tc-vs select { flex: 1; min-width: 0; font: inherit; padding: 7px 6px; }
-    #view-trade[data-phone] .tc-legend { gap: 6px 12px; font-size: 11.5px; }
+    #view-trade[data-phone] .tc-vs select { flex: 1; min-width: 0; font-size: 16px; }
+    #view-trade[data-phone] .tc-legend { gap: 6px 12px; font-size: .74rem; }
     #view-trade[data-phone] .tc-toggle:has(#tc-common) { display: none; }
     #view-trade[data-phone] .tc-head, #view-trade[data-phone] .tc-band { grid-template-columns: 88px minmax(0, 1fr); gap: 10px; }
     #view-trade[data-phone].pot-give .tc-head > :nth-child(3), #view-trade[data-phone].pot-give .tc-band > :nth-child(3),
     #view-trade[data-phone].pot-get .tc-head > :nth-child(2), #view-trade[data-phone].pot-get .tc-band > :nth-child(2) { display: none; }
-    #view-trade[data-phone] .tc { padding: 6px 9px; font-size: 13px; }
+    #view-trade[data-phone] .tc { padding: 6px 9px; font-size: .84rem; }
     #view-trade[data-phone].pot-give .tp-row.in, #view-trade[data-phone].pot-get .tp-row.out { display: none; }
     #view-trade[data-phone].pot-message :is(.tc-legend, .tc-note, .tc-head, .tc-bands, .tc-players) { display: none; }
     #view-trade[data-phone]:not(.pot-message) .tc-out { display: none; }
@@ -201,67 +206,67 @@ style.textContent = `
     #view-trade[data-phone] .tp-row { grid-template-columns: 40px minmax(0, 1fr) auto 28px; grid-template-areas: "dir name val del" "dir to to to"; gap: 3px 8px; padding: 9px 8px; }
     #view-trade[data-phone] .tp-dir { grid-area: dir; } #view-trade[data-phone] .tp-name { grid-area: name; }
     #view-trade[data-phone] .tp-val { grid-area: val; } #view-trade[data-phone] .tp-del { grid-area: del; }
-    #view-trade[data-phone] .tp-to { grid-area: to; font-size: 11.5px; }
+    #view-trade[data-phone] .tp-to { grid-area: to; font-size: .74rem; }
     #view-trade[data-phone] :is(.tp-tier, .tp-mmr, .tp-keep) { display: none; }
-    #view-trade[data-phone] .tp-search input { width: 100%; box-sizing: border-box; font-size: 16px; padding: 9px 10px; }
+    #view-trade[data-phone] .tp-search input { width: 100%; box-sizing: border-box; font-size: 16px; }
 
-    /* ---- Trade Board ---- */
+    /* ---- Trade Board: the lanes one under another, dialogs as bottom sheets ---- */
     #view-board[data-phone] .bd-bar { flex-wrap: wrap; gap: 6px 10px; margin-bottom: 12px; }
     #view-board[data-phone] .bd-bar h1 { display: none; }
     #view-board[data-phone] .bd-hint { order: 5; flex-basis: 100%; }
     #view-board[data-phone] .bd-lanes { display: flex; flex-direction: column; gap: 12px; }
     #view-board[data-phone] .bd-lane { min-height: 0; }
     #view-board[data-phone] .bd-scrim { align-items: flex-end; padding: 0; }
-    #view-board[data-phone] .bd-dialog, #view-board[data-phone] .bd-dialog.bd-wide { max-width: none; max-height: 88vh; overflow-y: auto; border-radius: 14px 14px 0 0;
+    #view-board[data-phone] .bd-dialog, #view-board[data-phone] .bd-dialog.bd-wide { max-width: none; max-height: 90vh; overflow-y: auto; border-radius: 16px 16px 0 0; border-bottom: 0;
       padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
     #view-board[data-phone] .bd-dialoghead { flex-wrap: wrap; }
     #view-board[data-phone] .bd-typeit { grid-template-columns: 1fr 1fr; }
     #view-board[data-phone] .bd-typeit .bd-or { grid-column: 1 / -1; }
-    #view-board[data-phone] .bd-typeit input { grid-column: 1 / -1; font-size: 16px; padding: 9px 10px; }
+    #view-board[data-phone] .bd-typeit input { grid-column: 1 / -1; font-size: 16px; }
     /* The words across the top, then the tier and Add side by side under them. */
     #view-board[data-phone] .bd-typeit input { order: 1; }
     #view-board[data-phone] .bd-typeit select { order: 2; }
-    #view-board[data-phone] .bd-typeit button { order: 3; }
+    #view-board[data-phone] .bd-typeit button { order: 3; min-height: 40px; }
     #view-board[data-phone] .bd-dialog :is(input[type="text"], textarea) { font-size: 16px; }
-    #view-board[data-phone] .bd-chip { padding: 7px 10px; font-size: 13px; }
+    #view-board[data-phone] .bd-chip { min-height: 32px; padding: 0 10px; font-size: .8rem; }
 
-    /* ---- Tryouts ---- */
-    .po-dd { display: flex; align-items: center; gap: 8px; width: 100%; padding: 9px 10px; background: var(--raised); border: 1px solid var(--line); border-radius: 6px;
-      color: var(--text); font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+    /* ---- Tryouts: sessions behind a button, the round or the players ---- */
+    .po-dd { display: flex; align-items: center; gap: 8px; width: 100%; height: 40px; min-height: 0; padding: 0 12px; background: rgba(255, 255, 255, .04); border: 1px solid var(--line-strong); border-radius: 10px;
+      color: var(--text-2); font: inherit; font-size: .84rem; font-weight: 600; text-align: left; cursor: pointer; }
     .po-dd span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .po-dd i { font-style: normal; color: var(--faint); }
     #view-tryout[data-phone] .ty-wrap { display: block; }
     #view-tryout[data-phone] .ty-tiers { display: none; }
     #view-tryout[data-phone].poy-sessions .ty-tiers { display: flex; position: fixed; inset: 0; z-index: 30; background: var(--bg); overflow-y: auto;
       padding: calc(16px + env(safe-area-inset-top, 0px)) 16px calc(84px + env(safe-area-inset-bottom, 0px)); }
-    #view-tryout[data-phone] button.ty-sess { padding: 11px 10px; font-size: 14.5px; white-space: normal; }
-    #view-tryout[data-phone] button.ty-newbtn { padding: 6px 12px; font-size: 12.5px; }
+    #view-tryout[data-phone] button.ty-sess { min-height: 44px; padding: 10px 12px; font-size: .9rem; white-space: normal; }
+    #view-tryout[data-phone] button.ty-newbtn { min-height: 32px; padding: 0 12px; font-size: .78rem; }
     #view-tryout[data-phone] .ty-bar { flex-wrap: wrap; padding-bottom: 10px; }
     #view-tryout[data-phone] .ty-bar .ty-tag { display: none; }
     #view-tryout[data-phone].poy-round .ty-roster, #view-tryout[data-phone].poy-players .ty-runner { display: none; }
     #view-tryout[data-phone] .ty-roster { margin-top: 0; }
-    #view-tryout[data-phone] .ty-runner { padding: 11px; }
+    #view-tryout[data-phone] .ty-runner { padding: 12px; }
     #view-tryout[data-phone] .ty-lobbies, #view-tryout[data-phone] .ty-cards { grid-template-columns: 1fr; }
     #view-tryout[data-phone] .ty-vs { grid-template-columns: 1fr 1fr; grid-template-areas: "b o" "s s"; gap: 10px; }
     #view-tryout[data-phone] .ty-side.b { grid-area: b; } #view-tryout[data-phone] .ty-side.o { grid-area: o; }
-    #view-tryout[data-phone] .ty-p { font-size: 15px; padding: 3px 0; }
+    #view-tryout[data-phone] .ty-p { font-size: .92rem; padding: 3px 0; }
     #view-tryout[data-phone] .ty-score { grid-area: s; padding-top: 4px; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; }
-    #view-tryout[data-phone] .ty-in { width: 46px; padding: 7px 0; font-size: 22px; font-weight: 700; -moz-appearance: textfield; }
+    #view-tryout[data-phone] .ty-in { width: 48px; min-height: 40px; padding: 4px 0; text-align: center; font-size: 1.3rem; font-weight: 700; -moz-appearance: textfield; }
     #view-tryout[data-phone] .ty-in::-webkit-outer-spin-button, #view-tryout[data-phone] .ty-in::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
     #view-tryout[data-phone] .ty-colon { margin: 0 6px; }
     #view-tryout[data-phone] .ty-cap { flex-basis: 100%; }
-    .po-step { width: 38px; height: 38px; border-radius: 7px; border: 1px solid var(--line); background: var(--raised); color: var(--dim); font: inherit; font-size: 20px; line-height: 1; cursor: pointer; }
+    .po-step { width: 40px; height: 40px; min-height: 0; padding: 0; border-radius: 10px; border: 1px solid var(--line-strong); background: rgba(255, 255, 255, .04); color: var(--text-2); font: inherit; font-size: 1.3rem; line-height: 1; cursor: pointer; }
     #view-tryout[data-phone] .ty-rhead { gap: 6px 10px; }
     #view-tryout[data-phone] .ty-hint { display: none; }
     #view-tryout[data-phone] .ty-add { flex-basis: 100%; }
-    #view-tryout[data-phone] .ty-qin { width: 100%; box-sizing: border-box; font-size: 16px; padding: 9px 10px; }
+    #view-tryout[data-phone] .ty-qin { width: 100%; box-sizing: border-box; font-size: 16px; }
     #view-tryout[data-phone] .ty-note { font-size: 16px; }
     #view-tryout[data-phone] .ty-dot { width: 28px; height: 28px; }
 
     /* ---- Draft ---- */
     #view-draft[data-phone] .df-row { grid-template-columns: 24px minmax(0, 1fr) auto auto; grid-template-areas: "rank name kpr mmr" "rank where where pick" "rank note note note";
       gap: 2px 8px; padding: 10px 10px; align-items: baseline; }
-    #view-draft[data-phone] .df-rank { grid-area: rank; } #view-draft[data-phone] .df-name { grid-area: name; font-size: 14.5px; }
+    #view-draft[data-phone] .df-rank { grid-area: rank; } #view-draft[data-phone] .df-name { grid-area: name; font-size: .9rem; }
     #view-draft[data-phone] .df-kpr { grid-area: kpr; } #view-draft[data-phone] .df-mmr { grid-area: mmr; }
     #view-draft[data-phone] .df-where { grid-area: where; } #view-draft[data-phone] .df-pick { grid-area: pick; text-align: right; }
     #view-draft[data-phone] .df-note { grid-area: note; white-space: normal; }
@@ -270,26 +275,26 @@ style.textContent = `
     #view-draft[data-phone] .df-inv { display: none; }
     #view-draft[data-phone] .df-bar { gap: 8px; }
     #view-draft[data-phone] .df-bar .df-sp { display: none; }
-    #view-draft[data-phone] .df-bar select { flex: 1 1 100%; font: inherit; padding: 8px 6px; }
-    #view-draft[data-phone] .df-counts { flex: 1 1 100%; justify-content: space-between; font-size: 12.5px; }
-    #view-draft[data-phone] .df-pool { flex: 1; font-size: 11.5px; }
+    #view-draft[data-phone] .df-bar select { flex: 1 1 100%; font-size: 16px; }
+    #view-draft[data-phone] .df-counts { flex: 1 1 100%; justify-content: space-between; font-size: .78rem; }
+    #view-draft[data-phone] .df-pool { flex: 1; font-size: .74rem; }
 
     /* ---- Invites ---- */
-    .po-prog { display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; color: var(--dim); }
-    .po-track { height: 5px; border-radius: 3px; background: var(--raised); overflow: hidden; }
-    .po-track i { display: block; height: 100%; background: var(--ok); }
+    .po-prog { display: flex; flex-direction: column; gap: 6px; font-size: .78rem; color: var(--dim); font-variant-numeric: tabular-nums; }
+    .po-track { height: 5px; border-radius: 99px; background: rgba(255, 255, 255, .055); overflow: hidden; }
+    .po-track i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #5fc9a4, var(--ok)); transition: width .3s ease; }
     #view-invites[data-phone].poi-todo .iv-card:has(input[data-flag="invited"]:checked),
     #view-invites[data-phone].poi-invited .iv-card:not(:has(input[data-flag="invited"]:checked)),
     #view-invites[data-phone].poi-todo .iv-tier:not(:has(input[data-flag="invited"]:not(:checked))),
     #view-invites[data-phone].poi-invited .iv-tier:not(:has(input[data-flag="invited"]:checked)) { display: none; }
     #view-invites[data-phone] .iv-bar { gap: 6px; }
-    #view-invites[data-phone] .iv-bar h2 { flex-basis: 100%; font-size: 18px; }
-    #view-invites[data-phone] .iv-card { padding: 12px; }
+    #view-invites[data-phone] .iv-bar h2 { flex-basis: 100%; font-size: 1.1rem; }
+    #view-invites[data-phone] .iv-card { padding: 14px; }
     #view-invites[data-phone] .iv-top { gap: 6px 9px; }
-    #view-invites[data-phone] .iv-chk { font-size: 13px; gap: 6px; padding: 4px 0; }
+    #view-invites[data-phone] .iv-chk { font-size: .82rem; gap: 6px; padding: 4px 0; }
     #view-invites[data-phone] .iv-chk input { width: 18px; height: 18px; }
     #view-invites[data-phone] .iv-ctl { flex-wrap: wrap; gap: 8px; margin: 10px 0 6px; }
-    #view-invites[data-phone] button.iv-copy, #view-invites[data-phone] button.iv-dm { flex: 1 1 0; padding: 10px 8px; font-size: 13.5px; }
+    #view-invites[data-phone] button.iv-copy, #view-invites[data-phone] button.iv-dm { flex: 1 1 0; min-height: 40px; padding: 0 8px; font-size: .84rem; }
     #view-invites[data-phone] button.iv-copy::before { content: "1. "; } #view-invites[data-phone] button.iv-dm::before { content: "2. "; }
     #view-invites[data-phone] .iv-ctl .df-sp { display: none; }
     #view-invites[data-phone] .iv-peek { flex-basis: 100%; text-align: left; }

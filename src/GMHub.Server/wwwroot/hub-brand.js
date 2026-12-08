@@ -66,6 +66,28 @@ function tab() {
 // ---- the block at the top left, on a computer ----
 
 function block() {
+  // The server's own page (hub-page.html) has a brand block in its sidebar already: the logo
+  // goes into its mark, and the name beside it. Nothing is moved.
+  const brandMark = document.getElementById("brand-mark");
+  if (brandMark) {
+    let img = brandMark.querySelector("img");
+    if (!brand.hasLogo) {
+      if (img) { img.remove(); brandMark.textContent = brandMark.dataset.initials ?? "GM"; }
+      return;
+    }
+    if (!img) {
+      brandMark.dataset.initials = brandMark.textContent;
+      brandMark.textContent = "";
+      img = el("img");
+      img.alt = "";
+      brandMark.append(img);
+    }
+    if (img.getAttribute("src") !== logoUrl(brand)) img.src = logoUrl(brand);
+    const name = document.getElementById("brand-name");
+    if (name && brand.franchise) name.textContent = brand.franchise;
+    return;
+  }
+
   const bar = document.getElementById("status-bar");
   const nav = document.getElementById("main-nav");
   if (!bar || !nav) return;
@@ -137,8 +159,8 @@ style.textContent = `
   #wb-top button.wb-brand:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
   .wb-brand img { display: block; flex: none; height: 44px; width: auto; max-width: 160px; object-fit: contain; }
   .wb-words { display: flex; flex-direction: column; min-width: 0; }
-  .wb-name { font: 500 19px/1.05 var(--serif); color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 240px; }
-  .wb-words small { font: 11px/1.2 var(--sans); color: var(--faint); margin-top: 3px; }
+  .wb-name { font: 650 1.05rem/1.1 var(--font); letter-spacing: -.03em; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 240px; }
+  .wb-words small { font: 600 .68rem/1.2 var(--font); letter-spacing: .04em; text-transform: uppercase; color: var(--faint); margin-top: 3px; }
   #wb-top:not(.wb-off) #main-nav > * { white-space: nowrap; }
   #wb-top.wb-compact .wb-words { display: none; }
   #wb-top.wb-compact .wb-brand img { max-width: 96px; }
@@ -451,22 +473,22 @@ const settingsStyle = el("style");
 settingsStyle.textContent = `
   .wbs { display: flex; flex-direction: column; gap: 12px; }
   .wbs [hidden] { display: none !important; }
-  .wbs-look { display: flex; flex-wrap: wrap; align-items: stretch; gap: 12px; }
-  .wbs-head { display: flex; align-items: center; gap: 11px; padding: 8px 16px 8px 12px; background: var(--bg);
-    border: 1px solid var(--line); border-radius: 6px; min-width: 0; }
+  .wbs-look { display: flex; flex-wrap: wrap; align-items: stretch; gap: 10px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--inset); }
+  .wbs-head { display: flex; align-items: center; gap: 12px; padding: 10px 14px 10px 12px; background: var(--surface);
+    border: 1px solid var(--line); border-radius: 10px; min-width: 0; }
   .wbs-logo { display: block; flex: none; height: 44px; width: auto; max-width: 160px; object-fit: contain; }
-  .wbs-tabs { display: flex; align-items: center; gap: 14px; padding: 8px 12px; background: #15181c; border: 1px solid var(--line); border-radius: 6px; }
-  .wbs-tab { display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 7px 7px 0 0; background: #1d2126;
-    font-size: 12.5px; color: #e7ebee; max-width: 230px; white-space: nowrap; overflow: hidden; }
+  .wbs-tabs { display: flex; align-items: center; gap: 14px; padding: 8px 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+  .wbs-tab { display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 8px 8px 0 0; background: var(--hover);
+    font-size: .74rem; color: var(--text-2); max-width: 230px; white-space: nowrap; overflow: hidden; }
   .wbs-title { overflow: hidden; text-overflow: ellipsis; }
-  .wbs-big { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 10.5px; color: var(--faint); }
-  .wbs .wbs-i16 { width: 16px; height: 16px; flex: none; }
-  .wbs .wbs-i32 { width: 32px; height: 32px; flex: none; }
-  .wbs-none { margin: 0; font-size: 13px; color: var(--dim); padding: 10px 12px; border: 1px dashed var(--line); border-radius: 5px; }
+  .wbs-big { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: .68rem; color: var(--faint); }
+  .wbs .wbs-i16 { width: 16px; height: 16px; flex: none; border-radius: 3px; }
+  .wbs .wbs-i32 { width: 32px; height: 32px; flex: none; border-radius: 6px; }
+  .wbs-none { margin: 0; font-size: .82rem; color: var(--faint); padding: 18px; border: 1px dashed var(--line-strong); border-radius: 12px; text-align: center; }
   .wbs-edit { display: flex; flex-direction: column; gap: 8px; }
   .wbs-edit .set-hint { margin: 0; }
-  .wbs-crop { position: relative; align-self: flex-start; line-height: 0; overflow: hidden; cursor: grab; touch-action: none; user-select: none;
-    background: repeating-conic-gradient(#1c2228 0% 25%, #14181d 0% 50%) 0 0 / 16px 16px; border: 1px solid var(--line); }
+  .wbs-crop { position: relative; align-self: flex-start; line-height: 0; overflow: hidden; border-radius: 8px; cursor: grab; touch-action: none; user-select: none;
+    background: repeating-conic-gradient(var(--raised) 0% 25%, var(--inset) 0% 50%) 0 0 / 16px 16px; border: 1px solid var(--line); }
   .wbs-crop:active { cursor: grabbing; }
   .wbs-whole { display: block; }
   /* Outside the square is dimmed, so the part that becomes the icon stands out. */
@@ -474,10 +496,12 @@ settingsStyle.textContent = `
     background: transparent; }
   .wbs-slide { width: min(320px, 100%); accent-color: var(--accent); }
   .wbs-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-  .wbs-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 9px 12px; font-size: 13px;
-    color: #d9b775; background: #221d13; border: 1px solid #4a3c22; border-radius: 5px; }
+  .wbs-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 14px; font-size: .82rem;
+    color: var(--warn); background: var(--warn-bg); border: 1px solid var(--warn-ln); border-radius: 10px; }
   .wbs-confirm span { flex: 1 1 220px; }
-  .wbs-said { margin: 0; min-height: 1.2em; font-size: 12.5px; color: var(--dim); }
+  .wbs-confirm button { color: var(--warn); border-color: var(--warn-ln); background: transparent; }
+  .wbs-confirm button:hover:not(:disabled) { color: var(--warn); border-color: var(--warn); background: rgba(240, 197, 111, .1); }
+  .wbs-said { margin: 0; min-height: 1.2em; font-size: .78rem; color: var(--dim); }
   .wbs-said.bad { color: var(--crit); }
   .wbs-said:empty { min-height: 0; }
   .wbs-rules { margin: 0; }`;

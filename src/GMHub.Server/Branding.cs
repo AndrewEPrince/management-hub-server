@@ -119,7 +119,7 @@ public static class Branding
             .Append("<meta property=\"og:type\" content=\"website\">")
             .Append($"<meta property=\"og:title\" content=\"{E(title)}\">")
             .Append($"<meta property=\"og:description\" content=\"{E(description)}\">")
-            .Append("<meta name=\"theme-color\" content=\"#0d1013\">");
+            .Append("<meta name=\"theme-color\" content=\"#07090b\">");
         if (version is not null)
         {
             head.Append($"<link rel=\"icon\" href=\"/branding/icon?v={version}\">");

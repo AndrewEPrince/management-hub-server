@@ -14,7 +14,7 @@
 
 import { onBrand } from "./web-brand.js";
 
-const PHONE = "(max-width: 720px)";
+const PHONE = "(max-width: 760px)";
 
 // Every page, in the order of the menu. `group` puts a heading above the first of a run.
 const PAGES = [
@@ -44,10 +44,14 @@ const tabFor = (view) =>
   document.querySelector(`#sub-nav button[data-view="${view}"]`)
   ?? document.querySelector(`#main-nav button[data-view="${view}"]`);
 
+// The server's own page (hub-page.html) has a sidebar that becomes the drawer by itself, with
+// a menu button of its own (hub-shell.js): this bar and menu are for the hub's desktop page.
+const sidebarPage = () => Boolean(document.getElementById("menu-button"));
+
 function start() {
   const bar = document.getElementById("status-bar");
   const content = document.getElementById("content");
-  if (!bar || !content || document.getElementById("mh-menu")) return;
+  if (sidebarPage() || !bar || !content || document.getElementById("mh-menu")) return;
 
   // ---- the bar ----
   const burger = el("button", "mh-burger", "☰");
@@ -176,7 +180,7 @@ style.textContent = `
     .mh-burger { display: grid; place-items: center; width: 34px; height: 34px; margin: -4px 0 -4px -6px; flex: none;
       background: none; border: 0; border-radius: 6px; color: var(--dim); font-size: 19px; line-height: 1; cursor: pointer; }
     .mh-burger:focus-visible, .mh-item:focus-visible, .mh-out:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-    .mh-title { display: block; flex: 1 0 auto; max-width: 70%; min-width: 0; font-family: var(--serif); font-weight: 500; font-size: 18px; line-height: 1.1;
+    .mh-title { display: block; flex: 1 0 auto; max-width: 70%; min-width: 0; font-family: var(--font); font-weight: 650; font-size: .95rem; letter-spacing: -.02em; line-height: 1.1;
       color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
     .mh-logo:not([hidden]) { display: block; flex: none; height: 24px; width: auto; max-width: 72px; object-fit: contain; }
@@ -184,7 +188,7 @@ style.textContent = `
     .mh-brand[hidden] { display: none; }
     .mh-brand img { display: block; flex: none; height: 40px; width: auto; max-width: 120px; object-fit: contain; }
     .mh-bwords { display: flex; flex-direction: column; min-width: 0; }
-    .mh-bname { font: 500 18px/1.1 var(--serif); color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .mh-bname { font: 650 .95rem/1.1 var(--font); letter-spacing: -.03em; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .mh-bwords small { font-size: 11px; color: var(--faint); }
 
     .mh-scrim { display: block; position: fixed; inset: 0; z-index: 40; background: rgba(0, 0, 0, .55); }
@@ -196,21 +200,28 @@ style.textContent = `
     .mh-item { display: block; width: 100%; text-align: left; padding: 12px 18px; background: none; border: 0; border-left: 3px solid transparent;
       color: var(--dim); font: inherit; font-size: 15px; text-decoration: none; cursor: pointer; }
     .mh-item.sub { padding-left: 32px; font-size: 14px; }
-    .mh-item.on { color: var(--text); background: var(--raised); border-left-color: var(--accent); }
+    .mh-item.on { color: var(--text); background: linear-gradient(90deg, rgba(67,214,231,.14), rgba(255,255,255,.055)); border-left-color: var(--accent); }
     .mh-group { padding: 12px 18px 4px; font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); font-weight: 600; }
     .mh-foot { flex: none; display: flex; flex-direction: column; gap: 10px; padding: 14px 18px; border-top: 1px solid var(--line); font-size: 13px; color: var(--dim); }
     .mh-who { display: flex; align-items: baseline; gap: 8px; color: var(--text); }
     .mh-role { font-size: 11px; color: var(--faint); }
     .mh-viewas { display: flex; align-items: center; gap: 8px; color: var(--faint); }
-    .mh-viewas select { font: inherit; flex: 1; background: var(--raised); color: var(--dim); border: 1px solid var(--line); border-radius: 4px; padding: 5px 6px; }
-    .mh-out { align-self: flex-start; background: none; border: 1px solid var(--line); border-radius: 4px; color: var(--dim); font: inherit; font-size: 13px; padding: 6px 14px; cursor: pointer; }
+    .mh-viewas select { font: inherit; flex: 1; color: var(--dim); }
+    .mh-out { align-self: flex-start; background: rgba(255,255,255,.04); border: 1px solid var(--line-strong); border-radius: 8px; color: var(--text-2); font: inherit; font-size: .76rem; font-weight: 550; padding: 0 10px; height: 30px; cursor: pointer; }
     html.mh-open, html.mh-open body { overflow: hidden; }
+  }`;
+// The bar and menu's styles would hide the sidebar page's nav, so they are only for the
+// desktop page. The panning rule below is for both.
+if (!sidebarPage()) document.head.appendChild(style);
 
+const panStyle = document.createElement("style");
+panStyle.textContent = `
+  @media ${PHONE} {
     /* A page without a phone layout yet keeps its computer layout and is panned sideways. */
     #content { overflow: auto; -webkit-overflow-scrolling: touch; }
     #content > .view:not([data-phone]) { min-width: 820px; }
   }`;
-document.head.appendChild(style);
+document.head.appendChild(panStyle);
 
 // After the hub's own scripts have run, so its tabs exist to be pressed.
 setTimeout(start, 0);
@@ -302,22 +313,22 @@ playersStyle.textContent = `
     #view-players[data-phone] .tb-bar .wc-pick { order: 1; flex: 1 1 130px; min-width: 120px; display: flex; align-items: center; gap: 6px; }
     #view-players[data-phone] .tb-bar .wc-pick select { flex: 1; min-width: 0; font: inherit; padding: 6px 6px; }
     #view-players[data-phone] .mhp-btns { order: 2; display: flex; gap: 6px; }
-    .mhp-btn { font: inherit; font-size: 12.5px; padding: 6px 10px; border-radius: 5px; border: 1px solid var(--line); background: var(--raised); color: var(--dim); white-space: nowrap; cursor: pointer; }
-    .mhp-btn.on { background: #1b2740; border-color: #35507f; color: #bcd0f5; }
+    .mhp-btn { font: inherit; font-size: .76rem; font-weight: 550; padding: 0 10px; height: 30px; border-radius: 8px; border: 1px solid var(--line-strong); background: rgba(255,255,255,.04); color: var(--text-2); white-space: nowrap; cursor: pointer; }
+    .mhp-btn.on { background: var(--accent-bg); border-color: var(--accent-ln); color: var(--accent-soft); }
     #view-players[data-phone] .tb-bar .tb-find { order: 3; flex: 1 1 100px; min-width: 0; }
     #view-players[data-phone] .tb-bar .tb-heat { order: 4; }
     #view-players[data-phone] .tb-bar .tb-count { order: 5; margin-left: auto; font-size: 11px; white-space: nowrap; }
     #view-players[data-phone] .tb-bar .tb-hint { display: none; }
     #view-players[data-phone] .tb-scroll { border-left: 0; border-right: 0; border-radius: 0; }
-    .mhp-none { display: block; margin: 0; padding: 14px 12px; font-size: 13px; color: var(--dim); }
+    .mhp-none { display: block; margin: 0; padding: 14px 12px; font-size: .84rem; color: var(--dim); }
 
     /* The pin and the name stay put while the stats slide under them. */
     #view-players[data-phone] .tb-th:nth-child(1), #view-players[data-phone] .tb-td.pin { position: sticky; left: 0; }
     #view-players[data-phone] .tb-th:nth-child(2), #view-players[data-phone] .tb-td.name { position: sticky; left: 26px; box-shadow: 1px 0 0 var(--line); }
     #view-players[data-phone] .tb-th:nth-child(1), #view-players[data-phone] .tb-th:nth-child(2) { z-index: 3; }
     #view-players[data-phone] .tb-td.pin, #view-players[data-phone] .tb-td.name { z-index: 1; background: var(--bg); }
-    #view-players[data-phone] .tb-td.pin.odd, #view-players[data-phone] .tb-td.name.odd { background: #11161b; }
-    #view-players[data-phone] .tb-td.pin.pinned, #view-players[data-phone] .tb-td.name.pinned { background: #16202e; }
+    #view-players[data-phone] .tb-td.pin.odd, #view-players[data-phone] .tb-td.name.odd { background: var(--inset); }
+    #view-players[data-phone] .tb-td.pin.pinned, #view-players[data-phone] .tb-td.name.pinned { background: #0d1a1c; }
 
     /* Pinned players are out of the list, and on their own under Pinned. */
     #view-players[data-phone]:not(.mhp-pinsonly) .tb-td.pinned { display: none; }
@@ -329,7 +340,7 @@ playersStyle.textContent = `
     #view-players[data-phone].mhp-filters .pv-side .pv-pins, #view-players[data-phone].mhp-filters .pv-side .pv-more { display: none; }
     #view-players[data-phone] .pv-chip { padding-top: 6px; padding-bottom: 6px; }
     .mhp-done { display: block; position: fixed; z-index: 31; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom, 0px));
-      padding: 13px; border-radius: 7px; border: 1px solid var(--accent); background: #1b2740; color: #dbe6ff; font: inherit; font-size: 15px; cursor: pointer; }
+      padding: 13px; border-radius: 10px; border: 1px solid transparent; background: linear-gradient(135deg, var(--accent-soft), var(--accent)); color: var(--accent-ink); box-shadow: 0 0 20px rgba(67,214,231,.25); font: inherit; font-size: 15px; font-weight: 650; cursor: pointer; }
     .mhp-done[hidden] { display: none; }
 
     /* A profile: one page, top to bottom. */

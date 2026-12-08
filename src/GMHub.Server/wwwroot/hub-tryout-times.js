@@ -56,28 +56,37 @@ const style = document.createElement("style");
 style.textContent = `
   .web-tyscrim { z-index: 60; }
   .web-tyscrim .bd-dialog { width: 460px; max-width: 100%; }
-  .web-tyscrim .bd-dialoghead h3 { margin: 0; }
+  .web-tyscrim .bd-dialoghead h3 { margin: 0; flex: 1; min-width: 0; font-size: 1rem; font-weight: 650; letter-spacing: -.025em; color: var(--text); }
   .web-tyscrim .bd-dialoghead .bd-close { margin-left: auto; }
   .web-tyrow { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 10px; }
-  .web-tyscrim input[type=date], .web-tyscrim input[type=time] { background: var(--surface); color: var(--text); border: 1px solid var(--line);
-    border-radius: 4px; padding: 7px 9px; font: inherit; font-size: 13.5px; color-scheme: dark; width: 100%; box-sizing: border-box; }
-  .web-tyscrim .web-tyhint { font-size: 12px; color: var(--dim); line-height: 1.45; }
-  .web-tyscrim .web-tyerr { font-size: 12px; color: var(--crit); min-height: 0; }
-  .web-tyscrim .web-tyfoot { display: flex; justify-content: flex-end; gap: 8px; }
-  .web-tyscrim button.go { background: #161e2c; border-color: #35507f; color: #bcd0f5; }
-  .web-tysesstime { display: block; font-size: 10.5px; color: var(--faint); font-weight: 400; margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .web-tyscrim input[type=date], .web-tyscrim input[type=time] { background: #111417; color: var(--text-2); border: 1px solid var(--line-strong);
+    border-radius: 10px; min-height: 36px; padding: 7px 11px; font: inherit; font-size: .84rem; color-scheme: dark; width: 100%; box-sizing: border-box;
+    transition: border-color .15s; }
+  .web-tyscrim input[type=date]:hover, .web-tyscrim input[type=time]:hover { border-color: rgba(255,255,255,.16); }
+  .web-tyscrim input[type=date]:focus, .web-tyscrim input[type=time]:focus { border-color: var(--accent-ln); box-shadow: 0 0 0 3px rgba(67,214,231,.12); outline: 0; }
+  .web-tyscrim .web-tyhint { font-size: .76rem; color: var(--dim); line-height: 1.45; }
+  .web-tyscrim .web-tyerr { font-size: .76rem; color: var(--crit); min-height: 0; }
+  .web-tyscrim .web-tyerr:empty { display: none; }
+  .web-tyscrim .web-tyfoot { display: flex; justify-content: flex-end; gap: 8px; margin: 2px -20px -18px; padding: 14px 20px; border-top: 1px solid var(--line); }
+  .web-tyscrim .web-tyfoot button { height: 36px; padding: 0 14px; border-radius: 10px; font-size: .82rem; font-weight: 550; }
+  .web-tyscrim button.go { border-color: transparent; background: linear-gradient(135deg, var(--accent-soft), var(--accent)); color: var(--accent-ink); font-weight: 650;
+    box-shadow: 0 0 20px rgba(67,214,231,.25); }
+  .web-tyscrim button.go:hover:not(:disabled) { background: linear-gradient(135deg, #8df6f3, #5de0ee); color: var(--accent-ink); box-shadow: 0 0 26px rgba(67,214,231,.4); }
+  .web-tysesstime { display: block; font-size: .7rem; color: var(--faint); font-weight: 400; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .ty-sess.on .web-tysesstime { color: var(--dim); }
-  .web-tysesstime.nodate { color: #d9b775; }
-  .web-tywhen { font-size: 12.5px; color: var(--text); background: #221d13; border: 1px solid #4a3c22; border-radius: 4px; padding: 3px 9px;
-    display: inline-flex; gap: 8px; align-items: center; white-space: nowrap; }
-  .web-tywhen.nodate { color: #d9b775; }
-  .web-tywhen button { background: none; border: 0; padding: 0; color: #d9b775; font-size: 11.5px; cursor: pointer; }
-  .web-tywhen button:hover { text-decoration: underline; }
-  button.web-tygo { background: none; border: 0; padding: 0; font-size: 12px; color: var(--accent); cursor: pointer; white-space: nowrap; }
-  button.web-tygo:hover { text-decoration: underline; }
+  .web-tysesstime.nodate { color: var(--warn); }
+  .web-tywhen { font-size: .76rem; font-weight: 600; color: var(--text-2); background: rgba(255,255,255,.04); border: 1px solid var(--line-strong); border-radius: 8px;
+    height: 28px; padding: 0 10px; margin-bottom: 4px; font-variant-numeric: tabular-nums;
+    display: inline-flex; gap: 10px; align-items: center; white-space: nowrap; }
+  .web-tywhen.nodate { color: var(--warn); background: var(--warn-bg); border-color: var(--warn-ln); }
+  .web-tywhen button { background: none; border: 0; padding: 0; color: var(--accent); font: inherit; font-size: .72rem; font-weight: 600; cursor: pointer; border-radius: 0; }
+  .web-tywhen.nodate button { color: var(--warn); }
+  .web-tywhen button:hover { text-decoration: underline; text-underline-offset: 2px; background: none; }
+  button.web-tygo { background: none; border: 0; padding: 0; margin-bottom: 9px; font: inherit; font-size: .74rem; color: var(--accent); cursor: pointer; white-space: nowrap; border-radius: 0; }
+  button.web-tygo:hover { text-decoration: underline; text-underline-offset: 2px; background: none; }
   /* With the times and the Scheduler link in it, the bar is too long for a tablet: it wraps. */
   #tryout-content .ty-bar:has(.web-tywhen) { flex-wrap: wrap; row-gap: 6px; }
-  @media (max-width: 720px) {
+  @media (max-width: 760px) {
     .web-tyscrim { padding: 12px; align-items: flex-end; }
     .web-tyrow { grid-template-columns: 1fr 1fr; }
     .web-tyrow > :first-child { grid-column: 1 / -1; }

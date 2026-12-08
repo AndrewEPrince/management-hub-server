@@ -1,0 +1,434 @@
+/* ==========================================================================
+   GM Hub — Players (table and profile) (served as /hub/styles/web-players.css)
+
+   The hub's own selectors (players.js, playertable.js, playercard.js draw the markup), drawn
+   in the design system of hub-shell.css: a filter rail of pills on the left, the spreadsheet
+   in a floating panel on the right, the profile as a stack of quiet panels. Nothing here
+   changes an id, a class or a piece of text the scripts rely on.
+   ========================================================================== */
+
+/* ================= PLAYERS ================= */
+#view-players { height: 100%; }
+/* The tab's own container has to pass that height on. Without this the two panes below grow
+   to the full length of the player list — 30,000px for 1,300 players — and the whole page
+   scrolls: the column headings scroll away, and opening a profile leaves you wherever the
+   spreadsheet was scrolled to, far down a page that has just become much shorter. */
+#players-content { height: 100%; }
+.pv-shell { display: grid; grid-template-columns: minmax(248px, 19%) minmax(0, 1fr); height: 100%; }
+
+/* ---- left: the filter rail ---- */
+.pv-side { border-right: 1px solid var(--line); display: flex; flex-direction: column; overflow-y: auto; overflow-x: hidden; background: rgba(255, 255, 255, .008); }
+.pv-search { padding: 10px 14px; border-bottom: 1px solid var(--line); }
+#pv-q { width: 100%; font-size: .8rem; padding: 6px 10px; }
+
+.pv-filters { border-bottom: 1px solid var(--line); }
+/* Each row of chips is a group of its own, with a small label above it (the markup carries
+   none, so the label is drawn here and is not part of the page's text). */
+.pv-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 12px 14px; }
+.pv-chips + .pv-chips { padding-top: 12px; border-top: 1px solid var(--line); }
+.pv-chips::before {
+  flex: 0 0 100%; margin-bottom: 2px;
+  color: var(--dim); font-size: .72rem; font-weight: 600; letter-spacing: -.005em;
+}
+.pv-filters .pv-chips:nth-child(1)::before { content: "Contract"; }
+.pv-filters .pv-chips:nth-child(2)::before { content: "Tier"; }
+.pv-filters .pv-chips:nth-child(3)::before { content: "Show"; }
+button.pv-chip {
+  display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 9px;
+  border: 1px solid var(--line); border-radius: 99px;
+  background: rgba(255, 255, 255, .03); color: var(--dim);
+  font-size: .72rem; font-family: inherit; line-height: 1; white-space: nowrap; cursor: pointer;
+  transition: border-color .15s ease, background-color .15s ease, color .15s ease;
+}
+button.pv-chip:hover { color: var(--text-2); border-color: var(--line-strong); background: rgba(255, 255, 255, .04); }
+button.pv-chip.on { background: var(--accent-bg); border-color: var(--accent-ln); color: var(--accent-soft); }
+button.pv-chip .n { color: var(--faint); font-size: .66rem; margin-left: 0; font-variant-numeric: tabular-nums; }
+button.pv-chip.on .n { color: var(--accent-soft); opacity: .85; }
+
+.pv-count {
+  padding: 10px 14px; font-size: .66rem; font-weight: 700; color: var(--faint);
+  text-transform: uppercase; letter-spacing: .08em; font-variant-numeric: tabular-nums;
+  border-bottom: 1px solid var(--line);
+}
+.pv-list { flex: 1; overflow-y: auto; }
+.pv-more { margin: auto 0 0; padding: 10px 14px; font-size: .7rem; color: var(--faint); border-top: 1px solid var(--line); }
+
+button.pv-row {
+  display: grid; width: 100%; text-align: left;
+  grid-template-columns: 1fr auto; gap: 1px 8px; align-items: baseline;
+  padding: 7px 14px; background: none; border: none;
+  border-bottom: 1px solid var(--line-soft); border-radius: 0; font-family: inherit;
+  cursor: pointer;
+}
+button.pv-row:hover { background: rgba(255, 255, 255, .035); border-color: var(--line-soft); }
+button.pv-row.sel { background: linear-gradient(90deg, rgba(67, 214, 231, .14), rgba(255, 255, 255, .055)); box-shadow: inset 2px 0 0 var(--accent); }
+.pv-name { font-size: .82rem; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pv-mmr { font-size: .78rem; color: var(--text); font-variant-numeric: tabular-nums; }
+.pv-meta { font-size: .7rem; color: var(--faint); grid-column: 1; }
+/* Contract status, as a small badge: green rostered, blue draft-eligible, amber free agent,
+   purple renewed. */
+.pv-st {
+  display: inline-flex; align-items: center; height: 22px; padding: 0 8px;
+  border: 1px solid var(--line-strong); border-radius: 6px; background: rgba(255, 255, 255, .04);
+  color: var(--dim); font-size: .68rem; font-weight: 650; letter-spacing: .02em; line-height: 1; white-space: nowrap;
+}
+.pv-st.rostered { color: var(--ok); border-color: var(--ok-ln); background: var(--ok-bg); }
+.pv-st.de { color: var(--info-tx); border-color: var(--info-ln); background: var(--info-bg); }
+.pv-st.fa { color: var(--warn); border-color: var(--warn-ln); background: var(--warn-bg); }
+.pv-st.renewed { color: var(--purple); border-color: var(--purple-ln); background: var(--purple-bg); }
+.pv-st.other { color: var(--faint); }
+button.pv-row .pv-st { height: auto; padding: 0; border: 0; background: none; font-size: .62rem; text-transform: uppercase; letter-spacing: .06em; }
+
+/* ---- right: the profile ---- */
+.pv-main { overflow-y: auto; padding: 16px 20px 44px; }
+.pv-head {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap; row-gap: 8px;
+  padding-bottom: 14px; border-bottom: 1px solid var(--line); margin-bottom: 16px;
+}
+.pv-head h1 { font-family: var(--font); font-weight: 700; font-size: 1.35rem; letter-spacing: -.04em; line-height: 1.1; margin: 0; }
+.pv-sub { font-size: .82rem; color: var(--dim); }
+/* The tier, first after the name, as a badge in its own colour (the colour comes from
+   tier-colors.js, on the span it wraps the name in). */
+.pv-head > span.pv-sub:first-of-type > span.tierc {
+  display: inline-flex; align-items: center; height: 22px; padding: 0 8px; border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--tierc) 38%, transparent);
+  background: color-mix(in srgb, var(--tierc) 11%, transparent);
+  font-size: .68rem; font-weight: 650; letter-spacing: .02em; line-height: 1;
+}
+.pv-keep { font-size: .78rem; font-weight: 650; color: var(--warn); }
+.pv-sp { flex: 1; }
+button.pv-nav {
+  display: inline-flex; align-items: center; justify-content: center; height: 30px; min-width: 30px; padding: 0 10px;
+  border: 1px solid var(--line-strong); border-radius: 8px; background: rgba(255, 255, 255, .04);
+  color: var(--text-2); font-size: .82rem; line-height: 1;
+}
+button.pv-nav + button.pv-nav { margin-left: -6px; }
+
+/* Discord chip: one bordered pill holding two actions — the id opens their profile, the
+   trailing segment copies the mention. Tabular figures so an 18-digit snowflake reads as
+   one even block beside the proportional header text instead of a ragged run of numbers. */
+.pv-dc {
+  display: inline-flex; align-items: stretch;
+  border: 1px solid var(--line-strong); border-radius: 99px; overflow: hidden; font-size: .72rem;
+}
+.pv-dc:hover { border-color: rgba(255, 255, 255, .16); }
+.pv-dc button {
+  height: 26px; padding: 0 9px; color: var(--dim); font-size: inherit; line-height: 1;
+  background: rgba(255, 255, 255, .03); border: 0; border-radius: 0;
+}
+.pv-dc button:hover { color: var(--text); background: rgba(255, 255, 255, .07); border-color: transparent; }
+.pv-dc button.pv-dc-open { font-variant-numeric: tabular-nums; }
+/* The divider lives on the copy segment so the chip keeps one outer border. Selector has to
+   out-specify `.pv-dc button { border: 0 }` above, or the divider silently never draws. */
+.pv-dc button.pv-dc-copy { border-left: 1px solid var(--line); }
+.pv-dc button.ok { color: var(--ok); }
+
+.pv-top { display: grid; grid-template-columns: minmax(280px, 380px) 1fr; gap: 14px; align-items: start; }
+/* Each section is a quiet panel: hairline border, 14px radius, no shadow. */
+.pv-block {
+  margin-bottom: 14px; padding: 16px 18px; min-width: 0;
+  border: 1px solid var(--line); border-radius: var(--radius);
+  background: linear-gradient(150deg, rgba(255, 255, 255, .017), transparent 48%), var(--surface);
+}
+.pv-block h2 {
+  font-size: .88rem; font-weight: 650; letter-spacing: -.025em; text-transform: none;
+  color: var(--text); margin: 0 0 10px;
+  display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap;
+}
+.pv-note { text-transform: none; letter-spacing: 0; color: var(--faint); font-weight: 400; font-size: .72rem; }
+
+/* ---- radar ---- */
+.pv-radar { width: 100%; max-width: 340px; display: block; }
+.pv-grid { fill: none; stroke: rgba(255, 255, 255, .06); }
+.pv-spoke { stroke: rgba(255, 255, 255, .08); }
+/* The tier median. A real shape now rather than a ring at the halfway mark, so it is drawn a
+   little stronger — it is the thing the player's shape is read against. */
+.pv-peer { fill: rgba(255, 255, 255, .05); stroke: var(--faint); stroke-dasharray: 4 3; stroke-width: 1.2; }
+/* Marks an axis where a lower number is the better one, and the plot is flipped to match. */
+.pv-axisf { fill: var(--faint); font-size: 7px; }
+span.pv-axisf { color: var(--faint); font-size: 9px; }
+.pv-me { fill: rgba(67, 214, 231, .16); stroke: var(--accent-soft); stroke-width: 2; filter: drop-shadow(0 0 4px rgba(67, 214, 231, .55)); }
+.pv-axis { fill: var(--dim); font-size: 9.5px; font-family: var(--font); }
+.pv-axis.none { fill: var(--ghost); }
+
+.pv-legend { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 7px; font-size: .68rem; line-height: 1.6; color: var(--faint); margin: 8px 0 0; }
+.pv-key { width: 8px; height: 8px; border-radius: 2px; display: inline-block; }
+.pv-key.me { background: var(--accent-soft); box-shadow: 0 0 8px rgba(112, 240, 239, .4); }
+.pv-key.peer { background: transparent; border: 1px dashed var(--faint); }
+.pv-peers { margin-left: auto; }
+.pv-warn { font-size: .72rem; color: var(--warn); line-height: 1.5; margin: 8px 0 0; }
+
+/* ---- typical output ---- */
+.pv-typical { display: flex; flex-direction: column; }
+.pv-trow {
+  display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: baseline;
+  padding: 7px 0; border-top: 1px solid var(--line-soft); border-bottom: 0; font-size: .8rem;
+}
+.pv-trow:first-child { border-top: 0; }
+.pv-trow.empty { opacity: 1; }
+.pv-trow.empty .pv-tv { color: var(--ghost); }
+.pv-tk { font-size: .8rem; color: var(--text-2); }
+.pv-tv { font-size: .8rem; font-weight: 650; color: var(--text); text-align: right; font-variant-numeric: tabular-nums; }
+.pv-tb { font-size: .7rem; color: var(--faint); min-width: 96px; text-align: right; }
+.pv-flip {
+  margin-left: 6px; color: var(--warn); font-size: .62rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase;
+  border: 0; border-radius: 0; padding: 0; vertical-align: 0;
+}
+
+/* ---- career sparklines ---- */
+.pv-career { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 0 28px; }
+.pv-crow {
+  display: grid; grid-template-columns: 96px 1fr 54px; gap: 10px; align-items: center;
+  padding: 5px 0; border-top: 1px solid var(--line-soft); font-size: .76rem;
+}
+.pv-ck { font-size: .76rem; color: var(--dim); }
+.pv-cv { font-size: .78rem; font-weight: 650; color: var(--text); text-align: right; font-variant-numeric: tabular-nums; }
+.pv-spark { height: 20px; width: 100%; display: block; overflow: visible; }
+.pv-spark polyline { fill: none; stroke-width: 1.5; }
+/* The glowing-line style: the rising series in cyan with a soft glow, a falling one in amber. */
+.pv-spark.up polyline, .pv-spark.up circle { stroke: var(--accent-soft); fill: var(--accent-soft); filter: drop-shadow(0 0 3px rgba(112, 240, 239, .55)); }
+.pv-spark.up polyline { fill: none; }
+.pv-spark.down polyline { stroke: var(--warn); fill: none; }
+.pv-spark.down circle { fill: var(--warn); }
+.pv-nospark { font-size: .76rem; color: var(--faint); }
+
+/* ---- season table ---- */
+.pv-seasons { width: 100%; border-collapse: separate; border-spacing: 0; font-size: .73rem; }
+.pv-seasons th {
+  text-align: right; padding: 7px 8px; font-size: .73rem; font-weight: 600;
+  text-transform: none; letter-spacing: 0; color: var(--faint);
+  border-bottom: 1px solid var(--line); white-space: nowrap;
+}
+/* Text columns read from the left. Marked by what they are, not where they sit: the order of
+   these columns can be changed. */
+.pv-seasons th:first-child, .pv-seasons th.pv-l { text-align: left; }
+.pv-seasons td {
+  padding: 7px 8px; text-align: right; border-top: 1px solid var(--line-soft); border-bottom: 0;
+  color: #aeb4b8; font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.pv-seasons tbody tr:first-child td { border-top: 0; }
+.pv-seasons td:first-child, .pv-seasons td.pv-tier { text-align: left; color: var(--text); }
+.pv-seasons td:first-child { font-weight: 650; }
+.pv-seasons td.pv-tier { font-weight: 600; }
+.pv-seasons td.pv-team {
+  text-align: left; color: var(--faint); max-width: 190px; font-weight: 400;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.pv-seasons tbody tr:hover td { background: rgba(255, 255, 255, .025); }
+
+@media (max-width: 1200px) {
+  .pv-top { grid-template-columns: 1fr; }
+}
+.pv-radar { max-width: 420px; }
+.pv-spoke.none { stroke: rgba(255, 255, 255, .05); stroke-dasharray: 3 3; }
+.pv-me.thin { fill: none; }
+.pv-axisn { fill: var(--faint); font-size: 8.5px; }
+/* ---- spreadsheet view of the pool ---- */
+.pv-mode { display: flex; gap: 3px; padding: 14px 20px 0; }
+/* The way back to the spreadsheet. Quiet — it is a return path, not a destination. */
+button.pv-back {
+  display: inline-flex; align-items: center; height: 30px; padding: 0 10px; border-radius: 8px;
+  background: none; border: 1px solid transparent; color: var(--dim);
+  font-size: .76rem; font-family: inherit; cursor: pointer;
+}
+button.pv-back:hover { background: rgba(255, 255, 255, .05); border-color: transparent; color: var(--text); }
+button.pv-tab {
+  height: 30px; padding: 0 12px; border-radius: 8px;
+  background: rgba(255, 255, 255, .04); border: 1px solid var(--line-strong); color: var(--dim);
+  font-size: .76rem; font-family: inherit; cursor: pointer;
+}
+button.pv-tab.on { background: var(--accent-bg); border-color: var(--accent-ln); color: var(--accent-soft); }
+
+.pv-main.tb-main { padding: 16px 20px; display: flex; flex-direction: column; overflow: hidden; }
+/* The spreadsheet floats in a panel of its own: the bar along its top, the grid scrolling under it. */
+.tb-wrap {
+  flex: 1; display: flex; flex-direction: column; min-height: 0; padding: 0;
+  border: 1px solid var(--line); border-radius: var(--radius);
+  background: linear-gradient(150deg, rgba(255, 255, 255, .017), transparent 48%), var(--surface);
+  box-shadow: var(--shadow); overflow: hidden;
+}
+
+.tb-bar {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 10px;
+  padding: 12px 16px; font-size: .76rem; color: var(--dim); border-bottom: 1px solid var(--line);
+}
+.tb-count { font-weight: 500; color: var(--faint); font-size: .72rem; font-variant-numeric: tabular-nums; }
+.tb-season { display: flex; align-items: center; gap: 6px; margin: 0; font-size: .74rem; color: var(--faint); }
+.tb-season select { padding: 3px 7px; font-size: .74rem; }
+.tb-hint { margin-left: auto; font-size: .72rem; color: var(--faint); }
+
+/* One scroll container, so the header row can stick while rows move under it. */
+.tb-scroll { flex: 1; min-height: 0; overflow: auto; border: 0; border-radius: 0 0 var(--radius) var(--radius); }
+.tb-grid { display: grid; min-width: 1180px; font-variant-numeric: tabular-nums; }
+
+button.tb-th {
+  position: sticky; top: 0; z-index: 2;
+  text-align: right; padding: 9px 8px;
+  font-size: .72rem; font-weight: 600; text-transform: none; letter-spacing: -.005em;
+  color: var(--faint); background: var(--surface);
+  border: none; border-bottom: 1px solid var(--line); border-radius: 0;
+  font-family: inherit; cursor: pointer; white-space: nowrap; user-select: none;
+  transition: color .15s ease;
+}
+/* Text columns read from the left. Marked on the heading itself, not by position, because
+   which column sits where is the user's to change. */
+button.tb-th.t { text-align: left; }
+button.tb-th:hover { color: var(--text-2); background: var(--surface); border-color: var(--line); }
+button.tb-th.on { color: var(--text-2); }
+button.tb-th i { font-style: normal; margin-left: 4px; color: var(--accent); font-size: .7rem; }
+
+.tb-td {
+  padding: 7px 8px; font-size: .73rem; text-align: right; color: #aeb4b8;
+  border-bottom: 1px solid var(--line-soft); overflow: hidden; white-space: nowrap;
+}
+.tb-td.r { text-align: right; }
+.tb-cell.t { text-align: left; display: block; color: var(--dim); overflow: hidden; text-overflow: ellipsis; }
+.tb-cell.empty { color: var(--ghost); }
+
+button.tb-td.name {
+  text-align: left; background: none; border: none;
+  border-bottom: 1px solid var(--line-soft); border-radius: 0;
+  color: var(--text); font-weight: 550; font-family: inherit; cursor: pointer; line-height: 1.35;
+  overflow: hidden; text-overflow: ellipsis;
+}
+button.tb-td.name:hover { color: var(--accent-soft); background: none; border-color: var(--line-soft); }
+.tb-sl {
+  display: inline-block; height: 16px; padding: 0 5px; margin-left: 6px; vertical-align: 1px;
+  border: 1px solid var(--accent-ln); border-radius: 5px; background: var(--accent-bg);
+  color: var(--accent-soft); font-size: .58rem; font-weight: 650; letter-spacing: .02em; line-height: 14px;
+}
+
+/* Row shading is done further down, by a class each cell carries (.tb-td.odd). A rule here
+   used to shade cells by counting their position, written when the table had ten columns;
+   at twenty-one it painted a scatter of dark cells over the real stripes. */
+/* tier-hub extras */
+input.tb-find {
+  margin-left: auto; width: 190px; min-height: 0; height: 30px; padding: 4px 10px; font-size: .76rem;
+  background: rgba(255, 255, 255, .035); color: var(--text);
+  border: 1px solid var(--line); border-radius: 8px; font-family: inherit;
+}
+input.tb-find:hover { border-color: var(--line-strong); }
+input.tb-find:focus { border-color: var(--accent-ln); box-shadow: 0 0 0 3px rgba(67, 214, 231, .12); }
+.tb-hint { margin-left: 0; }
+
+/* Colour-scale toggle. The swatch carries the legend, so the ramp needs no caption. */
+button.tb-heat {
+  display: inline-flex; align-items: center; gap: 7px; height: 30px;
+  padding: 0 10px; font-size: .76rem; font-weight: 550; font-family: inherit; cursor: pointer;
+  color: var(--text-2); background: rgba(255, 255, 255, .04);
+  border: 1px solid var(--line-strong); border-radius: 8px;
+}
+button.tb-heat:hover { color: var(--text); }
+button.tb-heat.on { color: var(--accent-soft); border-color: var(--accent-ln); background: var(--accent-bg); }
+.tb-heat-swatch {
+  width: 34px; height: 8px; border-radius: 99px; opacity: .45;
+  background: linear-gradient(90deg, var(--crit-strong), var(--warn), var(--ok));
+}
+button.tb-heat.on .tb-heat-swatch { opacity: 1; }
+/* The three season blocks get faint separators so they read as blocks, not 9 loose columns. */
+.tb-td.g-s1, .tb-th:nth-child(13) { border-left: 1px solid var(--line-strong); }
+.tb-td.g-s2, .tb-th:nth-child(16) { border-left: 1px solid var(--line-strong); }
+.tb-td.g-s3, .tb-th:nth-child(19) { border-left: 1px solid var(--line-strong); }
+.tb-td.new { color: var(--ok); font-size: .66rem; font-weight: 750; letter-spacing: .06em; }
+.tb-td.odd { background: rgba(255, 255, 255, .012); }
+.tb-td.pinned { background: rgba(67, 214, 231, .05); }
+.tb-td.pin {
+  text-align: center; padding: 3px 0; font-size: .8rem;
+  background: none; border: none; border-bottom: 1px solid var(--line-soft);
+  border-radius: 0; color: var(--ghost); cursor: pointer; font-family: inherit;
+}
+.tb-td.pin.odd { background: rgba(255, 255, 255, .012); }
+.tb-td.pin.pinned { background: rgba(67, 214, 231, .05); }
+.tb-td.pin:hover { color: var(--accent); background: none; border-color: var(--line-soft); }
+.tb-td.pin.on { color: var(--accent); text-shadow: var(--glow); }
+
+/* The pin and the name stay on screen while the season blocks scroll past them (the
+   phone layout in web-mobile.js does the same, with its own rules). A sticky cell needs a
+   solid ground, so these carry the panel's surface rather than showing through. */
+.tb-grid > .tb-th:nth-child(1), .tb-grid > .tb-td.pin { position: sticky; left: 0; }
+.tb-grid > .tb-th:nth-child(2), .tb-grid > .tb-td.name { position: sticky; left: 26px; box-shadow: 1px 0 0 var(--line); }
+.tb-grid > .tb-th:nth-child(1), .tb-grid > .tb-th:nth-child(2) { z-index: 3; }
+.tb-grid > .tb-td.pin, .tb-grid > .tb-td.name { z-index: 1; background: var(--surface); }
+.tb-grid > .tb-td.pin.odd, .tb-grid > .tb-td.name.odd { background: #141719; }
+.tb-grid > .tb-td.pin.pinned, .tb-grid > .tb-td.name.pinned { background: #15201f; }
+.tb-grid > button.tb-td.name:hover { background: var(--surface); }
+.tb-grid > button.tb-td.name.odd:hover { background: #141719; }
+.tb-grid > button.tb-td.name.pinned:hover { background: #15201f; }
+
+/* ---- the player profile overlay ---- */
+/* The player profile overlay. Same frame as the scouting card so dismissing works the same way
+   wherever a card opens; wider, because it carries the radar and the full season table. */
+.pc-scrim {
+  position: fixed; inset: 0; z-index: 60;
+  background: rgba(4, 6, 8, 0.72); backdrop-filter: blur(6px);
+  display: flex; align-items: flex-start; justify-content: center;
+  padding: 40px 24px; overflow-y: auto;
+}
+.pc-scrim[hidden] { display: none; }
+.pc-panel {
+  width: min(1100px, 100%);
+  background: linear-gradient(150deg, rgba(255, 255, 255, .02), transparent 48%), var(--surface);
+  border: 1px solid var(--line-strong); border-radius: 16px;
+  box-shadow: var(--shadow-pop);
+}
+/* The card is built for a full-height pane; inside the overlay it sizes to its content. */
+.pc-panel .pv-main { height: auto; overflow: visible; padding: 18px 22px 22px; }
+.pc-panel > .hint { padding: 18px 22px; margin: 0; }
+button.pc-close {
+  display: inline-flex; align-items: center; justify-content: center; height: 30px; padding: 0 10px;
+  background: none; border: 1px solid transparent; border-radius: 8px;
+  color: var(--dim); font-family: inherit; font-size: .82rem; line-height: 1; cursor: pointer;
+}
+button.pc-close:hover { color: var(--text); background: rgba(255, 255, 255, .05); border-color: transparent; }
+
+/* ---- pinned panel, profile side, season table extras ---- */
+/* pinned panel in the sidebar */
+.pv-pins { border-bottom: 1px solid var(--line); padding: 12px 14px; }
+.pv-pinhead {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px;
+  font-size: .72rem; text-transform: none; letter-spacing: -.005em;
+  color: var(--dim); font-weight: 600;
+}
+.pv-clearpins {
+  margin-left: auto; height: auto; padding: 0; font-size: .72rem; text-transform: none; font-weight: 500;
+  letter-spacing: 0; background: none; border: 0; border-radius: 0; color: var(--accent);
+}
+.pv-clearpins:hover { color: var(--accent-soft); background: none; border-color: transparent; text-decoration: underline; text-underline-offset: 2px; }
+.pv-pinhint { margin: 0; font-size: .74rem; color: var(--faint); }
+.pv-pin { display: flex; align-items: center; gap: 8px; padding: 5px 0; }
+.pv-pinname {
+  flex: 1; min-width: 0; padding: 0; font-size: .8rem; background: none; border: none; border-radius: 0;
+  color: var(--text-2); font-family: inherit; cursor: pointer; text-align: left;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.pv-pinname:hover { color: var(--accent-soft); background: none; border-color: transparent; }
+.pv-pinmeta { font-size: .7rem; color: var(--faint); margin-left: auto; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pv-unpin {
+  width: 22px; height: 22px; padding: 0; font-size: .8rem; line-height: 1;
+  background: none; border: 0; border-radius: 6px; color: var(--ghost);
+}
+.pv-unpin:hover { color: var(--crit); background: var(--crit-bg); border-color: transparent; }
+/* The profile side of the Players tab: mode bar above, scrolling profile below, as ONE grid
+   child so the shell stays two columns. */
+.pv-right { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.pv-right .pv-main { flex: 1; min-height: 0; }
+.pv-shell { min-height: 0; overflow: hidden; }
+/* The side list's own heading in profile mode, matching the "Pinned" heading above it. */
+.pv-listhead {
+  padding: 10px 14px 6px; font-size: .72rem; letter-spacing: -.005em;
+  color: var(--dim); font-weight: 600; border-bottom: 1px solid var(--line-soft);
+}
+.pv-seasons td.pv-rate { color: var(--accent-soft); font-weight: 650; }
+
+/* A profile with only the chart, or only typical output, in its top row. */
+.pv-top.one { grid-template-columns: minmax(280px, 520px); }
+/* A season the player missed, when blank seasons are filled in. */
+.pv-seasons tr.pv-gap td { color: var(--faint); font-style: italic; font-weight: 400; }
+.pv-seasons tr.pv-gap td:first-child { font-style: normal; color: var(--dim); }
+.pv-seasons tr.pv-gap td:nth-child(2) { text-align: left; }
+
+/* A season-table column picked out to stand out. */
+.pv-seasons th.pv-strong { color: var(--text); }
+.pv-seasons td.pv-strong { font-weight: 650; color: var(--text); }
+
+button.pv-tab:disabled { opacity: 0.45; cursor: default; }

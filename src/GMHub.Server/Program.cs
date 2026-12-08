@@ -187,10 +187,13 @@ if (Directory.Exists(hubPages))
             context.Request.Path = path;
         }
 
-        // The hub's page, with the versioned address written into it.
+        // The hub's page, with the versioned address written into it. The page is the server's
+        // own (wwwroot/hub-page.html): the hub's screens and Settings markup, with every id the
+        // hub's scripts rely on, inside a sidebar shell of the server's. Those scripts, and
+        // everything else under /hub/, are still the hub's own files.
         if (path.Equals("/hub/", StringComparison.OrdinalIgnoreCase) || path.Equals("/hub/index.html", StringComparison.OrdinalIgnoreCase))
         {
-            var page = await File.ReadAllTextAsync(Path.Combine(hubPages, "index.html"));
+            var page = await File.ReadAllTextAsync(Path.Combine(app.Environment.WebRootPath, "hub-page.html"));
             context.Response.ContentType = "text/html; charset=utf-8";
             // The desktop app's page says nothing about screen width, because a window has no
             // need to. A phone's browser does: without this line it draws the page as though it
@@ -222,7 +225,7 @@ if (Directory.Exists(hubPages))
                     page = page.Replace("</head>",
                         $"  <link rel=\"icon\" href=\"/branding/icon?v={stamp}\" />\n"
                         + $"  <link rel=\"apple-touch-icon\" href=\"/branding/icon?v={stamp}\" />\n"
-                        + "  <meta name=\"theme-color\" content=\"#0d1013\" />\n"
+                        + "  <meta name=\"theme-color\" content=\"#07090b\" />\n"
                         + $"  <meta name=\"gmhub-brand\" content=\"{stamp}\" data-franchise=\"{franchise}\" />\n</head>");
                 }
             }
@@ -230,8 +233,22 @@ if (Directory.Exists(hubPages))
             return;
         }
 
-        // The two scripts that are the server's own, served in among the hub's: the bridge in
-        // place of the desktop one, and the Current Rosters screen the browser version adds.
+        // The server's own files, served in among the hub's: the bridge in place of the desktop
+        // one, the screens and pieces the browser version adds, and the page's stylesheets.
+        var ownStyle = path.Equals("/hub/styles/web-shell.css", StringComparison.OrdinalIgnoreCase) ? "hub-shell.css"
+            : path.Equals("/hub/styles/web-teams.css", StringComparison.OrdinalIgnoreCase) ? "hub-teams.css"
+            : path.Equals("/hub/styles/web-longlist.css", StringComparison.OrdinalIgnoreCase) ? "hub-longlist.css"
+            : path.Equals("/hub/styles/web-players.css", StringComparison.OrdinalIgnoreCase) ? "hub-players.css"
+            : path.Equals("/hub/styles/web-offseason.css", StringComparison.OrdinalIgnoreCase) ? "hub-offseason.css"
+            : path.Equals("/hub/styles/web-season.css", StringComparison.OrdinalIgnoreCase) ? "hub-season.css"
+            : path.Equals("/hub/styles/web-settings.css", StringComparison.OrdinalIgnoreCase) ? "hub-settings.css"
+            : null;
+        if (ownStyle is not null)
+        {
+            context.Response.ContentType = "text/css; charset=utf-8";
+            await context.Response.SendFileAsync(Path.Combine(app.Environment.WebRootPath, ownStyle));
+            return;
+        }
         var own = path.Equals("/hub/scripts/bridge.js", StringComparison.OrdinalIgnoreCase) ? "hub-bridge.js"
             : path.Equals("/hub/scripts/web-rosters.js", StringComparison.OrdinalIgnoreCase) ? "hub-rosters.js"
             : path.Equals("/hub/scripts/web-columns.js", StringComparison.OrdinalIgnoreCase) ? "hub-columns.js"
@@ -249,6 +266,7 @@ if (Directory.Exists(hubPages))
             : path.Equals("/hub/scripts/web-ratings.js", StringComparison.OrdinalIgnoreCase) ? "hub-ratings.js"
             : path.Equals("/hub/scripts/web-tradekind.js", StringComparison.OrdinalIgnoreCase) ? "hub-trade-kind.js"
             : path.Equals("/hub/scripts/web-brand.js", StringComparison.OrdinalIgnoreCase) ? "hub-brand.js"
+            : path.Equals("/hub/scripts/web-shell.js", StringComparison.OrdinalIgnoreCase) ? "hub-shell.js"
             : null;
         if (own is not null)
         {
@@ -519,11 +537,9 @@ app.MapGet("/join/{code}", (string code) =>
     var stamp = Branding.Version(connection);
     var head = Branding.PreviewTags($"Scout for {franchise}", "Log in with Discord to ask to join. The GM then accepts you.",
         ServerAddress.Read(SettingsRepository.Get(connection, Setup.AddressKey)).Address, stamp);
-    var logo = stamp is null ? ""
-        : $"<img src=\"/branding/logo?v={stamp}\" alt=\"\" style=\"display:block;height:48px;width:auto;max-width:200px;object-fit:contain;margin:0 0 14px\">";
     return Page(
         $"You have been invited to scout for {franchise}. Log in with Discord to ask to join. The GM then accepts you.",
-        ($"/auth/discord/start?invite={Uri.EscapeDataString(code)}", "Log in with Discord"), head, logo);
+        ($"/auth/discord/start?invite={Uri.EscapeDataString(code)}", "Log in with Discord"), head);
 });
 
 app.MapGet("/api/team", (HttpContext http, SyncService sync) =>
@@ -1762,18 +1778,41 @@ string? GoogleAccount()
 }
 
 // A plain page with one message and one way on. With no action given, the way on is back to
-// the server's front page. `head` and `above` are HTML already made safe by the caller: tags
-// for the page's head, and what shows above the message.
-IResult Page(string message, (string Href, string Label)? action = null, string head = "", string above = "") => Results.Content(
-    "<!doctype html><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
-    + $"<title>GM Hub Server</title>{head}<body style=\"font-family:Arial,sans-serif;background:#0d1013;color:#e7ebee;padding:40px;line-height:1.5;max-width:520px\">"
-    + above
-    + $"<p>{WebUtility.HtmlEncode(message)}</p>"
-    + (action is { } go
-        ? $"<p><a style=\"display:inline-block;color:#fff;background:#5865f2;padding:9px 18px;border-radius:4px;text-decoration:none\" href=\"{WebUtility.HtmlEncode(go.Href)}\">{WebUtility.HtmlEncode(go.Label)}</a></p>"
-        : "<p><a style=\"color:#bcd0f5\" href=\"/\">Back to GM Hub Server</a></p>")
-    + "</body>",
-    "text/html; charset=utf-8");
+// the server's front page. `head` is HTML already made safe by the caller: tags for the page's
+// head. The page has the sign-in card's look (server.css): the franchise's logo and name on
+// top once the GM has put a logo up, the title, the message and the one button.
+IResult Page(string message, (string Href, string Label)? action = null, string head = "")
+{
+    string? stamp, franchise;
+    using (var connection = Open())
+    {
+        stamp = Branding.Version(connection);
+        franchise = stamp is null ? null : SettingsRepository.Get(connection, Setup.FranchiseKey);
+    }
+    var brand = stamp is null ? ""
+        : $"<img class=\"card-logo\" src=\"/branding/logo?v={stamp}\" alt=\"\">"
+          + (string.IsNullOrEmpty(franchise) ? "" : $"<p class=\"eyebrow\">{WebUtility.HtmlEncode(franchise)}</p>");
+    var title = stamp is null ? "GM Hub Server" : "GM Hub";
+    var go = action is { } a
+        ? $"<a class=\"button discord\" href=\"{WebUtility.HtmlEncode(a.Href)}\">{WebUtility.HtmlEncode(a.Label)}</a>"
+        : "<a class=\"button\" href=\"/\">Back to GM Hub Server</a>";
+    return Results.Content(
+        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">"
+        + "<title>GM Hub Server</title>"
+        + "<link rel=\"preconnect\" href=\"https://fonts.googleapis.com\"><link rel=\"preconnect\" href=\"https://fonts.gstatic.com\" crossorigin>"
+        + "<link rel=\"stylesheet\" href=\"https://fonts.googleapis.com/css2?family=Inter:wght@100..900&amp;display=swap\">"
+        + "<link rel=\"stylesheet\" href=\"/server.css\">"
+        + head
+        + "</head><body><main><section class=\"card page-card\">"
+        + brand
+        + $"<h1>{title}</h1>"
+        + $"<p class=\"dim\">{WebUtility.HtmlEncode(message)}</p>"
+        + $"<div class=\"row\">{go}</div>"
+        + "</section></main>"
+        + $"<footer class=\"build\">GM Hub Server · {Stage} · v{WebUtility.HtmlEncode(version)}</footer>"
+        + "</body></html>",
+        "text/html; charset=utf-8");
+}
 
 // A reply to one of the hub's requests, written the way the desktop app writes them so the// pages read the same field names in both.IResult HubReply(object? result) => Results.Text(    System.Text.Json.JsonSerializer.Serialize(new { result }, new System.Text.Json.JsonSerializerOptions { PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase }),    "application/json");
 // One of the logo's pictures, or 404 when there is no logo. Always said to be the kind of

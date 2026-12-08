@@ -19,7 +19,7 @@ import { tierColor } from "./tier-colors.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) =>
   ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-const PHONE = window.matchMedia("(max-width: 720px)");
+const PHONE = window.matchMedia("(max-width: 760px)");
 
 /** The list's orders, the same on a computer and a phone. */
 export const DND_SORTS = [["new", "Newest first"], ["tier", "Tier"], ["mmr", "MMR"]];
@@ -513,14 +513,16 @@ if (llView && llHost) {
 
 function css() { return `
   /* The DND choice, set apart under Show. */
-  .dnd-apart { margin-top: 9px; padding-top: 9px; border-top: 1px dashed var(--line); display: flex; flex-direction: column; }
-  button.ll-opt.dnd-opt { display: flex; align-items: center; gap: 8px; color: #c98a8f; border-color: #5a2f33; background: #1a1214; }
-  button.ll-opt.dnd-opt:hover { color: #f0c4c8; background: #221416; }
-  button.ll-opt.dnd-opt b { font-weight: 400; margin-left: auto; font-size: 11px; padding: 0 7px; border-radius: 9px; background: #221416;
-    border: 1px solid #5a2f33; color: #c98a8f; font-variant-numeric: tabular-nums; }
+  .dnd-apart { flex: 0 0 100%; margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--line); display: flex; flex-direction: column; }
+  button.ll-opt.dnd-opt { display: flex; align-items: center; gap: 8px; color: var(--crit); border-color: transparent; background: transparent; }
+  button.ll-opt.dnd-opt:hover:not(:disabled) { color: var(--crit); background: var(--crit-bg); border-color: transparent; }
+  button.ll-opt.dnd-opt b { display: inline-flex; align-items: center; height: 18px; margin-left: auto; padding: 0 6px; font-size: .62rem; font-weight: 650; letter-spacing: .02em;
+    border-radius: 6px; background: var(--crit-bg); border: 1px solid var(--crit-ln); color: var(--crit); font-variant-numeric: tabular-nums; line-height: 1; }
   button.ll-opt.dnd-opt b:empty { display: none; }
-  button.ll-opt.dnd-opt.on { background: #221416; color: #f0c4c8; box-shadow: inset 2px 0 0 var(--crit); border-color: #5a2f33; }
-  .ll-qin.dnd-qin { border-color: #5a2f33; }
+  button.ll-opt.dnd-opt.on { background: var(--crit-bg); color: var(--crit); border-color: var(--crit-ln); box-shadow: none; }
+  button.ll-opt.dnd-opt.on::before { background: var(--crit); box-shadow: 0 0 12px rgba(237, 157, 157, .6); }
+  .ll-qin.dnd-qin { border-color: var(--crit-ln); }
+  .ll-qin.dnd-qin:focus { border-color: var(--crit-ln); box-shadow: 0 0 0 3px rgba(237, 157, 157, .12); }
   /* The rail is narrow, so the results fit inside it: the name, then tier and MMR. */
   .ll-results[data-dnd-results] { width: auto; right: 0; }
   .ll-results[data-dnd-results] button.ll-result { grid-template-columns: minmax(0, 1fr) auto; }
@@ -529,55 +531,71 @@ function css() { return `
 
   /* The list, in place of the wall. */
   .dnd-note { margin: 0; }
-  .dnd-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding-bottom: 10px; margin-bottom: 12px; border-bottom: 1px solid var(--line-soft); }
-  .dnd-head h2 { margin: 0; font-family: var(--serif); font-weight: 500; font-size: 20px; color: var(--text); }
-  .dnd-head span { font-size: 12px; color: var(--dim); }
-  .dnd-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(262px, 1fr)); gap: 11px; align-items: start; }
-  .dnd-cards.phone { grid-template-columns: minmax(0, 1fr); gap: 9px; }
-  .dnd-card { border: 1px solid #2a2226; border-radius: 5px; padding: 11px 12px 11px 14px; background: #111417;
-    box-shadow: inset 3px 0 0 var(--crit); display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-  .dnd-top, .dnd-row { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
-  .dnd-row { align-items: center; }
+  .dnd-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding-bottom: 12px; margin-bottom: 14px; border-bottom: 1px solid var(--line); }
+  .dnd-head h2 { margin: 0; font-size: 1.05rem; font-weight: 650; letter-spacing: -.03em; color: var(--text); }
+  .dnd-head span { font-size: .84rem; color: var(--dim); }
+  .dnd-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(272px, 1fr)); gap: 12px; align-items: start; }
+  .dnd-cards.phone { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .dnd-card { position: relative; border: 1px solid var(--line); border-left: 3px solid var(--crit); border-radius: var(--radius); padding: 14px;
+    background: linear-gradient(150deg, rgba(255,255,255,.017), transparent 48%), var(--surface); display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  .dnd-top, .dnd-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .dnd-sp { flex: 1; }
-  .dnd-name { font-family: var(--serif); font-size: 15.5px; color: #b7bec4; }
-  .dnd-tier { font-size: 11.5px; font-weight: 700; opacity: .75; }
-  .dnd-mmr { font-size: 11.5px; color: #6c757d; font-variant-numeric: tabular-nums; }
-  .dnd-cs, .dnd-by, .dnd-kept { font-size: 11.5px; color: var(--faint); }
-  .dnd-kept { font-size: 11px; }
-  textarea.dnd-reason { display: block; width: 100%; box-sizing: border-box; resize: none; overflow: hidden; font: inherit; font-size: 12.5px;
-    line-height: 1.4; color: #d8dde1; background: #1a1214; border: 1px solid #3a2226; border-radius: 3px; padding: 7px 9px; min-height: 50px; }
-  textarea.dnd-reason:hover { border-color: #5a2f33; }
-  textarea.dnd-reason:focus { outline: none; border-color: var(--accent); background: var(--bg); }
-  .dnd-saved { font-size: 11px; color: var(--faint); }
+  .dnd-name { font-size: .92rem; font-weight: 650; letter-spacing: -.02em; color: var(--text); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dnd-tier { display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: 6px; font-size: .62rem; font-weight: 650; letter-spacing: .02em; line-height: 1;
+    border: 1px solid color-mix(in srgb, currentColor 38%, transparent); background: color-mix(in srgb, currentColor 11%, transparent); }
+  .dnd-mmr { font-size: .8rem; font-weight: 700; color: var(--text-2); font-variant-numeric: tabular-nums; }
+  .dnd-cs, .dnd-by, .dnd-kept { font-size: .72rem; color: var(--faint); }
+  .dnd-cs { font-size: .74rem; }
+  .dnd-kept { font-size: .74rem; }
+  textarea.dnd-reason { display: block; width: 100%; box-sizing: border-box; resize: none; overflow: hidden; font: inherit; font-size: .84rem;
+    line-height: 1.45; color: var(--text-2); background: #111417; border: 1px solid var(--line-strong); border-radius: 10px; padding: 7px 11px; min-height: 56px;
+    transition: border-color .15s; }
+  textarea.dnd-reason:hover { border-color: rgba(255,255,255,.16); }
+  textarea.dnd-reason:focus { outline: none; border-color: var(--accent-ln); box-shadow: 0 0 0 3px rgba(67,214,231,.12); background: #111417; }
+  .dnd-saved { font-size: .72rem; color: var(--faint); }
   .dnd-saved.ok { color: var(--ok); }
   .dnd-saved.bad { color: var(--crit); }
-  button.dnd-off { font-size: 11.5px; padding: 3px 10px; border-radius: 3px; border: 1px solid var(--line); background: none; color: var(--dim); white-space: nowrap; cursor: pointer; }
-  button.dnd-off:hover:not(:disabled) { color: var(--text); border-color: #5a2f33; }
-  .dnd-empty { margin: 0; padding: 22px; border: 1px dashed var(--line); border-radius: 6px; color: var(--dim); font-size: 13px; text-align: center; }
+  button.dnd-off { display: inline-flex; align-items: center; height: 30px; padding: 0 10px; font-size: .76rem; font-weight: 550; border-radius: 8px;
+    border: 1px solid var(--line-strong); background: rgba(255,255,255,.04); color: var(--text-2); white-space: nowrap; cursor: pointer; }
+  button.dnd-off:hover:not(:disabled) { color: var(--text); border-color: rgba(255,255,255,.16); background: rgba(255,255,255,.08); }
+  .dnd-empty { margin: 0; padding: 48px 20px; color: var(--dim); font-size: .86rem; text-align: center; }
 
   /* The reason question (from the longlist or a tryout). */
-  .dnd-scrim { z-index: 60; }
-  .dnd-scrim .bd-dialoghead h3 { margin: 0; font-family: var(--serif); font-weight: 500; font-size: 18px; }
-  .dnd-scrim .bd-dialoghead .bd-close { margin-left: auto; }
-  .dnd-scrim textarea { box-sizing: border-box; }
-  .dnd-hint { font-size: 12px; color: var(--dim); line-height: 1.45; }
-  .dnd-err { font-size: 12px; color: var(--crit); }
-  .dnd-foot { display: flex; justify-content: flex-end; gap: 8px; }
-  button.dnd-go { color: #e6a3a9; border-color: #5a2f33; background: #241517; }
-  button.dnd-go:hover:not(:disabled) { border-color: var(--crit); }
+  .dnd-scrim { z-index: 60; background: rgba(4, 6, 8, .72); backdrop-filter: blur(6px); padding: 20px; }
+  .dnd-scrim .bd-dialog { max-width: 520px; padding: 0; gap: 0; border: 1px solid var(--line-strong); border-radius: 16px; overflow: hidden;
+    background: linear-gradient(150deg, rgba(255,255,255,.02), transparent 48%), var(--surface); box-shadow: var(--shadow-pop); }
+  .dnd-scrim .bd-dialoghead { align-items: center; gap: 12px; padding: 16px 20px; border-bottom: 1px solid var(--line); }
+  .dnd-scrim .bd-dialoghead h3 { margin: 0; flex: 1; min-width: 0; font-size: 1rem; font-weight: 650; letter-spacing: -.03em; }
+  .dnd-scrim .bd-dialoghead .bd-close { width: 35px; height: 35px; display: grid; place-items: center; margin-left: auto; padding: 0; font-size: 18px; line-height: 1;
+    border: 1px solid transparent; border-radius: 9px; background: transparent; color: var(--dim); }
+  .dnd-scrim .bd-dialoghead .bd-close:hover { color: var(--text); border-color: var(--line); background: rgba(255,255,255,.035); }
+  .dnd-scrim .bd-field { gap: 5px; padding: 18px 20px 0; }
+  .dnd-scrim .bd-field > span { font-size: .76rem; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--dim); }
+  .dnd-scrim textarea { box-sizing: border-box; min-height: 72px; padding: 7px 11px; font-size: .84rem; line-height: 1.45; border-radius: 10px;
+    border: 1px solid var(--line-strong); background: #111417; color: var(--text-2); }
+  .dnd-hint { padding: 8px 20px 0; font-size: .74rem; color: var(--faint); line-height: 1.45; }
+  .dnd-err { padding: 6px 20px 0; font-size: .76rem; color: var(--crit); }
+  .dnd-err:empty { display: none; }
+  .dnd-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; padding: 14px 20px; border-top: 1px solid var(--line); }
+  .dnd-foot button { display: inline-flex; align-items: center; justify-content: center; height: 36px; padding: 0 14px; font-size: .82rem; font-weight: 550;
+    border: 1px solid var(--line-strong); border-radius: 10px; background: rgba(255,255,255,.04); color: var(--text-2); white-space: nowrap; }
+  .dnd-foot button:hover:not(:disabled) { background: rgba(255,255,255,.08); border-color: rgba(255,255,255,.16); color: var(--text); }
+  .dnd-foot button.dnd-go { color: var(--crit); border-color: var(--crit-ln); background: var(--crit-bg); font-weight: 600; }
+  .dnd-foot button.dnd-go:hover:not(:disabled) { background: rgba(237,157,157,.2); border-color: var(--crit-ln); color: #ffb9b9; }
 
-  .dnd-toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 70; background: #191e24; border: 1px solid #35507f;
-    color: #e7ebee; border-radius: 6px; padding: 9px 14px; font: 13px/1.4 Arial, sans-serif; display: flex; gap: 14px; align-items: center;
-    box-shadow: 0 8px 24px rgba(0,0,0,.45); max-width: calc(100% - 24px); }
-  .dnd-toast button { background: none; border: 0; color: #8fb0ff; font: inherit; font-weight: 700; cursor: pointer; padding: 0; }
+  .dnd-toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 70; background: rgba(23, 26, 30, .97); border: 1px solid var(--line-strong);
+    color: var(--text-2); border-radius: 12px; padding: 11px 14px; font-family: var(--font); font-size: .8rem; line-height: 1.4; display: flex; gap: 14px; align-items: center;
+    box-shadow: var(--shadow-pop); max-width: calc(100% - 24px); }
+  .dnd-toast button { background: none; border: 0; color: var(--accent); font: inherit; font-weight: 650; cursor: pointer; padding: 0; border-radius: 0; }
+  .dnd-toast button:hover:not(:disabled) { background: none; border-color: transparent; color: var(--accent-soft); text-decoration: underline; text-underline-offset: 2px; }
 
-  @media (max-width: 720px) {
-    .dnd-card { padding: 10px 11px 10px 13px; gap: 6px; }
-    .dnd-name { font-size: 16px; }
-    .dnd-tier { font-size: 12px; }
+  @media (max-width: 760px) {
+    .dnd-card { padding: 12px 12px 12px 13px; gap: 8px; }
+    .dnd-name { font-size: 1rem; }
     textarea.dnd-reason, .dnd-scrim textarea { font-size: 16px; min-height: 44px; }
-    button.dnd-off { font-size: 12px; padding: 6px 10px; border-radius: 5px; }
-    .dnd-scrim { padding: 12px; align-items: flex-end; }
+    button.dnd-off { height: 34px; }
+    .dnd-scrim { padding: 0; align-items: flex-end; }
+    .dnd-scrim .bd-dialog { max-width: none; border-radius: 16px 16px 0 0; border-bottom: 0; padding-bottom: env(safe-area-inset-bottom, 0px); }
     .dnd-toast { bottom: calc(20px + env(safe-area-inset-bottom)); }
   }
 `; }

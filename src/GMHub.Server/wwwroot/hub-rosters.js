@@ -19,12 +19,15 @@ const fmt = (v, digits = 0) => (v === null || v === undefined ? "—" : Number(v
 
 const nav = document.getElementById("main-nav");
 const content = document.getElementById("content");
-const planner = nav?.querySelector('button[data-group="planner"]');
+// Placed before Teams: the sidebar's own item for it (hub-page.html), or the hub's Roster
+// Planner group on the desktop page.
+const planner = nav?.querySelector('button[data-view="roster"]') ?? nav?.querySelector('button[data-group="planner"]');
 
 if (nav && content && planner && !document.getElementById("view-current")) {
   // A real tab: the hub's own navigation code finds it when it wires the top row, and
   // switches to the section below like any other. Only the loading is done here.
   const tab = document.createElement("button");
+  tab.type = "button";
   tab.dataset.view = "current";
   tab.textContent = "Current Rosters";
   planner.before(tab);
@@ -40,70 +43,86 @@ if (nav && content && planner && !document.getElementById("view-current")) {
     #view-current { height: 100%; }
     #current-content { height: 100%; }
     #current-content { display: flex; flex-direction: column; }
-    #current-content > .planner { flex: 1; min-height: 0; height: auto; }
-    .cr-sub { display: flex; gap: 3px; padding: 7px 16px; background: var(--surface); border-bottom: 1px solid var(--line); flex: none; }
-    .cr-sub button { background: none; border: 1px solid transparent; border-radius: 4px; color: var(--faint); padding: 4px 12px; font-size: 12.5px; }
-    .cr-sub button:hover:not(.active) { color: var(--dim); }
-    .cr-sub button.active { background: #1b2740; border-color: #35507f; color: #bcd0f5; }
-    .cr-all { flex: 1; min-height: 0; overflow-y: auto; padding: 18px 22px 44px; }
-    .cr-all-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; padding-bottom: 10px; border-bottom: 1px solid var(--line); margin-bottom: 16px; }
-    .cr-all-head h1 { font-family: var(--serif); font-weight: 500; font-size: 20px; margin: 0; }
-    .cr-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; }
-    button.cr-card { display: flex; flex-direction: column; gap: 7px; text-align: left; padding: 12px 14px; border: 1px solid var(--line); border-radius: 6px;
-      background: var(--surface); color: var(--text); font: inherit; cursor: pointer; }
-    button.cr-card:hover { border-color: var(--dim); }
-    .cr-top { display: flex; align-items: baseline; gap: 9px; }
-    .cr-team { font-family: var(--serif); font-size: 19px; }
-    .cr-cols, .cr-row { display: grid; grid-template-columns: 1fr 44px 48px; gap: 8px; }
-    .cr-cols { font-size: 9.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); }
+    #current-content > .planner { flex: 1; min-height: 0; height: auto; padding-top: 14px; }
+    #current-content > .hint { margin: 0; }
+    /* Team / Franchise: a segmented pair of tabs above the two panes */
+    .cr-sub { display: inline-flex; gap: 4px; padding: 3px; margin: 24px 28px 0; align-self: flex-start; flex: none;
+      border: 1px solid var(--line-soft); border-radius: 9px; background: rgba(0,0,0,.2); }
+    .cr-sub button { background: transparent; border: 0; border-radius: 7px; color: var(--faint); padding: 6px 12px; font-size: .75rem; font-weight: 550;
+      transition: color .15s ease, background-color .15s ease; }
+    .cr-sub button:hover:not(.active) { color: var(--dim); background: transparent; border-color: transparent; }
+    .cr-sub button.active { background: #202428; color: #e7e9ea; box-shadow: inset 0 0 0 1px rgba(255,255,255,.05); border-color: transparent; }
+    /* Current Rosters' pane head carries the conference, not a cap */
+    #view-current .ph-cap .pc-cap { font-size: .8rem; font-weight: 500; letter-spacing: 0; color: var(--dim); line-height: 1.4; }
+    .cr-all { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 28px 44px; }
+    .cr-all-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; padding-bottom: 0; border-bottom: 0; margin-bottom: 16px; }
+    .cr-all-head h1 { font-size: 1.25rem; font-weight: 700; letter-spacing: -.04em; line-height: 1.15; margin: 0; }
+    .cr-all-head .sn-meta { font-size: .8rem; color: var(--dim); }
+    .cr-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+    button.cr-card { display: flex; flex-direction: column; gap: 10px; text-align: left; padding: 14px; border: 1px solid var(--line); border-radius: var(--radius);
+      background: linear-gradient(150deg, rgba(255,255,255,.017), transparent 48%), var(--surface); box-shadow: var(--shadow);
+      color: var(--text); font: inherit; letter-spacing: inherit; cursor: pointer; min-width: 0; transition: border-color .15s ease; }
+    button.cr-card:hover:not(:disabled) { border-color: var(--line-strong); background: linear-gradient(150deg, rgba(255,255,255,.03), transparent 48%), var(--surface); color: var(--text); }
+    .cr-top { display: flex; align-items: baseline; gap: 9px; min-width: 0; }
+    .cr-team { font-size: .95rem; font-weight: 650; letter-spacing: -.02em; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .cr-cols, .cr-row { display: grid; grid-template-columns: minmax(0, 1fr) 44px 48px; gap: 8px; }
+    .cr-cols { font-size: .62rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); }
     .cr-cols span:not(:first-child), .cr-row span:not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
     .cr-players { display: block; }
-    .cr-row { font-size: 13px; padding: 4px 0; border-top: 1px solid var(--line-soft); }
+    .cr-row { font-size: .8rem; padding: 5px 0; border-top: 1px solid var(--line-soft); color: var(--text-2); }
     .cr-row .ell { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .cr-sbv { color: var(--accent); }
+    .cr-sbv { color: var(--accent); font-weight: 600; }
     .cr-mmr { color: var(--dim); }
-    .cr-note { display: block; padding: 8px 0; font-size: 12.5px; color: var(--faint); border-top: 1px solid var(--line-soft); }
-    .cr-foot { display: flex; justify-content: space-between; gap: 8px; margin-top: auto; padding-top: 7px; border-top: 1px solid var(--line);
-      font-size: 12px; color: var(--dim); font-variant-numeric: tabular-nums; }
-    .cr-stats { display: flex; flex-wrap: wrap; gap: 10px; margin: 16px 0 20px; }
-    .cr-stat { min-width: 92px; padding: 9px 12px; border: 1px solid var(--line-soft); border-radius: 5px; background: var(--surface); }
-    .cr-stat b { display: block; font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; }
-    .cr-stat span { font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); }
-    .cr-rank { font-size: 11.5px; color: var(--faint); }
-    /* The team view's table: two more columns than the Season screen's, and set a size up,
-       since here the players are the whole point of the screen. */
+    .cr-note { display: block; padding: 8px 0; font-size: .78rem; color: var(--faint); border-top: 1px solid var(--line-soft); }
+    .cr-foot { display: flex; justify-content: space-between; gap: 8px; margin-top: auto; padding-top: 8px; border-top: 1px solid var(--line);
+      font-size: .76rem; color: var(--dim); font-variant-numeric: tabular-nums; }
+    /* the team's numbers, as a row of tiles */
+    .cr-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); gap: 8px; margin: 0; flex: none; }
+    .cr-stat { min-width: 0; padding: 10px 8px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--inset); text-align: center; }
+    .cr-stat b { display: block; font-size: 1.05rem; font-weight: 680; letter-spacing: -.04em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .cr-stat span { display: block; margin-top: 2px; font-size: .62rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); }
+    .cr-rank { font-size: .7rem; color: var(--faint); font-variant-numeric: tabular-nums; }
+    #view-current .ri-left { color: var(--dim); }
+    /* The team view's table, in a panel of its own: two more columns than the Season screen's,
+       and set a size up, since here the players are the whole point of the screen. */
+    #view-current .sn-sq { margin: 0; padding: 16px 20px 12px; flex: none; border: 1px solid var(--line); border-radius: var(--radius);
+      background: linear-gradient(150deg, rgba(255,255,255,.017), transparent 48%), var(--surface); box-shadow: var(--shadow); min-width: 0; }
+    #view-current .sn-sq h2 { font-family: var(--sans); font-size: .92rem; font-weight: 650; letter-spacing: -.025em; margin: 0 0 12px; display: flex; align-items: baseline; gap: 8px; }
+    #view-current .sn-sq h2 .sn-meta { font-size: .76rem; font-weight: 400; color: var(--faint); }
     #view-current .sn-sqt { grid-template-columns: minmax(150px, 1fr) 62px 58px 58px 62px 64px 46px 74px 66px 46px 46px 46px; }
-    #view-current .sn-sqt > .h { font-size: 10.5px; padding: 0 7px 7px; }
-    #view-current .sn-sqt > .c { font-size: 14.5px; padding: 9px 7px; }
-    #view-current .sn-sqt > .c.nm, #view-current .sn-sqt > .c.tot:first-of-type { font-size: 15.5px; font-weight: 600; }
-    #view-current .sn-sqt > button.sq-open { border-bottom: none; }
-    #view-current .sn-sq h2 { font-size: 16px; margin-bottom: 10px; }
+    #view-current .sn-sqt > .h { font-size: .68rem; font-weight: 700; letter-spacing: .06em; padding: 0 8px 8px; border-bottom: 1px solid var(--line); }
+    #view-current .sn-sqt > .c { font-size: .84rem; padding: 9px 8px; color: #aeb4b8; }
+    #view-current .sn-sqt > .c.dim { color: var(--dim); }
+    #view-current .sn-sqt > .c.nm, #view-current .sn-sqt > .c.tot:first-of-type { font-size: .9rem; font-weight: 600; color: var(--text); }
+    #view-current .sn-sqt > button.sq-open { border-bottom: none; font-size: .9rem; }
+    #view-current .sn-sqt > button.sq-open:hover:not(:disabled) { color: var(--accent-soft); background: none; border-color: transparent; }
     /* A player is two rows: their numbers, then their note across the full width. The line
        between players goes under the note, so each pair reads as one. */
     #view-current .sn-sqt > .c:not(.tot):not(.cr-pnote) { border-bottom: none; padding-bottom: 3px; }
-    #view-current .sn-sqt > .c.cr-pnote { grid-column: 1 / -1; padding: 0 7px 9px; overflow: visible; }
-    .cr-pnote textarea { display: block; width: 100%; resize: none; overflow: hidden; font: inherit; font-size: 13px; line-height: 1.4;
-      color: var(--dim); background: none; border: 1px solid transparent; border-radius: 4px; padding: 4px 7px; margin-left: -7px; }
-    .cr-pnote textarea::placeholder { color: var(--faint); opacity: .7; }
+    #view-current .sn-sqt > .c.cr-pnote { grid-column: 1 / -1; padding: 0 8px 9px; overflow: visible; }
+    .cr-pnote textarea { display: block; width: 100%; min-height: 0; resize: none; overflow: hidden; font: inherit; font-size: .78rem; line-height: 1.45;
+      color: var(--dim); background: none; border: 1px solid transparent; border-radius: 7px; padding: 4px 8px; margin-left: -8px; box-shadow: none; }
+    .cr-pnote textarea::placeholder { color: var(--faint); opacity: .8; }
     .cr-pnote textarea:hover { border-color: var(--line-soft); }
-    .cr-pnote textarea:focus { outline: none; border-color: var(--accent); background: var(--surface); color: var(--text); }
-    .cr-pnote textarea.unsaved { border-color: var(--crit); }
+    .cr-pnote textarea:focus { outline: none; border-color: var(--accent-ln); background: #111417; color: var(--text); box-shadow: 0 0 0 3px rgba(67,214,231,.12); }
+    .cr-pnote textarea.unsaved { border-color: var(--crit-ln); }
     .cr-used { font-weight: 700; color: var(--text); }
     .cr-left { color: var(--ok); }
     .cr-left.over, .cr-left.full { color: var(--crit); }
     .cr-stat.tight b { color: var(--warn); }
     .cr-stat.full b, .cr-stat.over b { color: var(--crit); }
-    #view-current .sn-sqt > .c.tot { font-weight: 700; background: var(--surface); border-bottom: 1px solid var(--line); }
+    #view-current .sn-sqt > .c.tot { font-weight: 700; background: rgba(255,255,255,.025); border-bottom: 1px solid var(--line); color: var(--text); }
     /* A contract running out with the season just ended (the off season only). */
-    .cr-exp { display: inline-block; flex: none; margin-left: 8px; padding: 0 6px; font-style: normal; border: 1px solid #6b5420; border-radius: 3px; background: #2a2212;
-      color: var(--warn); font-size: 10px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; line-height: 16px;
+    .cr-exp { display: inline-flex; align-items: center; flex: none; margin-left: 8px; padding: 0 6px; height: 18px; font-style: normal; border: 0; border-radius: 4px;
+      background: var(--warn-bg); color: var(--warn); font-size: .62rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; line-height: 1;
       vertical-align: 2px; white-space: nowrap; }
     .cr-nmx { display: flex; align-items: center; min-width: 0; }
     .cr-nmx > .ell { flex: 0 1 auto; min-width: 3em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .sq-open > .cr-nmx { width: 100%; }
     /* On Inactive Reserve: on the roster, not playing. Quieter than the expiring mark. */
-    .cr-ir { display: inline-block; flex: none; margin-left: 8px; padding: 0 5px; font-style: normal; border: 1px solid var(--line); border-radius: 3px;
-      color: var(--dim); font-size: 10px; font-weight: 600; letter-spacing: .06em; line-height: 16px; vertical-align: 2px; white-space: nowrap; }
+    .cr-ir { display: inline-flex; align-items: center; flex: none; margin-left: 8px; padding: 0 6px; height: 18px; font-style: normal; border: 0; border-radius: 4px;
+      background: rgba(255,255,255,.04); color: var(--faint); font-size: .62rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; line-height: 1;
+      vertical-align: 2px; white-space: nowrap; }
     .cr-sl { font-variant-numeric: tabular-nums; }
     .cr-sl.last { color: var(--text); font-weight: 600; }
     .cr-sl.end { color: var(--warn); font-weight: 600; }
@@ -576,7 +595,7 @@ function squad(players) {
 // players. From there a team can be opened on its own, where each player drops down to their
 // stats, the shared note and the way to their full profile.
 
-const phone = window.matchMedia("(max-width: 720px)");
+const phone = window.matchMedia("(max-width: 760px)");
 let phoneTeam = null;     // the team opened on its own, as "tier|team"; null is the franchise list
 let phoneOpen = null;     // the team dropped down in the franchise list
 let phonePlayer = null;   // the player dropped down in a team
@@ -711,44 +730,49 @@ function renderPhone() {
 const phoneStyle = document.createElement("style");
 phoneStyle.textContent = `
   #view-current[data-phone] #current-content { display: block; }
-  .crp { height: 100%; overflow-y: auto; padding: 12px 12px 40px; display: flex; flex-direction: column; gap: 10px; }
+  .crp { height: 100%; overflow-y: auto; padding: 14px 14px 40px; display: flex; flex-direction: column; gap: 12px; }
   .crp-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
-  .crp-head h1, .crp-card h1 { font-family: var(--serif); font-weight: 500; font-size: 21px; margin: 0; }
-  .crp-head span, .crp-rec, .crp-hint { font-size: 12px; color: var(--dim); }
-  .crp-hint { margin: 0; color: var(--faint); }
-  .crp-list { border: 1px solid var(--line); border-radius: 7px; background: var(--surface); flex: none; }
+  .crp-head h1, .crp-card h1 { font-size: 1.3rem; font-weight: 700; letter-spacing: -.04em; line-height: 1.1; margin: 0; }
+  .crp-head span, .crp-rec, .crp-hint { font-size: .74rem; color: var(--dim); }
+  .crp-hint { margin: 0; color: var(--faint); font-size: .78rem; }
+  .crp-list { border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow); flex: none; overflow: hidden; }
   .crp-team + .crp-team { border-top: 1px solid var(--line); }
-  button.crp-row { display: flex; align-items: center; gap: 10px; width: 100%; padding: 11px 12px; background: none; border: 0; color: var(--text);
-    font: inherit; text-align: left; cursor: pointer; }
-  .crp-team.open > button.crp-row { background: var(--raised); }
+  button.crp-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 46px; padding: 10px 14px; background: none; border: 0; border-radius: 0; color: var(--text-2);
+    font: inherit; font-size: .84rem; text-align: left; cursor: pointer; }
+  button.crp-row:hover:not(:disabled) { background: var(--hover); border-color: transparent; color: var(--text); }
+  .crp-team.open > button.crp-row { background: rgba(255, 255, 255, .035); color: var(--text); }
   .crp-id { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-  .crp-nm { flex: 1; min-width: 0; font-weight: 600; font-size: 14.5px; }
+  .crp-nm { flex: 1; min-width: 0; font-weight: 600; font-size: .88rem; letter-spacing: -.02em; }
   .crp-id .crp-nm { flex: none; }
   .crp-r { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; font-variant-numeric: tabular-nums; }
-  .crp-left { font-variant-numeric: tabular-nums; font-size: 13px; }
+  .crp-left { font-variant-numeric: tabular-nums; font-size: .8rem; font-weight: 600; }
   .crp-left.ok { color: var(--ok); } .crp-left.tight { color: var(--warn); } .crp-left.over { color: var(--crit); }
-  .crp-chev { color: var(--faint); width: 10px; text-align: center; flex: none; }
-  .crp-num { font-variant-numeric: tabular-nums; color: var(--dim); font-size: 13px; white-space: nowrap; }
-  .crp-num small { font-size: 9.5px; color: var(--faint); }
-  .crp-num.strong { color: var(--text); min-width: 38px; text-align: right; }
-  .crp-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); margin-left: 6px; vertical-align: middle; }
-  .crp-body { padding: 4px 12px 12px; display: flex; flex-direction: column; gap: 8px; background: var(--raised); }
-  .crp-mini { display: grid; grid-template-columns: 1fr auto auto; gap: 5px 14px; font-size: 13px; font-variant-numeric: tabular-nums; }
-  .crp-mini .h { font-size: 9.5px; letter-spacing: .08em; color: var(--faint); text-align: right; }
+  .crp-chev { color: var(--ghost); width: 10px; text-align: center; flex: none; }
+  .crp-num { font-variant-numeric: tabular-nums; color: var(--dim); font-size: .8rem; white-space: nowrap; }
+  .crp-num small { font-size: .62rem; color: var(--faint); }
+  .crp-num.strong { color: var(--text); font-weight: 600; min-width: 38px; text-align: right; }
+  .crp-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); box-shadow: var(--glow); margin-left: 6px; vertical-align: middle; }
+  .crp-body { padding: 4px 14px 14px; display: flex; flex-direction: column; gap: 8px; background: rgba(255, 255, 255, .02); }
+  .crp-mini { display: grid; grid-template-columns: 1fr auto auto; gap: 5px 14px; font-size: .8rem; font-variant-numeric: tabular-nums; }
+  .crp-mini .h { font-size: .62rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); text-align: right; }
   .crp-mini span:nth-child(3n+2), .crp-mini span:nth-child(3n) { text-align: right; color: var(--dim); }
-  .crp-foot, .crp-line { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; font-size: 13px; color: var(--dim); font-variant-numeric: tabular-nums; }
+  .crp-foot, .crp-line { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; font-size: .8rem; color: var(--dim); font-variant-numeric: tabular-nums; }
   .crp-foot b, .crp-line b { color: var(--text); }
-  button.crp-go { background: none; border: 0; padding: 4px 0; color: var(--accent); font: inherit; font-size: 13px; cursor: pointer; align-self: flex-start; }
-  button.crp-back { align-self: flex-start; background: none; border: 1px solid var(--line); border-radius: 5px; color: var(--dim); font: inherit; font-size: 13px; padding: 6px 12px; cursor: pointer; }
-  .crp-card { border: 1px solid var(--line); border-radius: 7px; background: var(--surface); padding: 11px 12px; display: flex; flex-direction: column; gap: 6px; flex: none; }
-  .crp-cap { height: 6px; border-radius: 3px; background: var(--raised); overflow: hidden; }
-  .crp-cap i { display: block; height: 100%; background: var(--ok); }
-  .crp-cap.tight i { background: var(--warn); } .crp-cap.over i { background: var(--crit); }
-  .crp-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; }
-  .crp-stats div { background: var(--surface); border-radius: 4px; padding: 5px 0; text-align: center; font-variant-numeric: tabular-nums; font-size: 13px; }
-  .crp-stats small { display: block; font-size: 9px; letter-spacing: .05em; color: var(--faint); }
-  .crp-body textarea { width: 100%; box-sizing: border-box; background: var(--bg); border: 1px solid var(--line); border-radius: 4px; color: var(--text);
-    font: inherit; font-size: 14px; padding: 7px 9px; resize: none; overflow: hidden; }
-  .crp-body textarea.unsaved { border-color: var(--crit); }
+  button.crp-go { background: none; border: 0; min-height: 0; padding: 6px 0; color: var(--accent); font: inherit; font-size: .8rem; cursor: pointer; align-self: flex-start; }
+  button.crp-go:hover:not(:disabled) { background: none; border-color: transparent; color: var(--accent-soft); text-decoration: underline; text-underline-offset: 2px; }
+  button.crp-back { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; min-height: 0; height: 36px; padding: 0 4px; margin: -4px 0 -6px -4px; background: none; border: 0;
+    color: var(--accent); font: inherit; font-size: .9rem; font-weight: 500; cursor: pointer; }
+  button.crp-back:hover:not(:disabled) { background: none; border-color: transparent; color: var(--accent-soft); text-decoration: underline; text-underline-offset: 2px; }
+  .crp-card { border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; display: flex; flex-direction: column; gap: 8px; flex: none;
+    background: linear-gradient(150deg, rgba(255, 255, 255, .017), transparent 48%), var(--surface); box-shadow: var(--shadow); }
+  .crp-cap { height: 5px; border-radius: 99px; background: rgba(255, 255, 255, .055); overflow: hidden; }
+  .crp-cap i { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #5fc9a4, var(--ok)); }
+  .crp-cap.tight i { background: linear-gradient(90deg, #d9a74a, var(--warn)); } .crp-cap.over i { background: linear-gradient(90deg, var(--crit-strong), var(--crit)); }
+  .crp-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+  .crp-stats div { padding: 7px 4px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--inset); text-align: center;
+    font-variant-numeric: tabular-nums; font-size: .95rem; font-weight: 680; letter-spacing: -.04em; color: var(--text); }
+  .crp-stats small { display: block; margin-top: 2px; font-size: .62rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); }
+  .crp-body textarea { width: 100%; box-sizing: border-box; min-height: 0; font-size: 16px; resize: none; overflow: hidden; }
+  .crp-body textarea.unsaved { border-color: var(--crit-ln); }
   .crp button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }`;
 document.head.appendChild(phoneStyle);
