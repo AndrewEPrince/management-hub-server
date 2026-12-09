@@ -13,7 +13,7 @@ const int DefaultPort = 5080;
 
 // How finished this is, said out loud on the page and at start-up. Change it here when the
 // label on the releases changes.
-const string Stage = "pre-alpha";
+const string Stage = "beta";
 
 // Asked of a packaged build before it is released: will your updater work? Answers and exits.
 if (args.Contains(ServerUpdater.SelfCheckFlag))

@@ -1,12 +1,12 @@
-GM HUB SERVER - pre-alpha
-=========================
+GM HUB SERVER - beta
+====================
 
 WHAT IT IS
   The shared server for a franchise using GM Hub. A GM runs one. It holds the
   franchise's database and reads the league's Google Sheets.
 
-  This is a PRE-ALPHA build. It is here so the setup can be tried, not so a
-  franchise can be run on it. Expect things to be missing and to change.
+  This is a BETA build: ready to try with a franchise, with some rough edges
+  still being smoothed out. Tell the GM if something looks wrong.
 
 
 RUNNING IT

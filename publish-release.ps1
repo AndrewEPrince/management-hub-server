@@ -29,7 +29,7 @@
 [CmdletBinding(SupportsShouldProcess = $true)]
 param(
   [Parameter(Mandatory = $true)][string]$Notes,
-  [string]$StageName = 'Pre-alpha',
+  [string]$StageName = 'Beta',
   [string]$Repo = 'AndrewEPrince/management-hub-server'
 )
 

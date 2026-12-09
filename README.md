@@ -9,7 +9,7 @@ releases that update the desktop clients, and the server must not ride along wit
 
 ## Status
 
-**Pre-alpha.** It is not ready to run a franchise on. What exists:
+**Beta.** Ready to try with a franchise, with rough edges still being smoothed out. What exists:
 
 - The server starts, creates and upgrades its database (backing it up first), and picks a
   free port.
@@ -71,7 +71,7 @@ dotnet test
 ## Releases
 
 Releases are on this repository's Releases page, labelled by how finished they are. Right now
-that is **pre-alpha**.
+that is **beta** (from v0.1.0; earlier releases were pre-alpha).
 
 Running servers install the latest release by themselves, within the hour. So a release must
 always be one they can update to, and update *from* afterwards. Publish with:
@@ -88,7 +88,7 @@ It refuses unless all of this holds, and nothing here should be done by hand ins
 - The build is signed with the server's certificate (`tools\new-signing-cert.ps1`), and the
   finished program, asked with `--self-check`, says its own updater works.
 - The release is **not** flagged as a pre-release. GitHub's "latest release" skips those, so
-  servers would never see it. "Pre-alpha" goes in the title only.
+  servers would never see it. "Beta" goes in the title only.
 
 Afterwards it asks GitHub what a server would be told, and fails loudly if that is not the
 new version with a zip attached.

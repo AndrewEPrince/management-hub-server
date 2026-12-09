@@ -17,7 +17,7 @@
 param(
   [string]$OutDir = "artifacts\release",
   [string]$Runtime = "win-x64",
-  [string]$Stage = "prealpha",
+  [string]$Stage = "beta",
   [string]$PfxPath = "$env:LOCALAPPDATA\GMHubServer\signing\gmhub-server-codesign.pfx",
   [string]$CerPath = "$env:LOCALAPPDATA\GMHubServer\signing\gmhub-server-codesign.cer",
   [switch]$SkipSigning

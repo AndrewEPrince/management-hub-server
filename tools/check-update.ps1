@@ -21,7 +21,7 @@
     find the new release on GitHub and update itself to it, exactly as GMs' servers will.
 
   Usage:
-    .\tools\check-update.ps1 -Package artifacts\release\GM-Hub-Server-prealpha-win-x64.zip
+    .\tools\check-update.ps1 -Package artifacts\release\GM-Hub-Server-beta-win-x64.zip
     .\tools\check-update.ps1 -From old.zip -Expect 0.0.7
 #>
 [CmdletBinding(DefaultParameterSetName = 'Package')]
