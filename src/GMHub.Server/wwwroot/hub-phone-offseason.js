@@ -102,7 +102,7 @@ page("tryout", (bar, view, host) => {
   say(bar.session.firstElementChild, title ? `${tier ? `${tier} · ` : ""}${title}` : "Pick or start a session");
   const round = host.querySelector(".ty-runner .ty-rhead h2")?.textContent.replace(/\s+/g, " ").trim();
   bar.tabs.label("round", round || "Round");
-  bar.tabs.label("players", `Players ${count(host, ".ty-card")}`);
+  bar.tabs.label("players", `Players ${count(host, ".ty-card:not(.out)")}`);
   bar.querySelector(".po-seg").hidden = !title;
 
   // A − and a + beside each score, so a series is scored without the keyboard coming up.
@@ -296,6 +296,7 @@ style.textContent = `
     #view-tryout[data-phone] .ty-add { flex-basis: 100%; }
     #view-tryout[data-phone] .ty-qin { width: 100%; box-sizing: border-box; font-size: 16px; }
     #view-tryout[data-phone] .ty-note { font-size: 16px; }
+    #view-tryout[data-phone] button.ty-pin, #view-tryout[data-phone] button.ty-leave { height: 36px; padding: 0 12px; font-size: .78rem; }
     #view-tryout[data-phone] .ty-dot { width: 28px; height: 28px; }
 
     /* ---- Draft ---- */

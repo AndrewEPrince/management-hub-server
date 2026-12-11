@@ -242,9 +242,9 @@ function card(e) {
         <button class="ll-scout" data-scout="${e.entryId}">${mine ? "Edit my scouting" : "Scout"}</button>
         <span class="ll-sp"></span>
         ${e.onShortlist
-          ? `<span class="ll-on" title="Already on a shortlist in the Roster Planner">on shortlist ✓</span>`
+          ? `<span class="ll-on" title="Already on a shortlist in the Team Builder">on shortlist ✓</span>`
           : `<button class="ll-sl" data-shortlist="${e.entryId}"
-                     title="Send to the Roster Planner — lands in Not placed for you to rank">+ shortlist</button>`}
+                     title="Send to the Team Builder — lands in Not placed for you to rank">+ shortlist</button>`}
       </div>
     </div>`;
 }

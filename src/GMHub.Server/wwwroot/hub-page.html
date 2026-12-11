@@ -59,7 +59,7 @@
 
   <div id="app-shell" class="app-shell">
     <aside class="sidebar" id="sidebar" aria-label="Pages">
-      <button class="brand" id="brand" type="button" title="Go to Teams">
+      <button class="brand" id="brand" type="button" title="Go to Team Builder">
         <span class="brand-mark" id="brand-mark" aria-hidden="true">GM</span>
         <span class="brand-copy">
           <span class="brand-name" id="brand-name">GM Hub</span>
@@ -73,7 +73,7 @@
       <nav id="main-nav" aria-label="Pages">
         <div class="nav-label">Franchise</div>
         <div class="nav-group" data-nav-group="franchise">
-          <button class="nav-item active" type="button" data-view="roster"><svg><use href="#i-roster"/></svg><span class="nav-text">Teams</span></button>
+          <button class="nav-item active" type="button" data-view="roster"><svg><use href="#i-roster"/></svg><span class="nav-text">Team Builder</span></button>
           <button class="nav-item" type="button" data-view="players"><svg><use href="#i-players"/></svg><span class="nav-text">Players</span></button>
           <button class="nav-item" type="button" data-view="season"><svg><use href="#i-season"/></svg><span class="nav-text">Season</span></button>
         </div>
@@ -95,7 +95,7 @@
       <!-- The hub's second row of tabs. Never shown here, but app.js toggles it and other
            scripts press its buttons (the brand, the Scheduler's "Tryouts" link), so it stays. -->
       <nav id="sub-nav" hidden>
-        <button data-view="roster" class="active">Teams</button>
+        <button data-view="roster" class="active">Team Builder</button>
         <button data-view="longlist" hidden>Longlist</button>
         <button data-view="trade" hidden>Trade</button>
         <button data-view="board">Trade Board</button>
@@ -119,7 +119,7 @@
     <div class="app-main" id="app-main">
       <header class="topbar">
         <button class="icon-button menu-button" id="menu-button" type="button" aria-label="Menu" aria-controls="sidebar" aria-expanded="false"><svg><use href="#i-menu"/></svg></button>
-        <div class="crumbs" id="crumbs"><strong id="crumb-franchise">GM Hub</strong><span>/</span><strong class="current" id="crumb-page">Teams</strong></div>
+        <div class="crumbs" id="crumbs"><strong id="crumb-franchise">GM Hub</strong><span>/</span><strong class="current" id="crumb-page">Team Builder</strong></div>
         <div class="top-actions" id="top-actions">
           <button id="update-notice" class="update-notice" type="button" hidden></button>
           <div class="sync-pill" id="sync-pill">
@@ -210,7 +210,7 @@
 
           <div class="set-block">
             <h2>My franchise</h2>
-            <p class="set-hint">Which franchise the Roster Planner plans for.</p>
+            <p class="set-hint">Which franchise the Team Builder plans for.</p>
             <select id="franchise-select">
               <option value="">— run a sync first —</option>
             </select>

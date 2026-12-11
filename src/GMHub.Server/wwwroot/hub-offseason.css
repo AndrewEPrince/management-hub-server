@@ -851,6 +851,32 @@ button.ty-v.on:hover:not(:disabled) { color: inherit; }
 }
 .ty-note:focus { color: var(--text); border-color: var(--accent-ln); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent); outline: 0; }
 
+/* Left out and always in (the server's Tryouts, hub-tryout.js). */
+.ty-play { display: flex; gap: 5px; margin-bottom: 10px; flex-wrap: wrap; }
+button.ty-pin, button.ty-leave {
+  display: inline-flex; align-items: center; height: 24px; padding: 0 9px; font-size: .7rem; font-weight: 650; font-family: inherit;
+  border-radius: 7px; background: rgba(var(--tint), .03); border: 1px solid var(--line); color: var(--dim); white-space: nowrap;
+}
+button.ty-pin:hover:not(:disabled), button.ty-leave:hover:not(:disabled) { color: var(--text); border-color: var(--line-strong); background: rgba(var(--tint), .07); }
+button.ty-pin.on { color: var(--accent-soft); border-color: var(--accent-ln); background: var(--accent-bg); }
+button.ty-pin:disabled { opacity: .4; }
+.ty-card.out button.ty-leave { color: var(--ok); border-color: var(--ok-ln); background: var(--ok-bg); }
+.ty-outhead { display: flex; align-items: baseline; gap: 10px; margin: 22px 0 10px; font-size: .66rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); }
+.ty-outhead .ty-hint { text-transform: none; letter-spacing: 0; font-weight: 500; }
+.ty-card.out { background: rgba(var(--tint), .02); box-shadow: none; }
+.ty-card.out .ty-nm { color: var(--dim); }
+.ty-card.out .ty-meta { margin-bottom: 8px; }
+.ty-card.out .ty-play { margin-bottom: 0; }
+.ty-p.a { color: var(--text); font-weight: 650; }
+.ty-p.a::after {
+  content: "always in"; margin-left: 6px; font-size: .58rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase;
+  color: var(--accent-soft); vertical-align: 1px;
+}
+.ty-final {
+  display: inline-flex; align-items: center; height: 20px; padding: 0 8px; font-size: .64rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase;
+  color: var(--accent-soft); background: var(--accent-bg); border: 1px solid var(--accent-ln); border-radius: 99px; white-space: nowrap;
+}
+
 /* ---- light theme ----
    The few colours above that no token covers are tuned for the dark page; these put them
    right on a white one. Pale pink text and a lighter cyan on hover vanish on white, the

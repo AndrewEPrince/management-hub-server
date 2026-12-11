@@ -150,6 +150,11 @@ public sealed class HubOnWebTests : IDisposable
         Assert.Contains("Draft eligible", longlist);
         Assert.Contains("ll-find", longlist);
         Assert.Contains("longlist.get", longlist);      // still the hub's page underneath
+        // So is Tryouts: players left out or always in.
+        var tryouts = await (await anyone.GetAsync(versioned + "scripts/tryout.js")).Content.ReadAsStringAsync();
+        Assert.Contains("tryout.setLeftOut", tryouts);
+        Assert.Contains("tryout.setAlwaysIn", tryouts);
+        Assert.Contains("export function setTryoutCard", tryouts);
 
         // A browser must ask before reusing a saved copy, or a fixed script goes unseen.
         Assert.True(screen.Headers.CacheControl?.NoCache);

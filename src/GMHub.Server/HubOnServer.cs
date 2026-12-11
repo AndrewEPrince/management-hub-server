@@ -64,6 +64,23 @@ public static class HubOnServer
             });
         });
 
+        // Tryouts: leaving a player out for now, or always putting them in (see Tryouts). The
+        // games still to come are dealt again either way.
+        router.On("tryout.setLeftOut", args =>
+        {
+            using var connection = Open(paths);
+            Tryouts.SetLeftOut(connection, args.GetProperty("sessionId").GetInt64(), args.GetProperty("seat").GetInt64(),
+                args.TryGetProperty("leftOut", out var on) && on.ValueKind == JsonValueKind.True);
+            return Task.FromResult<object?>(new { ok = true });
+        });
+        router.On("tryout.setAlwaysIn", args =>
+        {
+            using var connection = Open(paths);
+            Tryouts.SetAlwaysIn(connection, args.GetProperty("sessionId").GetInt64(), args.GetProperty("seat").GetInt64(),
+                args.TryGetProperty("alwaysIn", out var on) && on.ValueKind == JsonValueKind.True);
+            return Task.FromResult<object?>(new { ok = true });
+        });
+
         // A team's season on the Season screen: the season asked for, even in the off season
         // (see SeasonSchedule).
         router.On("season.schedule", args =>

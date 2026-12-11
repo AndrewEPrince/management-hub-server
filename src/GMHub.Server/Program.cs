@@ -295,9 +295,11 @@ if (Directory.Exists(hubPages))
             : path.Equals("/hub/scripts/web-whatsnew.js", StringComparison.OrdinalIgnoreCase) ? "hub-whatsnew.js"
             // The theme and the franchise's backdrop: the same file the server's own pages load as /appearance.js.
             : path.Equals("/hub/scripts/web-appearance.js", StringComparison.OrdinalIgnoreCase) ? "appearance.js"
-            // The one hub page the server serves its own copy of: the Longlist, with the
-            // newest-first order, the free agent and draft eligible filters and the find box.
+            // Hub pages the server serves its own copy of. The Longlist, with the newest-first
+            // order, the free agent and draft eligible filters and the find box:
             : path.Equals("/hub/scripts/longlist.js", StringComparison.OrdinalIgnoreCase) ? "hub-longlist.js"
+            // And Tryouts: with players left out or always in, dealt by the server (see Tryouts).
+            : path.Equals("/hub/scripts/tryout.js", StringComparison.OrdinalIgnoreCase) ? "hub-tryout.js"
             : null;
         if (own is not null)
         {
@@ -1249,6 +1251,20 @@ app.MapPost("/api/rpc", async (HttpContext http, RpcRequest body, LiveUpdates li
         && args.TryGetProperty("sessionId", out var sessionArg) && sessionArg.ValueKind == System.Text.Json.JsonValueKind.Number
         && sessionArg.TryGetInt64(out var sessionNum) ? sessionNum : null;
 
+    // Tryouts changes take turns (see Tryouts.TurnFor), from this check to the dealing after
+    // the hub's part, so two lobbies scored at once can't write over each other.
+    using var tryoutTurn = await Tryouts.TurnFor(method);
+
+    // A player in a game with a score is kept by that game (see Tryouts): they can be left out,
+    // not removed.
+    if (method == "tryout.removePlayer" && namedSession is { } leaving && args.TryGetProperty("seat", out var leavingSeat)
+        && leavingSeat.TryGetInt64(out var leavingSeatNum))
+    {
+        using var checking = Open();
+        if (Tryouts.HasPlayed(checking, leaving, leavingSeatNum))
+            return Results.BadRequest(new { error = "They have played a game with a score, so they stay on this tryout. Leave them out instead." });
+    }
+
     // The DND list (see Dnd): marking someone DND needs a reason and puts them on it, and a
     // DND player is not put back on the longlist from anywhere but the list itself.
     var (dndRefused, dndAfter) = DndAround(method, args, me);
@@ -1273,7 +1289,10 @@ app.MapPost("/api/rpc", async (HttpContext http, RpcRequest body, LiveUpdates li
         if (method.StartsWith("longlist.", StringComparison.Ordinal) || method == "shortlist.get")
             result = WithLeftOut(method, result);
         if (method.StartsWith("tryout.", StringComparison.Ordinal))
+        {
             result = TryoutsAndSchedule(method, result, tryoutTime, namedSession, me, live);
+            result = TryoutsDealt(method, args, result, namedSession);
+        }
         if (draftFranchise is not null && followedBefore is not null)
             result = await AfterDraftPoll(result, args, draftFranchise, followedBefore);
         // Asked for in the moment a sync has the pool showing the sheet's own contracts, the
@@ -2136,6 +2155,25 @@ object? TryoutsAndSchedule(string method, object? result, (string? Date, string?
         default:
             return result;
     }
+}
+
+// Tryouts' games, dealt the server's way (see Tryouts): again once a player comes or goes or a
+// score changes, and the page is told who is left out and who is always in.
+object? TryoutsDealt(string method, System.Text.Json.JsonElement args, object? result, long? sessionId)
+{
+    using var connection = Open();
+    if (Tryouts.Redeals(method) && sessionId is { } id)
+    {
+        if (method == "tryout.removePlayer" && args.TryGetProperty("seat", out var seat) && seat.TryGetInt64(out var seatNum))
+            Tryouts.Forget(connection, id, seatNum);
+        Tryouts.Redeal(connection, id);
+    }
+    else if (method == "tryout.deleteSession" && sessionId is { } gone)
+        Tryouts.Forget(connection, gone);
+    else if (method == "tryout.get"
+        && (result as System.Text.Json.Nodes.JsonObject ?? System.Text.Json.JsonSerializer.SerializeToNode(result, HubJson) as System.Text.Json.Nodes.JsonObject) is { } reply)
+        return Tryouts.Annotate(connection, reply);
+    return result;
 }
 
 // The DND list's part in the hub's own requests. Checked before the hub is asked: a refusal

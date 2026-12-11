@@ -17,7 +17,7 @@ import { onBrand } from "./web-brand.js";
 const DRAWER = window.matchMedia("(max-width: 1100px)");   // hub-shell.css section 6
 
 const TITLES = {
-  current: "Current Rosters", roster: "Teams", players: "Players", season: "Season", scheduler: "Scheduler",
+  current: "Current Rosters", roster: "Team Builder", players: "Players", season: "Season", scheduler: "Scheduler",
   longlist: "Longlist", trade: "Trade", board: "Trade Board", tryout: "Tryouts", draft: "Draft", invites: "Invites",
   settings: "Settings",
 };

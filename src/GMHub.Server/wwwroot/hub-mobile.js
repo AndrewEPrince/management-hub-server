@@ -19,7 +19,7 @@ const PHONE = "(max-width: 760px)";
 // Every page, in the order of the menu. `group` puts a heading above the first of a run.
 const PAGES = [
   { view: "current", label: "Current Rosters" },
-  { view: "roster", label: "Roster Planner" },
+  { view: "roster", label: "Team Builder" },
   { view: "longlist", label: "Longlist" },
   { view: "trade", label: "Trade", group: "Off Season" },
   { view: "board", label: "Trade Board", group: "Off Season" },
