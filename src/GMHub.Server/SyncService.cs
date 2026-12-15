@@ -120,7 +120,7 @@ public sealed class SyncService(ServerPaths paths, IGoogleAccess google, LiveUpd
             // the off season put back mid-sync and the one at the end use the same read: a read
             // taken in between would meet a pool the earlier one had already changed, and could
             // not put back a player that earlier read had taken off their team.
-            string? statusProblem = null;
+            string? statusProblem = null, capsProblem = null;
             if (!options.TierMakerOutdated)
             {
                 // Reported as not yet begun (a fraction of 0): the page never lets its bar go
@@ -128,10 +128,14 @@ public sealed class SyncService(ServerPaths paths, IGoogleAccess google, LiveUpd
                 progress.Report(new SyncProgress(1, 1, "Reading roster statuses…"));
                 statusProblem = await RosterStatus.ReadAsync(sheets, paths.ConnectionString);
                 if (statusProblem is not null) logger.LogWarning("{Problem}", statusProblem);
+                // Next season's roster caps, put over the Contracts sheet's with the rest of the off season.
+                capsProblem = await TierCaps.ReadAsync(sheets, paths.ConnectionString);
+                if (capsProblem is not null) logger.LogWarning("{Problem}", capsProblem);
             }
             var result = await orchestrator.RunAsync(progress, CancellationToken.None);
             var warnings = result.Warnings.ToList();
             if (statusProblem is not null) warnings.Add(statusProblem);
+            if (capsProblem is not null) warnings.Add(capsProblem);
             if (OffSeason.Apply(paths.ConnectionString, options.TierMakerOutdated, result.TabsSynced.Contains("Contracts")) is { } offSeasonProblem)
                 warnings.Add(offSeasonProblem);
             // Anyone the draft page filed as a pick while the pool briefly showed them signed.

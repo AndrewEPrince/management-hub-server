@@ -104,9 +104,14 @@ public static class OffSeason
         {
             connection.Execute("DELETE FROM server_offseason_baseline;", transaction: tx);
             RosterStatus.Forget(connection, tx);
+            TierCaps.Forget(connection, tx);
             tx.Commit();
             return null;
         }
+
+        // Next season's caps, from the Tier Maker (see TierCaps). Whatever else is done below:
+        // the caps do not wait on the contracts' baseline.
+        TierCaps.ApplyTo(connection, tx);
 
         var season = AppConfig.SeasonOn(connection);
         var baseline = BaselineSeason(connection, tx);

@@ -81,6 +81,14 @@ public static class HubOnServer
             return Task.FromResult<object?>(new { ok = true });
         });
 
+        // Taking a player off a shortlist without tripping over the ranks (see Shortlists).
+        router.On("shortlist.remove", args =>
+        {
+            using var connection = Open(paths);
+            Shortlists.Remove(connection, args.GetProperty("entryId").GetInt64());
+            return Task.FromResult<object?>(new { ok = true });
+        });
+
         // A team's season on the Season screen: the season asked for, even in the off season
         // (see SeasonSchedule).
         router.On("season.schedule", args =>
