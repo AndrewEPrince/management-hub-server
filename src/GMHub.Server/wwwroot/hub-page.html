@@ -237,6 +237,29 @@
       </div>
     </div>
   </div>
+  <!-- The page as written above has Team Builder marked in the sidebar and named in the
+       breadcrumb. When a reload is about to open another page (web-stay.js), that would show
+       for a moment before the scripts load, so the mark and the name are moved here, at once.
+       Nothing else is touched: the scripts put everything right as soon as they run. -->
+  <script>
+    (function () {
+      try {
+        var named = /^#\/([a-z]+)$/.exec(location.hash);
+        var view = named ? named[1] : sessionStorage.getItem("gmhub.view");
+        if (!view || view === "roster" || !/^[a-z]+$/.test(view)) return;
+        var nav = document.getElementById("main-nav");
+        var item = nav.querySelector('button[data-view="' + view + '"]');
+        // Current Rosters and the Scheduler get their sidebar items from their own scripts,
+        // so there is no item to mark yet, only the name to say.
+        var late = { current: "Current Rosters", scheduler: "Scheduler" };
+        if (!item && !late.hasOwnProperty(view)) return;
+        var was = nav.querySelector("button.active");
+        if (was) was.classList.remove("active");
+        if (item) item.classList.add("active");
+        document.getElementById("crumb-page").textContent = item ? item.textContent : late[view];
+      } catch (e) { /* the page opens as written */ }
+    })();
+  </script>
   <script type="module" src="scripts/app.js"></script>
 </body>
 </html>

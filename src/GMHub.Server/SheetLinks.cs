@@ -32,7 +32,7 @@ public static partial class SheetLinks
     [
         new("sheet_contracts", "Contracts", "Franchises, teams and contracts — who is signed where", false, true),
         new("sheet_tiermaker", "Tier Maker", "Keeper rounds, MMR and the teams in each tier", false, true),
-        new("sheet_sbv_folder", "Season stats Folder", "The Drive Folder holding one stats sheet per season", true, true),
+        new("sheet_sbv_folder", "SBV Folder", "The Drive Folder of SBV sheets — one stats sheet per season", true, true),
         new("sheet_draftboard", "Draft Board", "This season's draft picks", false, true),
         new("sheet_schedule", "Season schedule", "Every match day's fixtures and dates", false, false),
         new("sheet_rpv_folder", "RPV Folder", "The Drive Folder of RPV sheets — demos and accolades", true, false),

@@ -375,9 +375,56 @@ public sealed class TeamTests : IDisposable
         var toDiscord = await browser.GetAsync("/auth/discord/start");
         var query = System.Web.HttpUtility.ParseQueryString(toDiscord.Headers.Location!.Query);
 
-        Assert.Equal(Discord.Relay, query["redirect_uri"]);
+        // Out by the relay, which sends the browser on to Discord itself. It is given the two
+        // values of this login and nothing else: no address it could be told to send people to.
+        Assert.StartsWith(Discord.Relay + "?", toDiscord.Headers.Location!.AbsoluteUri);
+        Assert.Equal(new[] { "start", "state", "code_challenge" }, query.AllKeys);
+        Assert.Equal("1", query["start"]);
+        Assert.Matches("^[A-Za-z0-9_-]{43}$", query["code_challenge"]!);
         // The GM's own spelling of the address, https and all, though the test server saw http.
         Assert.Equal("https://shrine.example.com", AddressAndRelayTests.Unpack(query["state"]!));
+    }
+
+    // The one address Discord lists directly needs nothing in between, on the way out either.
+    [Fact]
+    public async Task ASignInOnTheServersOwnComputer_GoesStraightToDiscord_AndAsksEveryTime()
+    {
+        var browser = _factory.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            AllowAutoRedirect = false, BaseAddress = new Uri("http://localhost:5080"),
+        });
+
+        var toDiscord = await browser.GetAsync("/auth/discord/start");
+        var query = System.Web.HttpUtility.ParseQueryString(toDiscord.Headers.Location!.Query);
+
+        Assert.StartsWith("https://discord.com/oauth2/authorize?", toDiscord.Headers.Location!.AbsoluteUri);
+        Assert.Equal("http://localhost:5080/auth/discord/callback", query["redirect_uri"]);
+        Assert.Equal("consent", query["prompt"]);
+        // Nothing to tell a relay, so the state is the random part alone.
+        Assert.DoesNotContain(".", query["state"]!);
+    }
+
+    // The reply comes back exactly as it always has: the relay passes on the code and the
+    // state it was given, and the state is the very one this server sent out by the relay.
+    [Fact]
+    public async Task ASignInThatWentOutByTheRelay_IsFinishedByTheSameStateComingBack()
+    {
+        var browser = _factory.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            AllowAutoRedirect = false, BaseAddress = new Uri("http://shrine.example.com"),
+        });
+        browser.DefaultRequestHeaders.Add("X-GMHub-Request", "1");
+
+        var toRelay = await browser.GetAsync("/auth/discord/start");
+        var state = System.Web.HttpUtility.ParseQueryString(toRelay.Headers.Location!.Query)["state"]!;
+        _discord.NextUser = Gm;
+        var back = await browser.GetAsync($"/auth/discord/callback?code=a-code&state={Uri.EscapeDataString(state)}");
+
+        Assert.Equal(HttpStatusCode.Redirect, back.StatusCode);
+        Assert.Equal("/", back.Headers.Location!.OriginalString);
+        // And only once.
+        var again = await browser.GetAsync($"/auth/discord/callback?code=a-code&state={Uri.EscapeDataString(state)}");
+        Assert.NotEqual(HttpStatusCode.Redirect, again.StatusCode);
     }
 
     [Fact]

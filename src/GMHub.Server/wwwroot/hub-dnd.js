@@ -603,7 +603,13 @@ function css() { return `
     textarea.dnd-reason, .dnd-scrim textarea { font-size: 16px; min-height: 44px; }
     button.dnd-off { height: 34px; }
     .dnd-scrim { padding: 0; align-items: flex-end; }
-    .dnd-scrim .bd-dialog { max-width: none; border-radius: 16px 16px 0 0; border-bottom: 0; padding-bottom: env(safe-area-inset-bottom, 0px); }
+    /* The reason box takes the cursor as the sheet opens, so the keyboard is up at once and the sheet has half
+       a screen. It scrolls (the desktop's clipped corners stopped it), the box cannot be dragged taller, and
+       Cancel and Mark DND stay at the foot of what can be seen. */
+    .dnd-scrim .bd-dialog { max-width: none; border-radius: 16px 16px 0 0; border-bottom: 0; overflow: hidden auto; max-height: min(100dvh, var(--vv-h, 100dvh)); }
+    .dnd-scrim textarea { resize: none; }
+    .dnd-foot { position: sticky; bottom: 0; z-index: 1; background: var(--surface); padding-bottom: calc(14px + env(safe-area-inset-bottom, 0px)); }
+    .dnd-scrim .bd-dialoghead { position: sticky; top: 0; z-index: 1; background: var(--surface); }
     /* A thumb needs a 44px target. The head's top and bottom padding shrink to suit, so the sheet's top stays about as tall and the x still lines up with the body's edge. */
     .dnd-scrim .bd-dialoghead { padding: 12px 20px; }
     .dnd-scrim .bd-dialoghead .bd-close { width: 44px; height: 44px; }

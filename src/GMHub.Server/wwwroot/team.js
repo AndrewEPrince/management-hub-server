@@ -170,6 +170,10 @@ export async function home({ app, esc, get, post, reload }) {
   async function team() {
     main.classList.add("wide");
     let data = null, seen = "", tab = "members", armed = null, flash = "", bad = false;
+    // The tab that was open before a refresh, kept for this browser tab only. One this person
+    // is not given (an AGM has fewer) falls back to Members when the page is drawn.
+    const TAB_KEY = "gmhub.team.tab";
+    try { tab = sessionStorage.getItem(TAB_KEY) || tab; } catch { /* private mode */ }
 
     const say = (message, isBad = false) => { flash = message; bad = isBad; };
 
@@ -207,7 +211,7 @@ export async function home({ app, esc, get, post, reload }) {
                 ? `<span class="warn">No tiers assigned — ${esc(m.name)} sees a blank page.</span>` : ""}
             </div>`}
         </div>`).join("")}</div>
-        ${foot("A scout only sees, and can only add, players in the tiers lit up beside their name. AGMs and the GM see every tier.")}</div>`,
+        ${foot("A scout can only find, add and be assigned players in the tiers lit up beside their name. Their page starts empty: they search for players to add, and you give them players with Assign scout on the longlist. AGMs and the GM see every tier.")}</div>`,
 
       // On a phone this is only drawn inside the box for whoever is waiting, which says what
       // it is; the footnote is left to the desktop tab.
@@ -340,7 +344,7 @@ export async function home({ app, esc, get, post, reload }) {
       const wasArmed = armed;
       if (d.remove == null) armed = null;
 
-      if (d.tab) { tab = d.tab; say(""); render(); }
+      if (d.tab) { tab = d.tab; try { sessionStorage.setItem(TAB_KEY, tab); } catch { /* private mode */ } say(""); render(); }
       else if (d.accept != null) act(() => post(`/api/team/members/${d.accept}/accept`),
         `${d.name} joined as a scout with no tiers yet. Assign their tiers under Members.`);
       else if (d.decline != null) act(() => post(`/api/team/members/${d.decline}/remove`), `Declined ${d.name}.`);

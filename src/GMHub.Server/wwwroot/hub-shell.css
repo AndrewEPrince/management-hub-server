@@ -272,6 +272,8 @@ code { font-family: var(--mono); font-size: .86em; padding: 1px 6px; border: 1px
   position: fixed; inset: 0 auto 0 0; width: var(--sidebar-w); display: flex; flex-direction: column; padding: 22px 16px 18px;
   border-right: 1px solid var(--line); background: rgba(var(--ground), 0.93); backdrop-filter: blur(18px); z-index: 20; overflow-y: auto;
 }
+/* On a screen shorter than the list the drawer scrolls; the logo and name at its head are not squeezed to make room. */
+.sidebar > * { flex-shrink: 0; }
 button.brand { display: flex; align-items: center; gap: 11px; width: 100%; min-height: 0; margin: 0; padding: 0 10px 24px; border: 0; border-radius: 0; background: none; text-align: left; font-size: inherit; font-weight: 720; letter-spacing: -0.04em; color: var(--text); }
 button.brand:hover:not(:disabled) { background: none; border-color: transparent; color: var(--text); }
 button.brand:hover .brand-name { color: var(--text); }
@@ -599,7 +601,9 @@ button#update-notice.failed:hover:not(:disabled) { background: rgba(237,157,157,
   #app-main > .web-viewing, #app-main > .web-update { padding: 8px 14px; font-size: .76rem; }
   input, select, textarea { font-size: 16px; } /* no iOS zoom */
   .scrim { place-items: end center; padding: 0; }
-  .dialog, .dialog.wide, .dialog.xwide { width: 100%; max-height: 90vh; border-radius: 16px 16px 0 0; border-bottom: 0; padding-bottom: env(safe-area-inset-bottom, 0px); animation: rise .2s ease; }
+  /* 90vh is measured with the browser's address bar hidden, so with the bar showing a sheet that tall had its
+     top pushed off the screen. dvh is what can be seen; --vv-h (web-sheets.js) is what the keyboard leaves. */
+  .dialog, .dialog.wide, .dialog.xwide { width: 100%; max-height: 90vh; max-height: min(90dvh, calc(var(--vv-h, 100dvh) * .9)); overscroll-behavior: contain; border-radius: 16px 16px 0 0; border-bottom: 0; padding-bottom: env(safe-area-inset-bottom, 0px); animation: rise .2s ease; }
   .dialog::before { content: ""; flex: none; align-self: center; width: 40px; height: 4px; margin: 8px 0 -4px; border-radius: 99px; background: rgba(var(--tint), .14); }
   .toasts { right: 12px; left: 12px; width: auto; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); }
 }

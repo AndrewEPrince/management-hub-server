@@ -19,7 +19,8 @@ releases that update the desktop clients, and the server must not ride along wit
 - **View as** for the GM: see the server as an AGM or a scout does, held to the same limits by the server.
 - **Sync now** for the GM and AGMs.
 
-- The **scouting page** for everyone on the team: the longlist players in your tiers, rated 1 to 10 in five categories with a note, past seasons beside them, and a search to add players in your tiers. Sliders with undo on a phone. A scout is sent only their own ratings.
+- The **scouting page** for everyone on the team: your own list of players, rated 1 to 10 in the GM's criteria with a note, past seasons beside them. The list starts empty and holds the players you add with the search (players in your tiers, found by name), the players the GM or an AGM assigns you, and anyone you have already rated or written about. Sliders with undo on a phone. A scout is sent only their own ratings, and never the rest of the longlist.
+- **Assign scout** on every longlist card, for the GM and AGMs: give a player to any of the scouts who cover that player's tier. The card shows who has them, and the player appears on those scouts' pages marked "Assigned to you".
 
 - **The hub in a browser** for the GM and AGMs, under `/hub/`: the desktop app's own screens (Roster Planner, Longlist, Trade, Players, Season, Tryouts, Draft, Invites, Settings), served by the server and answered by the hub's own code from the GM Hub repository. Closed to scouts.
 
@@ -110,16 +111,63 @@ https://andreweprince.github.io/management-hub-server/discord/
 ```
 
 That page is `relay/discord/index.html`, published with GitHub Pages from the `gh-pages`
-branch. It is static, keeps nothing, and cannot finish a login itself: the one-time code
-passing through it is useless without a verifier that never leaves the server.
+branch. It is static, keeps nothing but two short notes in the browser itself, and cannot
+finish a login: the one-time code passing through it is useless without a verifier that never
+leaves the server.
+
+A login passes through it twice:
+
+- **Out.** `/auth/discord/start` sends the browser to the relay (`?start=1&state=…&code_challenge=…`),
+  and the relay sends it on to Discord. The relay builds the Discord link itself, from the
+  application id and its own address written into the page; it never takes an address to send
+  people to. When the browser arrived from the very server the login names, the relay notes in
+  that browser that the login began there.
+- **Back.** Discord sends the browser to the relay with `code` and `state`, and the relay passes
+  them to `<server>/auth/discord/callback`. The server's address rides in the state, after a dot.
+
+When the note from the way out matches the reply, nobody is asked anything and no page is
+shown. The relay stops and asks "You're signing in to `<server>`" only when it cannot see
+that the login began at that server in this browser:
+
+- a link somebody made by hand and sent on, which never passed through on the way out. This is
+  the case the question is for. Such a link can carry a real server's login but name another
+  server to receive the reply, and whoever receives it could finish the login as that person.
+  **Do not remove the question** to "just redirect";
+- a server older than the one that introduced the way out (v0.0.3 to v0.1.2), the first time
+  it is seen in a browser. After one Continue that browser is not asked again;
+- a reply that lands in a different browser from the one that began, or a browser that hides
+  where it came from.
+
+A server on the person's own computer is never asked about. Discord's own Authorize screen is
+asked for every time (`prompt=consent`) and must stay so: it is the one step a made-up link
+cannot skip.
 
 That address is the only one registered on the Discord application besides
 `http://localhost:5080/auth/discord/callback`, which a server on its own computer uses
-directly. After changing the page, publish it with:
+directly, with no relay on the way out either.
+
+### Changing and publishing the relay
+
+The way back must keep working for every server already released: the same reading of the
+state (http turned to https anywhere but the person's own computer), the same four values
+passed on by name (`code`, `state`, `error`, `error_description`), the same
+`/auth/discord/callback` path. `AddressAndRelayTests` checks what the page and the server
+have in common; the page itself has no automated tests and is walked in a browser.
+
+`git subtree push` publishes committed history only, so commit the page first, then:
 
 ```
 git subtree push --prefix relay origin gh-pages
 ```
+
+**Publish the relay before releasing a server that depends on a change to it.** The server
+that sends people out by the relay needs the relay that understands `?start=1`: against the
+older page, a sign-in would be asked about and then fail with "Discord did not send a login
+back". The new page with older servers is fine: they never go out by it, and come back as
+they always did. `publish-release.ps1` holds to this order: it downloads the live page and
+refuses to publish a server unless it is the same as `relay/discord/index.html` in the commit
+being released. GitHub Pages can take ten minutes to serve a new page, so publish the relay
+that long before the server.
 
 Never move or rename the page: its address is built into every released server
 (`Discord.Relay`), and those servers would stop being able to sign anyone in.

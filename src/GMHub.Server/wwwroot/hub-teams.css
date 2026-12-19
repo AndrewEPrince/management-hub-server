@@ -553,7 +553,7 @@ button.sc-close:hover:not(:disabled) { color: var(--text); background: rgba(var(
      nothing: its heading ran over GP and the team showed as "B". The table keeps a readable
      team column and scrolls sideways in its own box instead, so the card itself stays put. */
   .sc-seasons {
-    grid-template-columns: 54px 70px minmax(120px,1fr) 34px 52px 50px 52px 40px 40px 40px;
+    grid-template-columns: 54px 70px minmax(96px,1fr) 34px 52px 50px 52px 40px 40px 40px;
     overflow-x: auto; overscroll-behavior-x: contain;
   }
 }

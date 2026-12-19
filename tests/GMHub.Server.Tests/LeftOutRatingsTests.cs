@@ -89,6 +89,14 @@ public sealed class LeftOutRatingsTests : IDisposable
         await browser.GetAsync($"/auth/discord/callback?code=a-code&state={Uri.EscapeDataString(state!)}");
     }
 
+    /// <summary>Puts pool players on this person's own scouting list, as their search does: a
+    /// scout's list starts empty, and they can rate only who is on it.</summary>
+    private static async Task Take(HttpClient browser, params string[] rscIds)
+    {
+        foreach (var rscId in rscIds)
+            Assert.Equal(HttpStatusCode.OK, (await browser.PostAsJsonAsync("/api/scout/add", new { rscId })).StatusCode);
+    }
+
     private async Task<HttpClient> Joined(DiscordUser user, string? role = null, params long[] tiers)
     {
         var browser = Browser();
@@ -294,6 +302,7 @@ public sealed class LeftOutRatingsTests : IDisposable
     public async Task TheScoutIsNeverTold_AndStillSeesAndEditsWhatTheyGave()
     {
         var dace = await Joined(Dace, tiers: Elite);
+        await Take(dace, "R1");
         foreach (var (category, value) in new[] { ("possession", 2L), ("defRotations", 3L), ("offRotations", 2L) })
             Assert.True((await dace.PostAsJsonAsync("/api/scout/rating", new { entryId = _kestrel, category, value })).IsSuccessStatusCode);
         Assert.True((await dace.PostAsJsonAsync("/api/scout/note", new { entryId = _kestrel, note = "laggy" })).IsSuccessStatusCode);
@@ -538,14 +547,18 @@ public sealed class LeftOutRatingsTests : IDisposable
         Assert.True(HasLeftOutWord(await gmHears.UntilChanged()));
 
         // Marlow is made a scout and Dace is removed, with their pages still open. Each of
-        // those is announced as a plain "changed" to every page.
+        // those is announced as a plain "changed" to every page. The pages of those who are
+        // still managers are also told to read the longlist again (the scouts its cards name may
+        // have changed); Marlow's is not told, and Dace's only the once, from before they went.
         Assert.Equal(HttpStatusCode.OK, (await _gm.PostAsJsonAsync($"/api/team/members/{Marlow.Id}/role", new { role = "scout" })).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await _gm.PostAsync($"/api/team/members/{Dace.Id}/remove", null)).StatusCode);
-        foreach (var hears in new[] { marlowHears, daceHears, gmHears })
-        {
-            Assert.Empty(await hears.UntilChanged());
-            Assert.Empty(await hears.UntilChanged());
-        }
+        static bool OnlyLonglistWord(IReadOnlyCollection<string> said) => said.Count == 1 && said.Single().Contains("\"event\":\"longlist.changed\"");
+        Assert.Empty(await marlowHears.UntilChanged());
+        Assert.Empty(await marlowHears.UntilChanged());
+        Assert.True(OnlyLonglistWord(await daceHears.UntilChanged()));
+        Assert.Empty(await daceHears.UntilChanged());
+        Assert.True(OnlyLonglistWord(await gmHears.UntilChanged()));
+        Assert.True(OnlyLonglistWord(await gmHears.UntilChanged()));
 
         // The GM switches to looking as a scout. A manager's change now reaches no one here.
         Assert.Equal(HttpStatusCode.OK, (await _gm.PostAsJsonAsync("/api/view-as", new { role = "scout" })).StatusCode);

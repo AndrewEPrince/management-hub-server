@@ -289,12 +289,25 @@ if (Directory.Exists(hubPages))
             : path.Equals("/hub/scripts/web-tryouts.js", StringComparison.OrdinalIgnoreCase) ? "hub-tryout-times.js"
             : path.Equals("/hub/scripts/web-dnd.js", StringComparison.OrdinalIgnoreCase) ? "hub-dnd.js"
             : path.Equals("/hub/scripts/web-ratings.js", StringComparison.OrdinalIgnoreCase) ? "hub-ratings.js"
+            : path.Equals("/hub/scripts/web-assign.js", StringComparison.OrdinalIgnoreCase) ? "hub-assign.js"
             : path.Equals("/hub/scripts/web-tradekind.js", StringComparison.OrdinalIgnoreCase) ? "hub-trade-kind.js"
             : path.Equals("/hub/scripts/web-brand.js", StringComparison.OrdinalIgnoreCase) ? "hub-brand.js"
             : path.Equals("/hub/scripts/web-shell.js", StringComparison.OrdinalIgnoreCase) ? "hub-shell.js"
             : path.Equals("/hub/scripts/web-whatsnew.js", StringComparison.OrdinalIgnoreCase) ? "hub-whatsnew.js"
             // The theme and the franchise's backdrop: the same file the server's own pages load as /appearance.js.
+            // Text being typed kept through the pages' own refreshes.
+            : path.Equals("/hub/scripts/web-drafts.js", StringComparison.OrdinalIgnoreCase) ? "hub-drafts.js"
+            // A refresh opens the page that was open, not Team Builder.
+            : path.Equals("/hub/scripts/web-stay.js", StringComparison.OrdinalIgnoreCase) ? "hub-stay.js"
+            // What every pop-up needs on a phone: kept clear of the keyboard, a grab bar that can be pulled, a faded edge on a wide table.
+            : path.Equals("/hub/scripts/web-sheets.js", StringComparison.OrdinalIgnoreCase) ? "hub-sheets.js"
             : path.Equals("/hub/scripts/web-appearance.js", StringComparison.OrdinalIgnoreCase) ? "appearance.js"
+            // The phone's rating slider, moved only by its circle: the same file the scouts' page loads as /rating-slider.js.
+            : path.Equals("/hub/scripts/web-slider.js", StringComparison.OrdinalIgnoreCase) ? "rating-slider.js"
+            // Settings > Scouting: the criteria scouts rate on, which the GM chooses (see ScoutCriteria).
+            : path.Equals("/hub/scripts/web-criteria.js", StringComparison.OrdinalIgnoreCase) ? "hub-criteria.js"
+            // Team Builder's player list, whose scouting line names the criteria in use rather than a fixed five:
+            : path.Equals("/hub/scripts/teampane.js", StringComparison.OrdinalIgnoreCase) ? "hub-teampane.js"
             // Hub pages the server serves its own copy of. The Longlist, with the newest-first
             // order, the free agent and draft eligible filters and the find box:
             : path.Equals("/hub/scripts/longlist.js", StringComparison.OrdinalIgnoreCase) ? "hub-longlist.js"
@@ -603,7 +616,8 @@ app.Use(async (context, next) =>
 {
     await next();
     var path = context.Request.Path;
-    if (HttpMethods.IsPost(context.Request.Method) && (path.StartsWithSegments("/api/team") || path.StartsWithSegments("/api/scout/add"))
+    if (HttpMethods.IsPost(context.Request.Method)
+        && (path.StartsWithSegments("/api/team") || path.StartsWithSegments("/api/scout/add") || path.StartsWithSegments("/api/scout/remove"))
         && context.Response.StatusCode == StatusCodes.Status200OK)
         context.RequestServices.GetRequiredService<LiveUpdates>().Changed();
 });
@@ -756,24 +770,24 @@ app.MapPost("/api/team/members/{id}/accept", (HttpContext http, string id) =>
 
 // Declining someone who is waiting and removing a member are the same act: they are no
 // longer on the server and their logins stop working.
-app.MapPost("/api/team/members/{id}/remove", (HttpContext http, string id) =>
+app.MapPost("/api/team/members/{id}/remove", (HttpContext http, string id, LiveUpdates live) =>
 {
     using var connection = Open();
     if (Caller(http, connection)?.IsOwner != true) return GmOnly();
-    return Team.Remove(connection, id) ? Results.Ok(new { ok = true }) : NotFound("That person is not on the team.");
+    return Team.Remove(connection, id) ? ScoutsChanged(live, Results.Ok(new { ok = true })) : NotFound("That person is not on the team.");
 });
 
-app.MapPost("/api/team/members/{id}/role", (HttpContext http, string id, RoleRequest body) =>
+app.MapPost("/api/team/members/{id}/role", (HttpContext http, string id, RoleRequest body, LiveUpdates live) =>
 {
     using var connection = Open();
     if (Caller(http, connection)?.IsOwner != true) return GmOnly();
     return Team.SetRole(connection, id, body.Role ?? "")
-        ? Results.Ok(new { ok = true })
+        ? ScoutsChanged(live, Results.Ok(new { ok = true }))
         : Results.BadRequest(new { error = "A member can be made an AGM or a scout." });
 });
 
 // The GM and AGMs both decide which tiers a scout covers.
-app.MapPost("/api/team/members/{id}/tiers", (HttpContext http, string id, TierRequest body) =>
+app.MapPost("/api/team/members/{id}/tiers", (HttpContext http, string id, TierRequest body, LiveUpdates live) =>
 {
     using var connection = Open();
     var me = Caller(http, connection);
@@ -784,7 +798,7 @@ app.MapPost("/api/team/members/{id}/tiers", (HttpContext http, string id, TierRe
     if (target is not { IsActive: true } || target.Role == Members.Gm) return NotFound("That person is not a scout on this team.");
 
     return Team.SetTier(connection, id, body.TierId, body.On)
-        ? Results.Ok(new { tiers = Team.TiersFor(connection, id).Select(t => t.Id) })
+        ? ScoutsChanged(live, Results.Ok(new { tiers = Team.TiersFor(connection, id).Select(t => t.Id) }))
         : Results.BadRequest(new { error = "Your franchise has no team in that tier." });
 });
 
@@ -804,7 +818,12 @@ app.MapGet("/auth/discord/start", (HttpContext http, PendingLogins pending) =>
         returnTo = Origin(http, connection);
     }
     var (state, challenge) = pending.Begin(redirect, http.Request.Query["invite"], returnTo);
-    return Results.Redirect(Discord.AuthorizeUrl(redirect, state, challenge));
+    // A login that comes back by the relay goes out by it as well. The relay sends the browser
+    // straight on to Discord, having seen that it came from this server's page; that is what
+    // lets it pass the reply back without asking the person anything.
+    return Results.Redirect(returnTo is not null
+        ? Discord.RelayStartUrl(state, challenge)
+        : Discord.AuthorizeUrl(redirect, state, challenge));
 });
 
 app.MapGet("/auth/discord/callback", async (HttpContext http, PendingLogins pending, IDiscord discord, LiveUpdates live, CancellationToken ct) =>
@@ -1064,16 +1083,22 @@ app.MapPost("/api/sync/run", (HttpContext http, SyncService sync) =>
 //
 // Open to every member who has been accepted. What each of them reaches is decided inside
 // Scouting, by tier: nothing here hands a scout a player outside the tiers they were given.
+// Inside their tiers a scout is shown only their own list: the players they added by search,
+// the ones the GM or an AGM assigned to them, and the ones they have already rated or noted.
 
 app.MapGet("/api/scout", (HttpContext http) =>
 {
     using var connection = Open();
     if (Caller(http, connection) is not { IsActive: true } me) return Results.Unauthorized();
 
+    // What there is to rate, and each player's row of this person's own numbers in that order.
+    var criteria = ScoutCriteria.Active(connection);
     return Results.Ok(new
     {
         franchise = SettingsRepository.Get(connection, Setup.FranchiseKey),
         canScout = Scouting.TiersOf(connection, me).Count > 0,
+        criteria = ScoutCriteria.View(criteria),
+        criteriaRev = ScoutCriteria.Rev(criteria),
         players = Scouting.Players(connection, me).Select(ScoutView),
     });
 });
@@ -1082,14 +1107,24 @@ app.MapPost("/api/scout/rating", (HttpContext http, RatingRequest body) =>
 {
     using var connection = Open();
     if (Caller(http, connection) is not { IsActive: true } me) return Results.Unauthorized();
-    if (LonglistRepository.Categories.All(c => c.Key != body.Category))
-        return Results.BadRequest(new { error = "That is not a rating category." });
+    // A criterion the GM has removed since this page was drawn: the page is out of date, and
+    // reads the list again on being told so. One that never existed is simply a bad request.
+    switch (ScoutCriteria.WhyNot(connection, body.Category))
+    {
+        case "gone": return CriteriaChanged();
+        case "unknown": return Results.BadRequest(new { error = "That is not a rating category." });
+    }
     if (body.Value is < LonglistRepository.MinRating or > LonglistRepository.MaxRating)
         return Results.BadRequest(new { error = "A rating is 1 to 10." });
 
-    return Scouting.Rate(connection, me, body.EntryId, body.Category!, body.Value)
-        ? Results.Ok(ScoutView(Scouting.Player(connection, me, body.EntryId)!))
-        : NotFound("That player is not on your list.");
+    try
+    {
+        return Scouting.Rate(connection, me, body.EntryId, body.Category!, body.Value)
+            ? Results.Ok(ScoutView(Scouting.Player(connection, me, body.EntryId)!))
+            : NotFound("That player is not on your list.");
+    }
+    // Removed between the check above and the write.
+    catch (CriteriaChangedException) { return CriteriaChanged(); }
 });
 
 app.MapPost("/api/scout/note", (HttpContext http, NoteRequest body) =>
@@ -1117,16 +1152,39 @@ app.MapGet("/api/scout/search", (HttpContext http, string? q) =>
     });
 });
 
-app.MapPost("/api/scout/add", (HttpContext http, AddPlayerRequest body) =>
+// Puts a player on the asker's own list, and on the longlist if the franchise does not have
+// them there. The reply has the same shape whether the card was already there or not. It does
+// carry the card's id, and ids go up in order, so a scout comparing ids could work out that a
+// card is older than their add: a known limit (see Scouting.Add).
+app.MapPost("/api/scout/add", (HttpContext http, AddPlayerRequest body, LiveUpdates live) =>
 {
     using var connection = Open();
     if (Caller(http, connection) is not { IsActive: true } me) return Results.Unauthorized();
 
-    return Scouting.Add(connection, me, body.RscId ?? "") switch
+    var (result, entryId, newCard) = Scouting.Add(connection, me, body.RscId ?? "");
+    // A new card: the GM's and AGMs' open longlists show it. (Every page is told "changed" too,
+    // by the rule above for any add.)
+    if (newCard) live.Publish("longlist.changed", new { entryId });
+    return result switch
     {
-        Scouting.AddResult.Added => Results.Ok(new { added = true }),
-        Scouting.AddResult.AlreadyListed => Results.Ok(new { added = false }),
+        Scouting.AddResult.Added => Results.Ok(new { added = true, id = entryId }),
+        Scouting.AddResult.AlreadyMine => Results.Ok(new { added = false, id = entryId }),
         _ => Results.Json(new { error = "That player is not one you can add." }, statusCode: 403),
+    };
+});
+
+// Takes a player the asker added themselves off their own list. The longlist card stays.
+app.MapPost("/api/scout/remove", (HttpContext http, ScoutRemoveRequest body) =>
+{
+    using var connection = Open();
+    if (Caller(http, connection) is not { IsActive: true } me) return Results.Unauthorized();
+
+    return Scouting.Drop(connection, me, body.EntryId) switch
+    {
+        ScoutDash.DropResult.Removed => Results.Ok(new { removed = true }),
+        ScoutDash.DropResult.Assigned => Results.Json(new { error = "They were assigned to you, so they stay on your list." }, statusCode: 409),
+        ScoutDash.DropResult.HasWork => Results.Json(new { error = "You have rated or written about them, so they stay on your list." }, statusCode: 409),
+        _ => NotFound("That player is not on your list."),
     };
 });
 
@@ -1265,15 +1323,40 @@ app.MapPost("/api/rpc", async (HttpContext http, RpcRequest body, LiveUpdates li
             return Results.BadRequest(new { error = "They have played a game with a score, so they stay on this tryout. Leave them out instead." });
     }
 
+    // Nobody is seated twice in one tryout: a page left open still lists someone another
+    // device has added since. Checked inside the turn, so two presses at once cannot both pass.
+    if (method == "tryout.addPlayer" && namedSession is { } joining)
+    {
+        using var checking = Open();
+        if (Tryouts.AlreadyIn(checking, joining, args) is { } already)
+            return Results.BadRequest(new { error = $"{already} is already in this tryout." });
+    }
+
     // The DND list (see Dnd): marking someone DND needs a reason and puts them on it, and a
     // DND player is not put back on the longlist from anywhere but the list itself.
     var (dndRefused, dndAfter) = DndAround(method, args, me);
     if (dndRefused is not null) return dndRefused;
 
+    // Someone taken off the longlist is no longer invited to the next tryout (see TryoutInvites):
+    // who the card is of is read now, before the hub deletes it.
+    DndWho? offLonglist = null;
+    if (method == "longlist.remove" && args.ValueKind == System.Text.Json.JsonValueKind.Object
+        && args.TryGetProperty("entryId", out var leavingCard) && leavingCard.ValueKind == System.Text.Json.JsonValueKind.Number
+        && leavingCard.TryGetInt64(out var leavingCardId))
+    {
+        using var reading = Open();
+        offLonglist = Dnd.Card(reading, SettingsRepository.Get(reading, Setup.FranchiseKey) ?? "", leavingCardId);
+    }
+
     HubApi.Caller.Value = (me.DiscordId, me.DisplayName);
     try
     {
         var result = await hub.Router.InvokeAsync(method, args);
+        if (offLonglist is not null)
+        {
+            using var uninviting = Open();
+            TryoutInvites.Clear(uninviting, SettingsRepository.Get(uninviting, Setup.FranchiseKey) ?? "", offLonglist.RscId, offLonglist.PlayerName);
+        }
         if (dndAfter is not null)
         {
             using var marking = Open();
@@ -1284,10 +1367,17 @@ app.MapPost("/api/rpc", async (HttpContext http, RpcRequest body, LiveUpdates li
         // A DND player's longlist card is kept, out of sight, until they are taken off the list.
         if (method.StartsWith("longlist.", StringComparison.Ordinal))
             result = WithoutDnd(result);
-        // Ratings the GM or an AGM left out stop counting in every combined score a page is
-        // sent: the longlist's cards and the Roster Planner's scouting (see LeftOutRatings).
+        // Every combined scout score a page is sent (the longlist's cards and the Roster
+        // Planner's scouting) is worked out by the server: over the criteria the GM has chosen,
+        // and without the ratings left out (see ScoutCriteria and LeftOutRatings).
         if (method.StartsWith("longlist.", StringComparison.Ordinal) || method == "shortlist.get")
-            result = WithLeftOut(method, result);
+            result = Rescored(method, result, me);
+        // Each longlist card says which scouts it is assigned to (see ScoutDash).
+        if (method.StartsWith("longlist.", StringComparison.Ordinal))
+        {
+            using var assigning = Open();
+            result = ScoutDash.OnLonglistReply(assigning, SettingsRepository.Get(assigning, Setup.FranchiseKey) ?? "", result, HubJson);
+        }
         if (method.StartsWith("tryout.", StringComparison.Ordinal))
         {
             result = TryoutsAndSchedule(method, result, tryoutTime, namedSession, me, live);
@@ -1324,6 +1414,8 @@ app.MapPost("/api/rpc", async (HttpContext http, RpcRequest body, LiveUpdates li
             live.Publish("note.saved", new { key = sharedNote, note = args.TryGetProperty("notes", out var written) ? written.GetString() ?? "" : "", by = me.DiscordId });
         return HubReply(result);
     }
+    // A rating for a criterion the GM has just removed: the page is told it is out of date.
+    catch (CriteriaChangedException) { return CriteriaChanged(); }
     catch (Exception ex)
     {
         // The hub's pages show a failed request's message to the person who made it, exactly
@@ -1676,7 +1768,7 @@ app.MapPost("/api/longlist/{entryId:long}/scouts/{key}/leave-out", (HttpContext 
     if (!LeftOutRatings.OnLonglist(connection, franchise, entryId)) return NotFound("That player is not on the longlist.");
     if (LeftOutRatings.Find(connection, franchise, entryId, key) is not { } rating) return NotFound("That rating is not on this player any more.");
 
-    LeftOutRatings.LeaveOut(connection, entryId, rating.Scout, rating.Ratings, setReason: body?.Reason is not null, reason, me);
+    LeftOutRatings.LeaveOut(connection, rating, setReason: body?.Reason is not null, reason, me);
     PublishLeftOut(http, live, entryId);
     return Results.Ok(LeftOutRatings.Card(connection, franchise, entryId));
 });
@@ -1719,10 +1811,137 @@ app.MapPost("/api/longlist/{entryId:long}/scouts/{key}/count-again", (HttpContex
     return Results.Ok(LeftOutRatings.Card(connection, franchise, entryId));
 });
 
+// ---- assigning a longlist player to scouts ----
+//
+// "Assign scout" on a longlist card: the GM and AGMs give a player to scouts who cover that
+// player's tier, and the player then shows on those scouts' own lists, marked as assigned. A
+// scout never sees who else was given a player, or who gave them. See ScoutDash.
+
+app.MapGet("/api/longlist/{entryId:long}/assign", (HttpContext http, long entryId) =>
+{
+    using var connection = Open();
+    if (Caller(http, connection) is not { IsActive: true } me) return Results.Unauthorized();
+    if (me.Role is not (Members.Gm or Members.Agm)) return AssignRefused();
+    var franchise = SettingsRepository.Get(connection, Setup.FranchiseKey) ?? "";
+    return ScoutDash.Picker(connection, franchise, entryId) is { } picker
+        ? Results.Ok(AssignView(picker))
+        : NotFound("That player is not on the longlist.");
+});
+
+// Says what is wanted (assigned or not), not "flip it": two managers pressing the same scout
+// at once both end with what they asked for. Taking an assignment back is always allowed.
+app.MapPost("/api/longlist/{entryId:long}/assign/{key}", (HttpContext http, long entryId, string key, AssignRequest body, LiveUpdates live) =>
+{
+    using var connection = Open();
+    if (Caller(http, connection) is not { IsActive: true } me) return Results.Unauthorized();
+    if (me.Role is not (Members.Gm or Members.Agm)) return AssignRefused();
+    var franchise = SettingsRepository.Get(connection, Setup.FranchiseKey) ?? "";
+    if (ScoutDash.Picker(connection, franchise, entryId) is not { } picker) return NotFound("That player is not on the longlist.");
+    if (ScoutDash.Resolve(connection, entryId, key) is not { } scout) return NotFound("That person is not on the team any more.");
+
+    if (body.On)
+    {
+        // Only to someone who scouts this player now: an active scout with the player's tier.
+        if (picker.Scouts.All(s => s.Key != key))
+        {
+            var isScout = scout is { IsActive: true, Role: Members.Scout };
+            var error = picker.Why is "nopool" ? $"{picker.Name} is not in the player pool, so no scout can be given them."
+                : picker.Why is "notier" ? $"Your franchise has no team in {picker.Tier}, so no scout covers it."
+                : isScout ? $"{scout.DisplayName} does not scout {picker.Tier} any more."
+                : $"{scout.DisplayName} is not a scout any more.";
+            return Results.Json(new { error, picker = AssignView(picker) }, statusCode: 409);
+        }
+        ScoutDash.Assign(connection, entryId, scout.DiscordId, me);
+    }
+    else ScoutDash.Unassign(connection, entryId, scout.DiscordId);
+
+    live.Changed();   // the scout's own page: the player arrives, or stops being marked as assigned
+    live.Publish("longlist.changed", new { entryId, change = LeftOutRatings.ChangeId(http.Request.Headers[LeftOutRatings.ChangeHeader].ToString()) });
+    return Results.Ok(AssignView(ScoutDash.Picker(connection, franchise, entryId)!));
+});
+
 // The live word about a change to a player's left-out ratings. It names the change the way the
 // page that made it did, so that page (and only that page) knows the word is about its own change.
 static void PublishLeftOut(HttpContext http, LiveUpdates live, long entryId)
     => live.Publish("ratings.leftout", new { entryId, change = LeftOutRatings.ChangeId(http.Request.Headers[LeftOutRatings.ChangeHeader].ToString()) });
+
+// ---- the scouting criteria ----
+//
+// What scouts rate a player on (Settings > Scouting). The GM renames them, adds and removes
+// them, and puts them in order; nobody else changes them, an AGM included. Removing one keeps
+// its ratings, out of sight, so it can be brought back; only "delete for good", on one already
+// removed, destroys any. See ScoutCriteria.
+
+app.MapGet("/api/scout-criteria", (HttpContext http) =>
+{
+    using var connection = Open();
+    if (Caller(http, connection) is not { IsActive: true } me) return Results.Unauthorized();
+    // A scout is sent the names of the criteria in use with their own page, and nothing else:
+    // not the removed ones, and not how many ratings anyone has made.
+    if (me.Role is not (Members.Gm or Members.Agm))
+        return Results.Json(new { error = "The scouting criteria are for the GM and AGMs." }, statusCode: 403);
+    return Results.Ok(ScoutCriteria.State(connection));
+});
+
+// Every change answers with the whole list again, and tells the open pages: the GM's and AGMs'
+// by name, and everyone's (scouts' too) that something changed, so each reads its own view.
+IResult CriteriaAnswer(SqliteConnection connection, LiveUpdates live, ScoutCriteria.Change change)
+{
+    if (change.ArchivedMatch is not null)
+        return Results.Ok(new
+        {
+            added = false, archivedMatch = change.ArchivedMatch, label = change.MatchLabel,
+            ratings = change.Ratings, scouts = change.Scouts,
+        });
+    if (!change.Ok) return Results.BadRequest(new { error = change.Problem, state = ScoutCriteria.State(connection) });
+    live.Publish("criteria.saved", new { rev = ScoutCriteria.Rev(ScoutCriteria.Active(connection)) });
+    live.Changed();
+    return Results.Ok(new { ok = true, key = change.Key, deletedRatings = change.Ratings, state = ScoutCriteria.State(connection) });
+}
+
+app.MapPost("/api/scout-criteria", (HttpContext http, CriterionRequest? body, LiveUpdates live) =>
+{
+    using var connection = Open();
+    if (Caller(http, connection)?.IsOwner != true) return GmOnly();
+    return CriteriaAnswer(connection, live, ScoutCriteria.Add(connection, body?.Label, body?.Short, body?.Fresh == true));
+});
+
+// Before the routes that take a key, so "order" is never read as one.
+app.MapPost("/api/scout-criteria/order", (HttpContext http, CriteriaOrderRequest? body, LiveUpdates live) =>
+{
+    using var connection = Open();
+    if (Caller(http, connection)?.IsOwner != true) return GmOnly();
+    return CriteriaAnswer(connection, live, ScoutCriteria.Reorder(connection, body?.Keys));
+});
+
+app.MapPost("/api/scout-criteria/{key}", (HttpContext http, string key, CriterionRequest? body, LiveUpdates live) =>
+{
+    using var connection = Open();
+    if (Caller(http, connection)?.IsOwner != true) return GmOnly();
+    return CriteriaAnswer(connection, live, ScoutCriteria.Rename(connection, key, body?.Label, body?.Short));
+});
+
+app.MapPost("/api/scout-criteria/{key}/archive", (HttpContext http, string key, LiveUpdates live) =>
+{
+    using var connection = Open();
+    if (Caller(http, connection) is not { IsOwner: true } me) return GmOnly();
+    return CriteriaAnswer(connection, live, ScoutCriteria.Archive(connection, key, me.DisplayName));
+});
+
+app.MapPost("/api/scout-criteria/{key}/restore", (HttpContext http, string key, LiveUpdates live) =>
+{
+    using var connection = Open();
+    if (Caller(http, connection)?.IsOwner != true) return GmOnly();
+    return CriteriaAnswer(connection, live, ScoutCriteria.Restore(connection, key));
+});
+
+// The one change that destroys ratings, and only on a criterion already removed.
+app.MapPost("/api/scout-criteria/{key}/delete", (HttpContext http, string key, LiveUpdates live) =>
+{
+    using var connection = Open();
+    if (Caller(http, connection) is not { IsOwner: true } me) return GmOnly();
+    return CriteriaAnswer(connection, live, ScoutCriteria.Delete(connection, key, me.DisplayName));
+});
 
 // ---- the Trade Board's "trade up / down to a round" ----
 //
@@ -2162,6 +2381,9 @@ object? TryoutsAndSchedule(string method, object? result, (string? Date, string?
 object? TryoutsDealt(string method, System.Text.Json.JsonElement args, object? result, long? sessionId)
 {
     using var connection = Open();
+    var franchise = SettingsRepository.Get(connection, Setup.FranchiseKey) ?? "";
+    // Added to a session, a player is no longer waiting to be invited to the next one.
+    if (method == "tryout.addPlayer") TryoutInvites.Added(connection, franchise, args);
     if (Tryouts.Redeals(method) && sessionId is { } id)
     {
         if (method == "tryout.removePlayer" && args.TryGetProperty("seat", out var seat) && seat.TryGetInt64(out var seatNum))
@@ -2172,7 +2394,7 @@ object? TryoutsDealt(string method, System.Text.Json.JsonElement args, object? r
         Tryouts.Forget(connection, gone);
     else if (method == "tryout.get"
         && (result as System.Text.Json.Nodes.JsonObject ?? System.Text.Json.JsonSerializer.SerializeToNode(result, HubJson) as System.Text.Json.Nodes.JsonObject) is { } reply)
-        return Tryouts.Annotate(connection, reply);
+        return Tryouts.Annotate(connection, reply, franchise);
     return result;
 }
 
@@ -2274,29 +2496,57 @@ object? WithoutDnd(object? result)
     return reply;
 }
 
-// A hub reply with every combined scout score worked out again without the ratings left out.
-object? WithLeftOut(string method, object? result)
+// A hub reply with every combined scout score worked out by the server: over the criteria in
+// use, without the ratings left out, and with the asker's own ratings in those criteria.
+object? Rescored(string method, object? result, Member me)
 {
     using var connection = Open();
     var franchise = SettingsRepository.Get(connection, Setup.FranchiseKey) ?? "";
-    return method == "shortlist.get"
-        ? LeftOutRatings.OnShortlist(connection, franchise, result, HubJson)
-        : LeftOutRatings.OnLonglist(connection, franchise, result, HubJson);
+    return LeftOutRatings.Rescore(connection, franchise, method, result, HubJson, me.DiscordId);
 }
 
 IResult GmOnly() =>Results.Json(new { error = "Only the GM can do this." }, statusCode: 403);
+
+// A rating sent for a scouting criterion that has since been removed.
+IResult CriteriaChanged() => Results.Json(new { error = new CriteriaChangedException().Message, criteriaChanged = true }, statusCode: 409);
 
 // Each scout's ratings, side by side, are the GM's and AGMs' alone; a GM viewing as a scout
 // is a scout here too.
 IResult RatingsRefused() => Results.Json(new { error = "Every scout's ratings are for the GM and AGMs." }, statusCode: 403);
 
+// Giving players to scouts is the GM's and AGMs'; a GM viewing as a scout is a scout here too.
+// Who scouts what has changed (a member removed, a role or a tier given or taken away), and
+// with it the scouts a longlist card names: the GM's and AGMs' open longlists read again. No
+// card is named, since any of them may have changed.
+IResult ScoutsChanged(LiveUpdates live, IResult reply)
+{
+    live.Publish("longlist.changed", new { });
+    return reply;
+}
+
+IResult AssignRefused() => Results.Json(new { error = "Assigning scouts is for the GM and AGMs." }, statusCode: 403);
+
+// "Assign scout" for one longlist card, for the GM's and AGMs' pages: names and per-card keys,
+// never Discord ids. "assigned" is what the card itself shows.
+object AssignView(ScoutDash.PickerView p) => new
+{
+    entryId = p.EntryId, name = p.Name, tier = p.Tier, why = p.Why,
+    scouts = p.Scouts.Select(s => new { key = s.Key, name = s.Name, assigned = s.Assigned, byName = s.ByName, at = s.At }),
+    stale = p.Stale.Select(s => new { key = s.Key, name = s.Name, why = s.Why }),
+    assigned = p.Assigned,
+};
+
 // What a scout is sent about a player: who they are and this scout's own entries. Built by
 // hand, field by field, so adding something to the player record can never leak it here.
-// A tier or an MMR is never among them: the page shows a scout neither.
+// A tier or an MMR is never among them: the page shows a scout neither. "assigned" says only
+// that the GM or an AGM gave them this player (never who, or who else has them); "canRemove"
+// that they added the player themselves and have entered nothing, so may take them off.
 object ScoutView(ScoutPlayer p) => new
 {
     id = p.EntryId, name = p.PlayerName,
     ratings = p.Ratings, note = p.Note ?? "",
+    assigned = p.Assigned != 0,
+    canRemove = p.Own != 0 && p.Assigned == 0 && p.Worked == 0,
 };
 
 object SeasonView(PastSeason s) => new
@@ -2361,6 +2611,8 @@ internal sealed record TierRequest(long TierId, bool On);
 internal sealed record RatingRequest(long EntryId, string? Category, long? Value);
 internal sealed record NoteRequest(long EntryId, string? Note);
 internal sealed record AddPlayerRequest(string? RscId);
+internal sealed record ScoutRemoveRequest(long EntryId);
+internal sealed record AssignRequest(bool On);
 internal sealed record RpcRequest(string? Method, System.Text.Json.JsonElement Params);
 internal sealed record RosterNoteRequest(string? RscId, string? Note);
 internal sealed record TrackerLinkRequest(string? RscId, string? Url);
@@ -2369,5 +2621,7 @@ internal sealed record TryoutTimeRequest(long SessionId, string? Date, string? S
 internal sealed record DndRequest(string? RscId, string? Name, string? Reason);
 internal sealed record DndReasonRequest(string? Reason);
 internal sealed record LeaveOutRequest(string? Reason);
+internal sealed record CriterionRequest(string? Label, string? Short, bool? Fresh);
+internal sealed record CriteriaOrderRequest(string[]? Keys);
 
 public partial class Program;

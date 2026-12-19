@@ -9,7 +9,9 @@
     1. The version is newer than the release already out. An equal or older number is never
        offered to anyone.
     2. The work is committed and pushed, here and in the GM Hub repository it is built from,
-       and the tests pass - including the ones that fail if the updater is taken out.
+       and the tests pass - including the ones that fail if the updater is taken out. The
+       Discord relay page that is live (GitHub Pages) is the one in this commit: servers
+       send sign-ins out through it, so it has to be published before they are.
     3. The build is signed with the certificate servers expect, and the finished program says
        its own updater works (build-release.ps1 does both, and refuses otherwise).
     4. The build really updates itself (tools\check-update.ps1): run from its zip in a scratch
@@ -57,6 +59,24 @@ foreach ($repoDir in @($PSScriptRoot, (Join-Path $PSScriptRoot '..\GM Hub'))) {
   git -C $repoDir fetch --quiet
   if (git -C $repoDir log '@{u}..HEAD' --oneline) { throw "commits in $repoDir are not pushed yet." }
 }
+
+# 2b. The Discord relay page that is live is the one in this commit. Servers send every sign-in
+#     out through it, so a server released ahead of its relay could sign nobody in. The whole
+#     page is compared, not a phrase from it: a half-updated page must not pass.
+$relayUrl = 'https://andreweprince.github.io/management-hub-server/discord/'
+$plain = { param($text) $text.TrimStart([char]0xFEFF).Replace("`r`n", "`n").Replace("`r", "`n").Trim() }
+$relayHere = & $plain ([IO.File]::ReadAllText((Join-Path $PSScriptRoot 'relay\discord\index.html'), [Text.Encoding]::UTF8))
+$web = New-Object Net.WebClient
+try {
+  $web.Headers['User-Agent'] = 'GMHubServer-release'
+  $relayLive = & $plain ([Text.Encoding]::UTF8.GetString($web.DownloadData($relayUrl)))
+}
+catch { throw "could not read the live Discord relay page at ${relayUrl}: $($_.Exception.Message)" }
+finally { $web.Dispose() }
+if ($relayLive -cne $relayHere) {
+  throw "REFUSING TO PUBLISH: the Discord relay page that is live is not relay\discord\index.html from this commit. Publish it first (git subtree push --prefix relay origin gh-pages), wait ten minutes for GitHub Pages to serve it, then run this again. See 'Changing and publishing the relay' in README.md."
+}
+Write-Host 'the live Discord relay page matches this commit' -ForegroundColor Cyan
 
 Write-Host 'testing...' -ForegroundColor Cyan
 dotnet test --nologo -v q

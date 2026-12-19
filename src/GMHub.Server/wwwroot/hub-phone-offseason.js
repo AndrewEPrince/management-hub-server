@@ -6,7 +6,11 @@
 // outside what the hub redraws, and what is open is kept as a class on the page's outer
 // element. So the hub goes on drawing, saving and refreshing exactly as it does on a computer.
 
+// Which tab is open on each page is kept through a reload (see hub-stay.js).
+import { keep, kept } from "./web-stay.js";
+
 const PHONE = window.matchMedia("(max-width: 760px)");
+const STILL = window.matchMedia("(prefers-reduced-motion: reduce)");
 
 const el = (tag, cls, text) => {
   const node = document.createElement(tag);
@@ -42,6 +46,24 @@ function page(name, sync, build) {
   run();
 }
 
+/**
+ * A search box whose finds open under it: taking the cursor, it is brought up to just under
+ * the page's pinned bar, so the finds open on the screen and above the on-screen keyboard
+ * rather than off the foot of it. As far as the page can scroll, that is.
+ */
+function liftWhenUsed(host, bar, id) {
+  host.addEventListener("focusin", (e) => {
+    if (e.target.id !== id || !PHONE.matches) return;
+    const content = document.getElementById("content");
+    // A frame later: by then the page has any room to scroll that its styles give it.
+    requestAnimationFrame(() => {
+      if (document.activeElement !== e.target) return;
+      const by = e.target.getBoundingClientRect().top - bar.getBoundingClientRect().bottom - 10;
+      if (Math.abs(by) > 4) content?.scrollBy({ top: by, behavior: STILL.matches ? "auto" : "smooth" });
+    });
+  });
+}
+
 /** A row of tabs whose choice is one class on the page: `prefix-key`. */
 function tabs(bar, view, prefix, keys) {
   const seg = el("div", "po-seg");
@@ -54,9 +76,12 @@ function tabs(bar, view, prefix, keys) {
   const choose = (key) => {
     for (const k of keys) view.classList.toggle(`${prefix}-${k}`, k === key);
     for (const b of seg.children) b.classList.toggle("on", b.dataset.tab === key);
+    keep(`tab:${prefix}`, key);
   };
   bar.append(seg);
-  choose(keys[0]);
+  // The tab that was open before a reload, else the first.
+  const before = kept(`tab:${prefix}`);
+  choose(keys.includes(before) ? before : keys[0]);
   return { label: (key, text) => say(seg.querySelector(`[data-tab="${key}"]`), text), choose };
 }
 
@@ -83,7 +108,9 @@ page("trade", (bar, view, host) => {
   bar.balance.className = `po-bal ${bal.classList.contains("gain") ? "gain" : bal.classList.contains("loss") ? "loss" : ""}`;
   say(bar.balance.firstElementChild, bal.querySelector(".n")?.textContent ?? "");
   say(bar.balance.lastElementChild, `${bal.querySelector(".l")?.textContent ?? ""}${totals.length === 2 ? ` · give ${totals[0]} · get ${totals[1]}` : ""}`);
-}, (bar, view) => {
+}, (bar, view, host) => {
+  // The player search is the last thing on the page, and its finds open under it.
+  liftWhenUsed(host, bar, "tp-q");
   bar.balance = el("div", "po-bal");
   bar.balance.append(el("b"), el("span"));
   bar.append(bar.balance);
@@ -104,6 +131,10 @@ page("tryout", (bar, view, host) => {
   bar.tabs.label("round", round || "Round");
   bar.tabs.label("players", `Players ${count(host, ".ty-card:not(.out)")}`);
   bar.querySelector(".po-seg").hidden = !title;
+  // A session started from the list of sessions closes the list (see the build below).
+  const open = host.querySelector(".ty-sess.on")?.dataset.session ?? "";
+  if (bar.open != null && open && open !== bar.open && view.classList.contains("poy-sessions")) bar.sessions(false);
+  bar.open = open;
 
   // A − and a + beside each score, so a series is scored without the keyboard coming up.
   for (const input of host.querySelectorAll(".ty-in")) {
@@ -131,8 +162,14 @@ page("tryout", (bar, view, host) => {
   done.addEventListener("click", () => sessions(false));
   done.hidden = true;
   view.append(done);
-  // Choosing or starting a session is the reason the list was opened, so it closes itself.
-  host.addEventListener("click", (e) => { if (e.target.closest(".ty-sess, .ty-newbtn")) sessions(false); });
+  // Choosing a session is the reason the list was opened, so it closes itself. Starting one
+  // asks for a name and a day first, and that can be cancelled: the list closes when a new
+  // session has in fact been made (the sync above sees the open session change), so Cancel
+  // comes back to the list being chosen from.
+  host.addEventListener("click", (e) => { if (e.target.closest(".ty-sess")) sessions(false); });
+  bar.sessions = sessions;
+  // The add-a-player box: its finds open under it, so it comes up under the bar when used.
+  liftWhenUsed(host, bar, "ty-q");
   bar.append(bar.session);
   bar.tabs = tabs(bar, view, "poy", ["round", "players"]);
 });
@@ -228,6 +265,12 @@ style.textContent = `
     #view-trade[data-phone] .tp-hit :is(.tp-tier, .tp-keep) { display: none; }
     #view-trade[data-phone] .tp-hit :is(.tp-name, .tp-from) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     #view-trade[data-phone] .tp-search input { width: 100%; box-sizing: border-box; font-size: 16px; }
+    /* The search box is the last thing on the page and its finds open under it, off the foot of the screen. While
+       it is in use the page has room below to scroll, and the box is brought up under the pinned bar (see the
+       focusin below), so the finds are on the screen. */
+    #view-trade[data-phone] > #trade-content:has(#tp-q:focus, #tp-results.open) { padding-bottom: 70vh; }
+    #view-trade[data-phone] .tp-results { max-height: min(280px, 40vh); overscroll-behavior: contain; }
+    #view-trade[data-phone] #tc-text { font-size: 16px; }
 
     /* ---- Trade Board: the lanes one under another, dialogs as bottom sheets ---- */
     #view-board[data-phone] .bd-bar { flex-wrap: wrap; gap: 6px 10px; margin-bottom: 12px; }
@@ -236,9 +279,17 @@ style.textContent = `
     #view-board[data-phone] .bd-lanes { display: flex; flex-direction: column; gap: 12px; }
     #view-board[data-phone] .bd-lane { min-height: 0; }
     #view-board[data-phone] .bd-scrim { align-items: flex-end; padding: 0; }
-    #view-board[data-phone] .bd-dialog, #view-board[data-phone] .bd-dialog.bd-wide { max-width: none; max-height: 90vh; overflow-y: auto; border-radius: 16px 16px 0 0; border-bottom: 0;
+    #view-board[data-phone] .bd-dialog, #view-board[data-phone] .bd-dialog.bd-wide { max-width: none; max-height: 90vh; max-height: min(90dvh, calc(var(--vv-h, 100dvh) * .9)); overflow-y: auto; border-radius: 16px 16px 0 0; border-bottom: 0;
       padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
     #view-board[data-phone] .bd-dialoghead { flex-wrap: wrap; }
+    /* (That cap is what can be seen: vh counts the room under the address bar, and --vv-h is what the keyboard
+       leaves, see web-sheets.js.) The sheet is the one thing that scrolls: the list of picks is not a second
+       scroll box inside it, and the head, with the ×, stays at the top however far down the list goes. */
+    #view-board[data-phone] .bd-bands { max-height: none; overflow: visible; }
+    #view-board[data-phone] .bd-dialoghead { position: sticky; top: 0; z-index: 2; background: var(--surface); }
+    /* The foot's negative margin was cut for the desktop's 18px of padding; here the padding differs, and the
+       foot hung 2px out of the sheet. */
+    #view-board[data-phone] .bd-dialogfoot { margin-bottom: calc(-16px - env(safe-area-inset-bottom, 0px)); padding-bottom: calc(14px + env(safe-area-inset-bottom, 0px)); }
     /* The title, futures and the close don't fit on one row beside the hint, so the hint goes under them, as the
        trade-kind sheet does it, and the close stays at the right at a size a thumb can hit. Futures keeps its auto
        margin, which carries the close to the right with it; with no futures, the close keeps its own. The close's
@@ -253,7 +304,7 @@ style.textContent = `
     #view-board[data-phone] .bd-typeit input { order: 1; }
     #view-board[data-phone] .bd-typeit select { order: 2; }
     #view-board[data-phone] .bd-typeit button { order: 3; min-height: 40px; }
-    #view-board[data-phone] .bd-dialog :is(input[type="text"], textarea) { font-size: 16px; }
+    #view-board[data-phone] .bd-dialog :is(input[type="text"], textarea, select) { font-size: 16px; }
     #view-board[data-phone] .bd-chip { min-height: 32px; padding: 0 10px; font-size: .8rem; }
 
     /* ---- Tryouts: sessions behind a button, the round or the players ---- */
@@ -293,10 +344,29 @@ style.textContent = `
     /* Who sits out can run long, so it takes its own line under the round, and ‹ › stay together at the right of the title row. */
     #view-tryout[data-phone] .ty-rhead .ty-bench { order: 9; flex-basis: 100%; }
     #view-tryout[data-phone] .ty-hint { display: none; }
-    #view-tryout[data-phone] .ty-add { flex-basis: 100%; }
-    #view-tryout[data-phone] .ty-qin { width: 100%; box-sizing: border-box; font-size: 16px; }
+    /* min-width 0, and a search box with no width of its own: a text box is otherwise as wide
+       as twenty letters whatever the screen, which pushed the line past the edge at 360. */
+    #view-tryout[data-phone] .ty-add { flex-basis: 100%; min-width: 0; }
+    /* The Longlist button and the search box share the line; either one's list is as wide as
+       the line and no wider, so it cannot hang off the side of a narrow phone. */
+    #view-tryout[data-phone] .ty-qin { flex: 1 1 0; min-width: 0; width: 0; min-height: 40px; box-sizing: border-box; font-size: 16px; }
+    #view-tryout[data-phone] button.ty-llbtn { min-height: 40px; padding: 0 12px; font-size: .82rem; }
+    #view-tryout[data-phone] .ty-results { left: 0; right: 0; width: auto; max-width: none; max-height: 50vh; max-height: max(96px, min(50dvh, calc(var(--vv-h, 100dvh) - 230px))); overscroll-behavior: contain; }
+    #view-tryout[data-phone] button.ty-result { min-height: 44px; align-items: center; }
+    #view-tryout[data-phone] button.ty-result:not([data-pick]) { grid-template-columns: minmax(0,1fr) 44px 60px 70px; }
+    #view-tryout[data-phone] .ty-pickrow > button.ty-result { grid-template-columns: minmax(0,1fr) 60px 62px; }
+    #view-tryout[data-phone] .ty-pickrow .mm { display: none; }
+    #view-tryout[data-phone] .ty-pickrow .nm { align-items: center; }
+    #view-tryout[data-phone] button.ty-unv { width: 40px; font-size: 18px; }
+    #view-tryout[data-phone] input.ty-llq { min-height: 40px; font-size: 16px; }
     #view-tryout[data-phone] .ty-note { font-size: 16px; }
     #view-tryout[data-phone] button.ty-pin, #view-tryout[data-phone] button.ty-leave { height: 36px; padding: 0 12px; font-size: .78rem; }
+    /* Scout opens the rating sheet, so it is as tall as the other things a finger presses on a card. */
+    #view-tryout[data-phone] button.ty-scout { height: 36px; padding: 0 14px; font-size: .78rem; }
+    /* So are the list button, Invite to next and the DND call beside and below it. */
+    #view-tryout[data-phone] button.ty-sl, #view-tryout[data-phone] button.ty-inv { height: 36px; padding: 0 10px; font-size: .78rem; }
+    #view-tryout[data-phone] button.ty-v { height: 36px; padding: 0 14px; font-size: .78rem; }
+    #view-tryout[data-phone] .ty-acts { gap: 6px; }
     #view-tryout[data-phone] .ty-dot { width: 28px; height: 28px; }
 
     /* ---- Draft ---- */
@@ -342,6 +412,6 @@ style.textContent = `
     #view-invites[data-phone] .iv-peek { flex-basis: 100%; min-height: 40px; margin: -8px 0 -10px; padding: 0; text-align: left; }
     #view-invites[data-phone] .iv-peek:hover { border-color: transparent; background: transparent; }
     #view-invites[data-phone] .iv-fields { grid-template-columns: 1fr; }
-    #view-invites[data-phone] :is(.iv-fields input, #iv-template) { font-size: 16px; }
+    #view-invites[data-phone] :is(.iv-fields input, #iv-template, .iv-msg) { font-size: 16px; }
   }`;
 document.head.appendChild(style);

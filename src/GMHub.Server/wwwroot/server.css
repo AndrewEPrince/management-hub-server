@@ -406,7 +406,8 @@ button.tier.on[style*="--tierc"] { color: var(--tierc); border-color: color-mix(
    status or the Add button onto two lines. */
 .res .nm { font-size: .8rem; font-weight: 550; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .res .meta, .res button { flex: none; white-space: nowrap; }
-.res.no { opacity: .55; }
+/* a player already on this person's own list: named, with nothing to press */
+.res.have .nm { color: var(--dim); }
 .team .res button { height: 24px; padding: 0 8px; font-size: .7rem; border-radius: 7px; }
 
 .split { display: grid; grid-template-columns: 272px minmax(0, 1fr); min-height: 470px; }
@@ -419,6 +420,15 @@ button.tier.on[style*="--tierc"] { color: var(--tierc); border-color: color-mix(
 .team button.li.sel { background: var(--accent-bg); box-shadow: inset 2px 0 0 var(--accent); color: var(--text); }
 .team button.li .nm { font-size: .84rem; font-weight: 550; color: inherit; }
 .li small { display: block; color: var(--faint); font-size: .72rem; }
+/* "Assigned to you": on a player the GM or an AGM gave this scout, in the list and on the rating sheet */
+.asg { color: var(--accent-soft); font-size: .72rem; font-weight: 550; white-space: nowrap; }
+.li small.asg { color: var(--accent-soft); }
+.pane .pname { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+/* taking a self-added player off the list: quiet, above previous / next */
+.dropline { gap: 4px 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.dropline .meta { flex: 1 1 14ch; min-width: 0; }
+.team button.quiet { height: 28px; padding: 0 10px; border: 1px solid var(--line-strong); border-radius: 8px; background: rgba(var(--tint), .04); color: var(--text-2); font-size: .74rem; font-weight: 550; white-space: nowrap; }
+.team button.quiet:hover:not(:disabled) { color: var(--text); border-color: rgba(var(--tint), .16); background: rgba(var(--tint), .08); }
 .st { display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border: 1px solid var(--line-strong); border-radius: 6px; background: rgba(var(--tint), .04); color: var(--dim); font-size: .62rem; font-weight: 650; letter-spacing: .02em; white-space: nowrap; line-height: 1; }
 .st.done { color: var(--ok); border-color: var(--ok-ln); background: var(--ok-bg); }
 .st.part { color: var(--warn); border-color: var(--warn-ln); background: var(--warn-bg); }
@@ -457,7 +467,11 @@ button.tier.on[style*="--tierc"] { color: var(--tierc); border-color: color-mix(
 
 /* the phone's sliders */
 .slide { display: flex; flex-direction: column; gap: 4px; }
-.slide > .row { justify-content: space-between; color: var(--dim); font-size: .8rem; font-weight: 600; }
+.slide > .row { justify-content: space-between; color: var(--dim); font-size: .8rem; font-weight: 600; flex-wrap: nowrap; }
+/* A criterion's name is the GM's own and can be long: it wraps in its own column, and the
+   rating and "undo" stay on the right. */
+.slide > .row > .what { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.slide > .row > .row { flex: none; flex-wrap: nowrap; }
 .slide output { font-size: 1.05rem; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; min-width: 2ch; text-align: right; }
 /* The dash is the only words that say a category is unrated, so it and the 1/10 ticks keep to
    --faint: --ghost is too pale to read in either theme. */
@@ -470,6 +484,24 @@ input[type=range]::-webkit-slider-thumb { appearance: none; width: 22px; height:
 input[type=range].unset { accent-color: var(--faint); }
 input[type=range].unset::-webkit-slider-thumb { background: var(--faint); box-shadow: none; }
 .ticks { display: flex; justify-content: space-between; color: var(--faint); font-size: .62rem; padding: 0 6px; }
+/* The scouts' sliders are rating-slider.js, moved only by the circle. Its 1 and 10 sit close
+   under the line, and on a phone the rows are drawn tighter, so the notes box under the last
+   slider is on the screen, or a short scroll away, instead of a whole screen further down. */
+.slide { gap: 0; }
+.slide rating-slider + .ticks { margin-top: -5px; pointer-events: none; }
+@media (max-width: 760px) {
+  .pane { gap: 8px; padding: 10px 16px 14px; }
+  .pane h2 { font-size: 1.15rem; }
+  .slide rating-slider + .ticks { margin-top: -9px; }
+}
+/* On a phone the finds are part of the page, under the box, pushing the list down. Floating over the list they
+   were cut off at the foot of the card, which is only as tall as the list: a scout with one player saw one find
+   and a half, and could not reach the Add buttons below. */
+@media (max-width: 760px) {
+  .results { position: static; max-height: 50vh; max-height: 50dvh; overscroll-behavior: contain; box-shadow: none; }
+  .res { min-height: 40px; }
+  .add input { min-height: 40px; }
+}
 .team button.back { height: auto; border: 0; padding: 4px 6px 4px 0; background: none; color: var(--accent); font-size: .84rem; align-self: flex-start; }
 .team button.back:hover:not(:disabled) { background: none; color: var(--accent-soft); }
 @media (max-width: 760px) { main.wide { padding: 20px 12px 60px; } .prog { display: none; } .who .va { display: none; } }
@@ -576,4 +608,10 @@ input[type=range].unset::-webkit-slider-thumb { background: var(--faint); box-sh
 }
 :root.gm-has-backdrop .phone-team > button.go:hover:not(:disabled) {
   background: linear-gradient(var(--accent-bg), var(--accent-bg)), linear-gradient(var(--accent-bg), var(--accent-bg)), rgb(var(--surface-rgb));
+}
+
+/* On a phone every box typed in or picked from is 16px. An iPhone zooms the whole page in when a smaller one is
+   tapped and leaves it zoomed, which pushes the right-hand side of everything off the screen. */
+@media (max-width: 760px) {
+  input[type=text], select, textarea, .add input, .scoutapp textarea, .team select, .phone-team .line select, .phone-team .va-phone select { font-size: 16px; }
 }

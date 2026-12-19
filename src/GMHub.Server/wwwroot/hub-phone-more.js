@@ -11,6 +11,8 @@
 // Player profiles are not offered on a phone at all: those are set on a computer.
 
 import { colorTierAt } from "./tier-colors.js";
+// The Settings section that is open is kept through a reload (see hub-stay.js).
+import { keep, kept } from "./web-stay.js";
 
 const PHONE = window.matchMedia("(max-width: 760px)");
 
@@ -110,6 +112,8 @@ function watch(name, run) {
     if (h === "My franchise") return block.querySelector("select")?.selectedOptions?.[0]?.textContent ?? "";
     if (h === "Off season") return box?.checked ? "On" : "Off";
     if (h === "Franchise logo") return block.dataset.brand ? "Shown on every page" : "None yet";
+    // How many criteria scouts rate on (hub-criteria.js writes it on the section).
+    if (h === "Scouting") return block.dataset.criteria ?? "";
     if (h === "Theme") return document.documentElement.dataset.theme === "light" ? "Light" : "Dark";
     if (h === "Backdrop") {
       // The GM sees the chosen kind's button; everyone else sees "The GM has chosen <b>…</b>".
@@ -123,11 +127,23 @@ function watch(name, run) {
     return "";
   };
 
+  // The open section by its heading, which is what is kept through a reload. The sections
+  // are numbered afresh each time (below) and more arrive as the page loads, so a number
+  // alone would come to mean another section; the heading always means the same one. A
+  // section this person is not shown (the GM's, for an AGM) is simply never found: the menu
+  // stays.
+  const titleOf = (block) => block?.querySelector("h2")?.textContent.trim() ?? "";
+  let openTitle = typeof kept("ph-settings") === "string" ? kept("ph-settings") : null;
+
   function run() {
     // Re-built each time: the hub fills these sections in as it loads them.
     const list = blocks();
-    const open = view.dataset.pmOpen ?? null;
     list.forEach((b, i) => { b.dataset.pmId = String(i); });
+    if (openTitle) {
+      const block = list.find((b) => titleOf(b) === openTitle);
+      if (block) view.dataset.pmOpen = block.dataset.pmId; else delete view.dataset.pmOpen;
+    }
+    const open = view.dataset.pmOpen ?? null;
     if (open != null && !list.some((b) => b.dataset.pmId === open)) delete view.dataset.pmOpen;
     back.hidden = view.dataset.pmOpen == null;
     say(label, list.find((b) => b.dataset.pmId === view.dataset.pmOpen)?.querySelector("h2")?.textContent ?? "");
@@ -142,13 +158,18 @@ function watch(name, run) {
       const text = el("span", "pm-it");
       text.append(el("b", null, b.querySelector("h2")?.textContent ?? ""), el("small", null, summary(b)));
       item.append(text, el("i", null, "›"));
-      item.addEventListener("click", () => { view.dataset.pmOpen = item.dataset.pmId; run(); document.getElementById("content").scrollTop = 0; });
+      item.addEventListener("click", () => {
+        view.dataset.pmOpen = item.dataset.pmId;
+        openTitle = titleOf(b) || null;
+        keep("ph-settings", openTitle);
+        run(); document.getElementById("content").scrollTop = 0;
+      });
       menu.append(item);
     }
     const note = el("p", "pm-note", "Column presets and profile layouts are set on a computer.");
     menu.append(note);
   }
-  backBtn.addEventListener("click", () => { delete view.dataset.pmOpen; run(); });
+  backBtn.addEventListener("click", () => { delete view.dataset.pmOpen; openTitle = null; keep("ph-settings", null); run(); });
 
   watch("settings", run);
 })();
@@ -260,10 +281,19 @@ style.textContent = `
     .pc-panel, .sc-panel { width: 100%; min-height: 100%; border: 0; border-radius: 0; box-shadow: none;
       padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
     .sc-panel { padding: max(14px, env(safe-area-inset-top, 0px)) 14px max(28px, env(safe-area-inset-bottom, 0px)); }
-    button.sc-close { width: 40px; height: 40px; }
+    /* Full screen, these cards are two or three screens long, and their only way out was at the very top. The
+       close is pinned to the corner of the screen instead, so it is there however far down the card is read. The
+       backdrop's blur goes (the card covers it whole): a blurred box would hold the pinned button to itself, and
+       it would scroll away with the rest. The heads leave room so nothing runs under the button. */
+    .pc-scrim, .sc-scrim { backdrop-filter: none; overscroll-behavior: contain; }
+    .pc-panel, .sc-panel { animation: none; transform: none; }
+    .pc-panel button.pc-close, .sc-panel button.sc-close { position: fixed; z-index: 3; top: calc(8px + var(--vv-top, 0px) + env(safe-area-inset-top, 0px)); right: calc(10px + env(safe-area-inset-right, 0px));
+      width: 40px; height: 40px; min-height: 0; padding: 0; display: grid; place-items: center; border-radius: 50%; border: 1px solid var(--line-strong);
+      background: var(--raised); color: var(--text-2); box-shadow: var(--shadow-pop); font-size: 15px; line-height: 1; }
+    .pc-panel .pv-head, .sc-panel .sc-head { padding-right: 48px; }
     .pc-panel .pv-main { padding: 14px 14px 40px; }
     .pc-panel .pv-top { grid-template-columns: 1fr; gap: 14px; }
     .pc-panel .pv-block, .sc-panel table { overflow-x: auto; display: block; }
-    button.pc-close { min-height: 40px; padding: 0 14px; font-size: .9rem; }
+    .sc-panel .sc-seasons, .sc-panel table, .pc-panel .pv-block { overscroll-behavior-x: contain; }
   }`;
 document.head.appendChild(style);

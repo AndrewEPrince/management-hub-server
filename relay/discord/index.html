@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2307090b'/%3E%3Cpath d='M22 12a7 7 0 1 0 1 6h-6' fill='none' stroke='%2343d6e7' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <title>GM Hub sign-in</title>
 <!--
   The GM Hub sign-in relay.
@@ -13,49 +15,112 @@
   every GM's own server. So every GM Hub Server asks Discord to send people HERE, and this page
   passes them on to the server their login started from.
 
-  It is one static page. It keeps nothing, sends nothing anywhere except the browser itself to
+  It is one static page. It sends nothing anywhere except the browser itself, to Discord or to
   that server, and loads no other file. What passes through is a one-time code that is useless
   without a second secret which never leaves the server that began the login - so this page
   cannot sign anyone in, and neither can anyone reading its address bar.
 
-  The server's address rides in Discord's "state" value, after a dot. A login link someone
-  else made could name a server you did not mean to visit, so the first time a server is seen
-  in this browser the page stops and says where it is about to send you.
+  A login passes through twice:
+
+  OUT. The server sends the browser here first ("?start=1"), and this page sends it on to
+  Discord. The browser says which page it came from, and a page cannot lie about that. When it
+  came from the very server the login names, this browser notes that the login began there.
+
+  BACK. Discord sends the browser here with its reply, and this page passes it to the server.
+  The server's address rides in Discord's "state" value, after a dot. When the note from the
+  way out matches, nobody is asked anything and nothing is shown.
+
+  A login link someone else made - one sent in a message, say - never passed through on the way
+  out, so there is no note. It could name a server you did not mean to visit, so then the page
+  stops and says where it is about to send you. The same happens for a server too old to send
+  people out this way, the first time it is seen in a browser, and when the reply lands in a
+  different browser from the one that began.
+
+  Nothing shows unless there is something to ask or to explain: the page starts empty, in the
+  server's own dark colours, and is usually gone before it could be seen.
 -->
 <style>
-  :root { --bg: #0d1013; --surface: #14181d; --line: #242b32; --text: #e7ebee; --dim: #8a949c; --accent: #5b8cff; --warn: #d3a13f; }
-  @media (prefers-color-scheme: light) {
-    :root { --bg: #f4f5f7; --surface: #ffffff; --line: #d7dbe0; --text: #15191d; --dim: #5d6770; --accent: #2f5fd0; --warn: #8a6100; }
-  }
+  :root { --bg: #07090b; --surface: #121518; --line: rgba(255, 255, 255, 0.07); --line-strong: rgba(255, 255, 255, 0.11);
+    --text: #f5f7f8; --text-2: #dfe3e5; --dim: #8b9299; --faint: #5d656d; --accent: #43d6e7; --accent-soft: #70f0ef;
+    --accent-bg: rgba(67, 214, 231, 0.12); --accent-ln: rgba(67, 214, 231, 0.32); }
   * { box-sizing: border-box; }
-  body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 16px;
-    background: var(--bg); color: var(--text); font: 15px/1.5 Arial, Helvetica, sans-serif; }
-  main { width: 100%; max-width: 440px; padding: 26px 26px 22px; background: var(--surface);
-    border: 1px solid var(--line); border-radius: 8px; }
-  h1 { margin: 0 0 6px; font-size: 19px; font-weight: 600; text-wrap: balance; }
-  p { margin: 0 0 12px; color: var(--dim); }
-  .where { margin: 14px 0 16px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 5px;
-    background: var(--bg); color: var(--text); font-size: 16px; overflow-wrap: anywhere; }
-  .warn { color: var(--warn); }
-  .row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
-  button { font: inherit; padding: 8px 16px; border-radius: 5px; cursor: pointer; border: 1px solid var(--line);
-    background: none; color: var(--text); }
-  button.go { background: var(--accent); border-color: var(--accent); color: #fff; }
+  [hidden] { display: none !important; }
+  html { background: var(--bg); -webkit-text-size-adjust: 100%; }
+  body { margin: 0; min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: 16px;
+    background: radial-gradient(circle at 58% -15%, rgba(67, 214, 231, 0.08), transparent 28rem), var(--bg);
+    color: var(--text); font: 16px/1.45 Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    letter-spacing: -0.01em; }
+  main { width: 100%; max-width: 420px; display: flex; flex-direction: column; align-items: center; gap: 14px;
+    padding: 30px 28px 26px; text-align: center; border: 1px solid var(--line); border-radius: 14px;
+    background: linear-gradient(150deg, rgba(255, 255, 255, .017), transparent 48%), var(--surface);
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.28); }
+  .brand { display: flex; align-items: center; gap: 9px; color: var(--accent); font-size: .72rem; font-weight: 750;
+    letter-spacing: .12em; text-transform: uppercase; }
+  .brand svg { width: 26px; height: 26px; border: 1px solid var(--line-strong); border-radius: 7px; }
+  h1 { margin: 0; font-size: 1.5rem; line-height: 1.15; letter-spacing: -0.04em; font-weight: 700; text-wrap: balance; }
+  p { margin: 0; color: var(--dim); font-size: .92rem; text-wrap: pretty; overflow-wrap: anywhere; }
+  p b { color: var(--text); font-weight: 600; }
+  button { font: inherit; cursor: pointer; }
   button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  label { display: flex; gap: 8px; align-items: center; color: var(--dim); font-size: 13.5px; }
+  button.go { width: 100%; min-height: 44px; margin-top: 6px; padding: 9px 16px; border: 1px solid var(--accent-ln);
+    border-radius: 10px; background: var(--accent-bg); color: var(--accent-soft); font-size: .9rem; font-weight: 600;
+    overflow-wrap: anywhere; transition: .15s ease; }
+  button.go:hover { background: rgba(67, 214, 231, .2); }
+  button.quiet { min-height: 32px; padding: 4px 8px; border: 0; background: none; color: var(--faint); font-size: .8rem; }
+  button.quiet u { color: var(--dim); text-underline-offset: 2px; }
+  button.quiet:hover u { color: var(--text-2); }
+  @media (max-width: 380px) { main { padding: 24px 18px 20px; } h1 { font-size: 1.35rem; } }
 </style>
 </head>
 <body>
-<main id="page"><h1>Signing you in…</h1></main>
+<main id="page" hidden></main>
+<noscript><p>This page passes a Discord sign-in back to your GM Hub server, and needs JavaScript to do it.
+Turn JavaScript on, then go back to your server's page and press “Log in with Discord” again.</p></noscript>
 <script>
 (() => {
+  // The GM Hub application at Discord, and this page's own address as Discord has it listed.
+  // The link to Discord is built here from these and nothing else: this page never takes an
+  // address to send people to, so it cannot be made to send them anywhere but Discord.
+  const AUTHORIZE = "https://discord.com/oauth2/authorize";
+  const CLIENT_ID = "1577624993041350697";
+  const REDIRECT = "https://andreweprince.github.io/management-hub-server/discord/";
+
   const page = document.getElementById("page");
-  const show = (title, lines) => {
-    page.textContent = "";
-    const h = document.createElement("h1");
-    h.textContent = title;
-    page.append(h);
-    for (const line of lines) { const p = document.createElement("p"); p.textContent = line; page.append(p); }
+  const el = (tag, text, cls) => {
+    const made = document.createElement(tag);
+    if (text) made.textContent = text;
+    if (cls) made.className = cls;
+    return made;
+  };
+  // Every screen is the same card: the GM Hub mark, a heading, then whatever it has to say.
+  const show = (title, ...parts) => {
+    const brand = el("div", "", "brand");
+    brand.innerHTML = '<svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" fill="#07090b"/>'
+      + '<path d="M22 12a7 7 0 1 0 1 6h-6" fill="none" stroke="#43d6e7" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    brand.append("GM Hub");
+    page.replaceChildren(brand, el("h1", title), ...parts.map((part) => typeof part === "string" ? el("p", part) : part));
+    page.hidden = false;
+  };
+  // Leaving takes no time at all on a good day, and then nothing is shown. Only when the next
+  // page is slow to answer does this one say what is going on.
+  const leave = (to) => {
+    setTimeout(() => show("Signing you in…"), 800);
+    window.location.replace(to);
+  };
+
+  // An address as this page will use it, or null when it is not one it may send anyone to.
+  const OWN = ["localhost", "127.0.0.1", "[::1]"];
+  const place = (text) => {
+    const url = new URL(text);
+    const own = OWN.includes(url.hostname);
+    // A server behind a tunnel or proxy can believe its own address is plain http, because
+    // that is how the last hop reaches it. Anywhere but the person's own computer the reply
+    // is sent securely regardless: it is the same server, only ever more safely.
+    if (url.protocol === "http:" && !own) url.protocol = "https:";
+    // A secure address, or the person's own computer. Nothing else, and nothing tucked into it.
+    const fine = !url.username && !url.password
+      && (url.protocol === "https:" || (url.protocol === "http:" && own));
+    return fine ? { origin: url.origin, host: url.host, own } : null;
   };
 
   const query = new URLSearchParams(window.location.search);
@@ -66,68 +131,97 @@
   try {
     const packed = state.slice(state.indexOf(".") + 1).replace(/-/g, "+").replace(/_/g, "/");
     const bytes = Uint8Array.from(atob(packed), (c) => c.charCodeAt(0));
-    const url = new URL(new TextDecoder().decode(bytes));
-    const own = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
-    // A server behind a tunnel or proxy can believe its own address is plain http, because
-    // that is how the last hop reaches it. Anywhere but the person's own computer the reply
-    // is sent securely regardless: it is the same server, only ever more safely.
-    if (url.protocol === "http:" && !own) url.protocol = "https:";
-    // A secure address, or the person's own computer. Nothing else, and nothing tucked into it.
-    const fine = state.includes(".") && !url.username && !url.password
-      && (url.protocol === "https:" || (url.protocol === "http:" && own));
-    if (fine) server = { origin: url.origin, host: url.host, own };
+    if (state.includes(".")) server = place(new TextDecoder().decode(bytes));
   } catch { /* not a state this page understands */ }
 
-  if (!server) {
-    show("This sign-in link is not complete", [
-      "It does not say which GM Hub server it belongs to.",
-      "Go back to the server's page and press “Log in with Discord” again.",
-    ]);
+  const incomplete = () => show("This sign-in link is not complete",
+    "It does not say which GM Hub server it belongs to.",
+    "Go back to your server's page and press “Log in with Discord” again.");
+  if (!server) { incomplete(); return; }
+
+  // What this browser remembers, if it is allowed to remember anything. Where it is not (some
+  // private modes), nothing breaks: the person is asked instead.
+  const read = (key) => {
+    try { const kept = JSON.parse(localStorage.getItem(key) ?? "[]"); return Array.isArray(kept) ? kept : []; }
+    catch { return []; }
+  };
+  const write = (key, list) => { try { localStorage.setItem(key, JSON.stringify(list)); } catch { /* asked next time */ } };
+
+  // Logins this browser began at their own server and has not finished: the note made on the
+  // way out. Kept where every tab can read it, because the reply can land in another tab.
+  const STARTED = "gmhub-relay-started";
+  const LIFE = 10 * 60 * 1000;   // as long as a server keeps a login waiting
+  const started = () => read(STARTED).filter((s) => s && typeof s.state === "string" && typeof s.origin === "string"
+    && typeof s.at === "number" && Math.abs(Date.now() - s.at) < LIFE);
+
+  // Servers this browser has been sent to on this person's say-so: only pressing Continue on
+  // the question below adds one. A login passed on without the question adds nothing, or a
+  // page could put itself here by beginning a login nobody asked for.
+  const KNOWN = "gmhub-relay-servers";
+  const known = read(KNOWN);
+  const remember = () => {
+    if (!known.includes(server.origin)) write(KNOWN, [...known, server.origin].slice(-20));
+  };
+
+  // ---- on the way out: from the server to Discord ----
+  const reply = query.has("code") || query.has("error");
+  if (query.get("start") === "1" && !reply) {
+    const challenge = query.get("code_challenge") ?? "";
+    // Only the two values a server makes for a login, in the shape it makes them.
+    if (!/^[A-Za-z0-9_-]{43}$/.test(challenge) || !/^[A-Za-z0-9_.-]{1,1024}$/.test(state)) { incomplete(); return; }
+
+    // Did the browser come here from the server this login names? Its address is read the
+    // same way as the one in the state, so a server that calls itself plain http still matches.
+    let fromThere = false;
+    try { fromThere = place(document.referrer)?.origin === server.origin; } catch { /* it did not say */ }
+    if (fromThere) write(STARTED, [...started(), { state, origin: server.origin, at: Date.now() }].slice(-5));
+
+    // A login that came from anywhere else still goes on to Discord. It only leaves no note,
+    // so on the way back the person is asked where they meant to go.
+    leave(`${AUTHORIZE}?${new URLSearchParams({
+      client_id: CLIENT_ID, response_type: "code", scope: "identify", prompt: "consent",
+      redirect_uri: REDIRECT, state, code_challenge: challenge, code_challenge_method: "S256",
+    })}`);
     return;
   }
 
+  // ---- on the way back: from Discord to the server ----
   // Only what Discord sent is passed on, by name.
   const pass = new URLSearchParams();
   for (const name of ["code", "state", "error", "error_description"])
     if (query.has(name)) pass.set(name, query.get(name));
-  const go = () => window.location.replace(`${server.origin}/auth/discord/callback?${pass}`);
+  const go = () => leave(`${server.origin}/auth/discord/callback?${pass}`);
 
-  // Servers this browser has already been sent to, on this person's say-so.
-  const KEY = "gmhub-relay-servers";
-  let known = [];
-  try { known = JSON.parse(localStorage.getItem(KEY) ?? "[]"); } catch { known = []; }
-  if (!Array.isArray(known)) known = [];
+  // This very login, begun at this very server, in this browser, and answered by Discord: a
+  // visit that carries no answer is not one, and does not use the note. The note is used once.
+  const notes = started();
+  const begun = reply && notes.some((s) => s.state === state && s.origin === server.origin);
+  if (begun) write(STARTED, notes.filter((s) => s.state !== state));
 
-  if (server.own || known.includes(server.origin)) { go(); return; }
+  if (server.own || begun || known.includes(server.origin)) { go(); return; }
 
-  show("Finish signing in", ["Discord has confirmed who you are. You are about to be signed in to this GM Hub server:"]);
-  const where = document.createElement("div");
-  where.className = "where";
-  where.textContent = server.host;
-  const check = document.createElement("p");
-  check.className = "warn";
-  check.textContent = "Only continue if this is the server you meant to sign in to.";
-  const keep = document.createElement("label");
-  const box = document.createElement("input");
-  box.type = "checkbox";
-  box.checked = true;
-  keep.append(box, "Don't ask again for this server");
-  const row = document.createElement("div");
-  row.className = "row";
-  const yes = document.createElement("button");
-  yes.className = "go";
-  yes.textContent = "Continue";
-  const no = document.createElement("button");
-  no.textContent = "Cancel";
-  row.append(yes, no);
-  page.append(where, check, keep, row);
-
-  yes.addEventListener("click", () => {
-    if (box.checked) { try { localStorage.setItem(KEY, JSON.stringify([...known, server.origin].slice(-20))); } catch { /* asked again next time */ } }
-    go();
-  });
-  no.addEventListener("click", () => show("Sign-in cancelled", ["Nothing was sent to that server. You can close this tab."]));
-  yes.focus();
+  // Nothing says this login began at that server in this browser, so say where it leads and
+  // let the person decide. Either answer can be changed: neither screen is a dead end.
+  const ask = () => {
+    const where = el("p");
+    where.append("You're signing in to ", el("b", server.host), ".");
+    const yes = el("button", `Continue to ${server.host}`, "go");
+    const no = el("button", "", "quiet");
+    no.append("Not the server you expected? ", el("u", "Cancel"));
+    yes.addEventListener("click", () => { remember(); go(); });
+    no.addEventListener("click", () => {
+      const nothing = el("p");
+      nothing.append("Nothing was sent to ", el("b", server.host), ". You can close this tab.");
+      const back = el("button", "", "quiet");
+      back.append("Pressed it by mistake? ", el("u", "Go back"));
+      back.addEventListener("click", ask);
+      show("Sign-in cancelled", nothing, back);
+      back.focus();
+    });
+    show("One more step", where, yes, no);
+    yes.focus();
+  };
+  ask();
 })();
 </script>
 </body>

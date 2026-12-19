@@ -85,6 +85,14 @@ public sealed class DndTests : IDisposable
         await browser.GetAsync($"/auth/discord/callback?code=a-code&state={Uri.EscapeDataString(state!)}");
     }
 
+    /// <summary>Puts pool players on this person's own scouting list, as their search does: a
+    /// scout's list starts empty, and they can rate only who is on it.</summary>
+    private static async Task Take(HttpClient browser, params string[] rscIds)
+    {
+        foreach (var rscId in rscIds)
+            Assert.Equal(HttpStatusCode.OK, (await browser.PostAsJsonAsync("/api/scout/add", new { rscId })).StatusCode);
+    }
+
     private async Task<HttpClient> Joined(DiscordUser user, string? role = null, params long[] tiers)
     {
         var browser = Browser();
@@ -186,22 +194,23 @@ public sealed class DndTests : IDisposable
     public async Task ToAScout_ADndPlayerIsOutsideTheirTiers()
     {
         var dace = await Joined(Dace, tiers: Elite);
+        await Take(dace, "R1");
         Assert.Contains("Kestrel", await ScoutSees(dace));
 
         await MarkKestrelDnd();
 
         Assert.DoesNotContain("Kestrel", await ScoutSees(dace));
-        var hit = (await Json(await dace.GetAsync("/api/scout/search?q=kes"))).GetProperty("results")[0];
-        Assert.Equal("notyours", hit.GetProperty("state").GetString());
+        // Not found by the search at all, exactly as a player outside their tiers is not.
+        Assert.Equal(0, (await Json(await dace.GetAsync("/api/scout/search?q=kes"))).GetProperty("results").GetArrayLength());
         Assert.Equal(HttpStatusCode.Forbidden, (await dace.PostAsJsonAsync("/api/scout/add", new { rscId = "R1" })).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound,
             (await dace.PostAsJsonAsync("/api/scout/rating", new { entryId = _kestrel, category = "possession", value = 5 })).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await dace.GetAsync($"/api/scout/history/{_kestrel}")).StatusCode);
 
         // A DND player not on the longlist cannot be put there by a scout either.
+        Assert.Equal(1, (await Json(await dace.GetAsync("/api/scout/search?q=wren"))).GetProperty("results").GetArrayLength());
         await _gm.PostAsJsonAsync("/api/dnd", new { rscId = "R2", reason = "Asked not to be drafted" });
-        var wren = (await Json(await dace.GetAsync("/api/scout/search?q=wren"))).GetProperty("results")[0];
-        Assert.Equal("notyours", wren.GetProperty("state").GetString());
+        Assert.Equal(0, (await Json(await dace.GetAsync("/api/scout/search?q=wren"))).GetProperty("results").GetArrayLength());
         Assert.Equal(HttpStatusCode.Forbidden, (await dace.PostAsJsonAsync("/api/scout/add", new { rscId = "R2" })).StatusCode);
 
         // Taken off, they are back.

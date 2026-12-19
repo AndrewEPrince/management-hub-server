@@ -122,13 +122,26 @@ public sealed class ScoutingTests : IDisposable
         => (await Json(await browser.GetAsync("/api/scout"))).GetProperty("players")
             .EnumerateArray().Select(p => p.GetProperty("name").GetString()!).ToArray();
 
+    /// <summary>Puts a pool player on this person's own list, by searching as the page does.</summary>
+    private static async Task Take(HttpClient browser, string rscId)
+        => Assert.Equal(HttpStatusCode.OK, (await browser.PostAsJsonAsync("/api/scout/add", new { rscId })).StatusCode);
+
     // ---- what a scout is shown ----
 
     [Fact]
-    public async Task AScoutSeesOnlyLonglistPlayersInTheirTiers()
+    public async Task AScoutsListStartsEmpty_AndHoldsOnlyWhatTheyAdd_InsideTheirTiers()
     {
         var eliteOnly = await Scout(Dace, Elite);
         var both = await Scout(Rook, Elite, Veteran);
+
+        // Kestrel and Halcyard are on the longlist, in their tiers, and neither scout is shown them.
+        Assert.Empty(await Names(eliteOnly));
+        Assert.Empty(await Names(both));
+
+        await Take(eliteOnly, "R1");
+        await Take(both, "R1");
+        await Take(both, "R3");
+        Assert.Equal(HttpStatusCode.Forbidden, (await eliteOnly.PostAsJsonAsync("/api/scout/add", new { rscId = "R3" })).StatusCode);
 
         Assert.Equal(["Kestrel"], await Names(eliteOnly));
         Assert.Equal(["Halcyard", "Kestrel"], await Names(both));
@@ -138,6 +151,8 @@ public sealed class ScoutingTests : IDisposable
     public async Task AScoutIsNeverSentATierOrAnMmr()
     {
         var both = await Scout(Rook, Elite, Veteran);
+        await Take(both, "R1");
+        await Take(both, "R3");
 
         var page = (await Json(await both.GetAsync("/api/scout"))).GetRawText();
         var search = (await Json(await both.GetAsync("/api/scout/search?q=al"))).GetRawText();
@@ -169,6 +184,8 @@ public sealed class ScoutingTests : IDisposable
     {
         var dace = await Scout(Dace, Elite);
         var rook = await Scout(Rook, Elite);
+        await Take(dace, "R1");
+        await Take(rook, "R1");
         await rook.PostAsJsonAsync("/api/scout/rating", new { entryId = _kestrel, category = "possession", value = 9 });
         await rook.PostAsJsonAsync("/api/scout/note", new { entryId = _kestrel, note = "ROOK-PRIVATE-NOTE" });
 
@@ -203,6 +220,13 @@ public sealed class ScoutingTests : IDisposable
     [Fact]
     public async Task TheGmScoutsEveryTierTheFranchiseHas_AndNoOthers()
     {
+        // The GM's own list starts empty too, and takes players from both of the franchise's tiers.
+        Assert.Empty(await Names(_gm));
+
+        await Take(_gm, "R1");
+        await Take(_gm, "R3");
+        Assert.Equal(HttpStatusCode.Forbidden, (await _gm.PostAsJsonAsync("/api/scout/add", new { rscId = "R4" })).StatusCode);
+
         Assert.Equal(["Halcyard", "Kestrel"], await Names(_gm));
     }
 
@@ -213,6 +237,8 @@ public sealed class ScoutingTests : IDisposable
     {
         var dace = await Scout(Dace, Elite);
         var rook = await Scout(Rook, Elite);
+        await Take(dace, "R1");
+        await Take(rook, "R1");
 
         await dace.PostAsJsonAsync("/api/scout/rating", new { entryId = _kestrel, category = "possession", value = 8 });
         await dace.PostAsJsonAsync("/api/scout/note", new { entryId = _kestrel, note = "Best first touch in the lobby." });
@@ -234,10 +260,12 @@ public sealed class ScoutingTests : IDisposable
     public async Task ARatingCanBeUndone()
     {
         var dace = await Scout(Dace, Elite);
+        await Take(dace, "R1");
         await dace.PostAsJsonAsync("/api/scout/rating", new { entryId = _kestrel, category = "personality", value = 6 });
 
         await dace.PostAsJsonAsync("/api/scout/rating", new { entryId = _kestrel, category = "personality", value = (long?)null });
 
+        // Still on their list with nothing rated: undoing a rating does not take the player away.
         var mine = (await Json(await dace.GetAsync("/api/scout"))).GetProperty("players")[0];
         Assert.Equal(JsonValueKind.Null, mine.GetProperty("ratings")[3].ValueKind);
     }
@@ -259,13 +287,45 @@ public sealed class ScoutingTests : IDisposable
     }
 
     [Fact]
+    public async Task AScoutCannotRateAPlayerWhoIsNotOnTheirList_ByGuessingTheId()
+    {
+        // Kestrel is on the longlist and in this scout's tier, but not on their list: guessing
+        // ids must not be a way to find out who the franchise is looking at.
+        var eliteOnly = await Scout(Dace, Elite);
+
+        var rating = await eliteOnly.PostAsJsonAsync("/api/scout/rating", new { entryId = _kestrel, category = "possession", value = 7 });
+        var note = await eliteOnly.PostAsJsonAsync("/api/scout/note", new { entryId = _kestrel, note = "should not save" });
+        var history = await eliteOnly.GetAsync($"/api/scout/history/{_kestrel}");
+        var nobody = await eliteOnly.PostAsJsonAsync("/api/scout/rating", new { entryId = 99999, category = "possession", value = 7 });
+
+        Assert.Equal(HttpStatusCode.NotFound, rating.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, note.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, history.StatusCode);
+        // Told apart from a player who does not exist by nothing at all.
+        Assert.Equal(await nobody.Content.ReadAsStringAsync(), await rating.Content.ReadAsStringAsync());
+        using var db = Db();
+        Assert.Equal(0, db.ExecuteScalar<long>("SELECT COUNT(*) FROM scout_ratings;"));
+        Assert.Equal(0, db.ExecuteScalar<long>("SELECT COUNT(*) FROM server_scout_players;"));
+    }
+
+    [Fact]
     public async Task TakingATierAway_TakesItsPlayersAwayAtOnce()
     {
         var dace = await Scout(Dace, Elite);
+        await Take(dace, "R1");
+        Assert.True((await dace.PostAsJsonAsync("/api/scout/rating", new { entryId = _kestrel, category = "possession", value = 4 })).IsSuccessStatusCode);
+        Assert.Equal(["Kestrel"], await Names(dace));
+
         await _gm.PostAsJsonAsync("/api/team/members/333/tiers", new { tierId = Elite, on = false });
 
         Assert.Empty(await Names(dace));
         Assert.Equal(HttpStatusCode.NotFound, (await dace.PostAsJsonAsync("/api/scout/rating", new { entryId = _kestrel, category = "possession", value = 7 })).StatusCode);
+
+        // Nothing was deleted: given the tier back, the player and the rating are there again.
+        await _gm.PostAsJsonAsync("/api/team/members/333/tiers", new { tierId = Elite, on = true });
+        var back = (await Json(await dace.GetAsync("/api/scout"))).GetProperty("players")[0];
+        Assert.Equal("Kestrel", back.GetProperty("name").GetString());
+        Assert.Equal(4, back.GetProperty("ratings")[0].GetInt64());
     }
 
     [Theory]
@@ -288,14 +348,19 @@ public sealed class ScoutingTests : IDisposable
     {
         var eliteOnly = await Scout(Dace, Elite);
 
-        async Task<string> State(string q) => (await Json(await eliteOnly.GetAsync($"/api/scout/search?q={q}")))
-            .GetProperty("results")[0].GetProperty("state").GetString()!;
+        async Task<JsonElement> Found(string q) => (await Json(await eliteOnly.GetAsync($"/api/scout/search?q={q}"))).GetProperty("results");
+        async Task<string> State(string q) => (await Found(q))[0].GetProperty("state").GetString()!;
 
-        Assert.Equal("listed", await State("kestrel"));
+        // Kestrel is on the longlist and Mossback is not: the search says the same of both.
+        Assert.Equal("ok", await State("kestrel"));
         Assert.Equal("ok", await State("mossback"));
-        // Halcyard IS on the longlist, but in a tier this scout does not cover: they are told
-        // only that this is not someone they can add.
-        Assert.Equal("notyours", await State("halcyard"));
+        // Halcyard IS on the longlist, but in a tier this scout does not cover: not found at all.
+        Assert.Equal(0, (await Found("halcyard")).GetArrayLength());
+
+        // Once added, a player is marked as on this scout's own list, and only then.
+        await Take(eliteOnly, "R1");
+        Assert.Equal("mine", await State("kestrel"));
+        Assert.Equal("ok", await State("mossback"));
     }
 
     [Fact]
@@ -310,13 +375,18 @@ public sealed class ScoutingTests : IDisposable
         Assert.Equal(HttpStatusCode.OK, added.StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, unknown.StatusCode);
-        Assert.Equal(["Kestrel", "Mossback"], await Names(eliteOnly));
+        Assert.Equal(["Mossback"], await Names(eliteOnly));
+        // The reply names the player's card, so the page can open them; and they are on the longlist now.
+        using var db = Db();
+        Assert.Equal(Entry(db, "R2"), (await Json(added)).GetProperty("id").GetInt64());
+        Assert.True((await Json(added)).GetProperty("added").GetBoolean());
     }
 
     [Fact]
     public async Task APlayersPastSeasonsComeWithAnAllSeasonsLine()
     {
         var dace = await Scout(Dace, Elite);
+        await Take(dace, "R1");
         using (var db = Db())
         {
             db.Execute(

@@ -86,6 +86,14 @@ public sealed class HubOnWebTests : IDisposable
         await browser.GetAsync($"/auth/discord/callback?code=a-code&state={Uri.EscapeDataString(state!)}");
     }
 
+    /// <summary>Puts pool players on this person's own scouting list, as their search does: a
+    /// scout's list starts empty, and they can rate only who is on it.</summary>
+    private static async Task Take(HttpClient browser, params string[] rscIds)
+    {
+        foreach (var rscId in rscIds)
+            Assert.Equal(HttpStatusCode.OK, (await browser.PostAsJsonAsync("/api/scout/add", new { rscId })).StatusCode);
+    }
+
     private async Task<HttpClient> Joined(DiscordUser user, string? role = null, params long[] tiers)
     {
         var browser = Browser();
@@ -150,16 +158,265 @@ public sealed class HubOnWebTests : IDisposable
         Assert.Contains("Draft eligible", longlist);
         Assert.Contains("ll-find", longlist);
         Assert.Contains("longlist.get", longlist);      // still the hub's page underneath
+        // Text being typed is kept through the pages' own refreshes: the bridge holds them back while someone types.
+        var drafts = await (await anyone.GetAsync(versioned + "scripts/web-drafts.js")).Content.ReadAsStringAsync();
+        Assert.Contains("export function whenQuiet", drafts);
+        Assert.Contains("export function typing", drafts);
+        var bridgeJs = await (await anyone.GetAsync(versioned + "scripts/bridge.js")).Content.ReadAsStringAsync();
+        Assert.Contains("./web-drafts.js", bridgeJs);
+        Assert.Contains("whenQuiet(\"reload\"", bridgeJs);
+        Assert.Contains("\"sync.finished\", \"live.reconnected\"", bridgeJs);
         // So is Tryouts: players left out or always in.
         var tryouts = await (await anyone.GetAsync(versioned + "scripts/tryout.js")).Content.ReadAsStringAsync();
         Assert.Contains("tryout.setLeftOut", tryouts);
         Assert.Contains("tryout.setAlwaysIn", tryouts);
         Assert.Contains("export function setTryoutCard", tryouts);
+        // A tryout card's Scout button opens the longlist's rating screen for that player.
+        Assert.Contains("data-scout=\"${p.seat}\"", tryouts);
+        Assert.Contains("scoutPlayer", tryouts);
+        Assert.Contains("export async function scoutPlayer", longlist);
+        // Its Invite to next button, and the longlist to add people from beside the search box.
+        Assert.Contains("data-invite=\"${p.seat}\"", tryouts);
+        Assert.Contains("tryout.inviteNext", tryouts);
+        Assert.Contains("tryout.uninvite", tryouts);
+        Assert.Contains("id=\"ty-ll\"", tryouts);
+        Assert.Contains("data-pick=\"${r.entryId}\"", tryouts);
+        // On a phone the small buttons on a card are tall enough to press, and neither list
+        // beside the search box is wider than the screen.
+        var offseason = await (await anyone.GetAsync(versioned + "scripts/web-offseason.js")).Content.ReadAsStringAsync();
+        Assert.Contains("button.ty-sl, #view-tryout[data-phone] button.ty-inv { height: 36px;", offseason);
+        Assert.Contains("button.ty-v { height: 36px;", offseason);
+        Assert.Contains(".ty-results { left: 0; right: 0; width: auto;", offseason);
 
         // A browser must ask before reusing a saved copy, or a fixed script goes unseen.
         Assert.True(screen.Headers.CacheControl?.NoCache);
         Assert.True((await anyone.GetAsync("/hub/styles/base.css")).Headers.CacheControl?.NoCache);
         Assert.True((await anyone.GetAsync("/team.js")).Headers.CacheControl?.NoCache);
+    }
+
+    [Fact]
+    public async Task ARefreshStaysOnThePageThatWasOpen()
+    {
+        var anyone = Browser();
+        var page = await (await anyone.GetAsync("/hub/")).Content.ReadAsStringAsync();
+        var versioned = System.Text.RegularExpressions.Regex.Match(page, "<base href=\"(/hub/v-[0-9]+/)\"").Groups[1].Value;
+        Assert.NotEqual("", versioned);
+        Task<string> Script(string name) => anyone.GetStringAsync(versioned + "scripts/" + name);
+
+        // The script that writes the open page into the address and opens it again is served,
+        // at the versioned address and the plain one, as JavaScript.
+        var served = await anyone.GetAsync(versioned + "scripts/web-stay.js");
+        Assert.Equal(HttpStatusCode.OK, served.StatusCode);
+        Assert.Equal("text/javascript", served.Content.Headers.ContentType?.MediaType);
+        var stay = await served.Content.ReadAsStringAsync();
+        Assert.Equal(stay, await anyone.GetStringAsync("/hub/scripts/web-stay.js"));
+        Assert.Contains("\"gmhub.view\"", stay);                // the page's name, kept for this tab
+        Assert.Contains("window.location.hash", stay);           // and read from the address first
+        Assert.Contains("popstate", stay);                       // Back and Forward move between pages
+        Assert.Contains("export function keep(", stay);
+        Assert.Contains("export function kept(", stay);
+        // Never a bare "#…" given to the history: the page's <base> would move the address off /hub/.
+        Assert.Contains("window.location.pathname", stay);
+
+        // The bridge loads it with everything else, before the hub's own code shows its first page.
+        var bridge = await Script("bridge.js");
+        Assert.Contains("from \"./web-stay.js\"", bridge);
+        // The reload after an update is a plain reload, which keeps the address and so the page,
+        // and it waits for a note that is being typed.
+        Assert.Contains("whenQuiet(\"reload\", () => window.location.reload())", bridge);
+
+        // The page marks the right sidebar item before any script has loaded, and still loads the hub.
+        Assert.Contains("sessionStorage.getItem(\"gmhub.view\")", page);
+        Assert.Contains("scripts/app.js", page);
+        Assert.True(page.IndexOf("gmhub.view", StringComparison.Ordinal) < page.IndexOf("scripts/app.js", StringComparison.Ordinal));
+
+        // The pages that keep something of their own through a reload: Tryouts its session and
+        // round, the Longlist its Show and Sort, Current Rosters its team, the Scheduler its
+        // day, Settings its tab, and the phone layouts their tabs.
+        Assert.Contains("keep(\"tryout\"", await Script("tryout.js"));
+        Assert.Contains("keep(\"longlist\"", await Script("longlist.js"));
+        Assert.Contains("keep(\"current\"", await Script("web-rosters.js"));
+        Assert.Contains("stay(\"scheduler\"", await Script("web-scheduler.js"));
+        Assert.Contains("keep(\"settings\"", bridge);
+        Assert.Contains("keep(`tab:${prefix}`", await Script("web-offseason.js"));
+        Assert.Contains("keep(\"ph-planner\"", await Script("web-lists.js"));
+        Assert.Contains("keep(\"ph-longlist\"", await Script("web-lists.js"));
+        Assert.Contains("keep(\"ph-settings\"", await Script("web-more.js"));
+
+        // The scouts' page and the Team page keep their place too, each for its own browser tab.
+        var scout = await anyone.GetStringAsync("/scout.js");
+        Assert.Contains("\"gmhub.scout\"", scout);
+        // Only where the scout was: the filter, the player and the screen. Nothing about the player.
+        Assert.Contains("JSON.stringify({ filter, selected, screen })", scout);
+        Assert.Contains("\"gmhub.team.tab\"", await anyone.GetStringAsync("/team.js"));
+    }
+
+    [Fact]
+    public async Task APhonesRatingSliderIsMovedOnlyByItsCircle()
+    {
+        var anyone = Browser();
+        var page = await (await anyone.GetAsync("/hub/")).Content.ReadAsStringAsync();
+        var versioned = System.Text.RegularExpressions.Regex.Match(page, "<base href=\"(/hub/v-[0-9]+/)\"").Groups[1].Value;
+        Assert.NotEqual("", versioned);
+        Task<string> Script(string name) => anyone.GetStringAsync(versioned + "scripts/" + name);
+
+        // One slider for both places a phone rates a player: the scouts' page loads it from
+        // the root, the hub's phone scouting sheet from its scripts, and it is the same file.
+        var served = await anyone.GetAsync(versioned + "scripts/web-slider.js");
+        Assert.Equal(HttpStatusCode.OK, served.StatusCode);
+        Assert.Equal("text/javascript", served.Content.Headers.ContentType?.MediaType);
+        var slider = await served.Content.ReadAsStringAsync();
+        Assert.Equal(slider, await anyone.GetStringAsync("/rating-slider.js"));
+        Assert.Contains("customElements.define(\"rating-slider\"", slider);
+
+        // Only the circle is listened to: one pointerdown listener, on the thumb, which keeps
+        // the drag wherever the finger goes. The line has none, so a tap on it changes nothing.
+        Assert.Contains("t.addEventListener(\"pointerdown\"", slider);
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(slider, "addEventListener\\(\"pointerdown\""));
+        Assert.Contains("setPointerCapture(e.pointerId)", slider);
+        // The browser is told to leave the touch alone on the circle and nowhere else, so a
+        // finger on the rest of the slider scrolls the page.
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(slider, "touch-action:"));
+        Assert.Contains("rating-slider .rs-thumb {", slider);
+        Assert.Contains("touch-action: none", slider);
+        // A slider to a screen reader and a keyboard too, and "not rated" is said, not shown as 5.
+        Assert.Contains("role=\"slider\"", slider);
+        Assert.Contains("\"aria-valuetext\", \"not rated\"", slider);
+        Assert.Contains("ArrowRight", slider);
+
+        // The hub's phone scouting sheet uses it, and no longer the browser's own slider.
+        var lists = await Script("web-lists.js");
+        Assert.Contains("from \"./web-slider.js\"", lists);
+        Assert.Contains("<rating-slider ", lists);
+        Assert.DoesNotContain("type=\"range\"", lists);
+        // A row for each category the server names, not a fixed five.
+        Assert.Contains("data-slide=\"${esc(key)}\"", lists);
+        // The notes box is never squeezed away (the sheet scrolls), and what is typed is saved
+        // when the box is left and however the sheet is closed.
+        Assert.Contains(".ph-sheet > * { flex-shrink: 0; }", lists);
+        Assert.Contains("#ph-mynote { min-height: 84px; }", lists);
+        Assert.Contains("box.addEventListener(\"blur\", saveNote)", lists);
+        Assert.Contains("whenClosed(async () => { await saveNote();", lists);
+        Assert.Contains("window.visualViewport", lists);     // kept above the on-screen keyboard
+
+        // So does the scouts' page, which does not redraw a slider that is being held.
+        var scout = await anyone.GetStringAsync("/scout.js");
+        Assert.Contains("from \"./rating-slider.js\"", scout);
+        Assert.Contains("<rating-slider ", scout);
+        Assert.DoesNotContain("type=\"range\"", scout);
+        Assert.Contains("if (!typing && !RatingSlider.dragging) { render(); return; }", scout);
+
+        // A tryout card's Scout button opens that sheet on a phone, and is tall enough to press.
+        Assert.Contains("export async function scoutOnPhone", lists);
+        Assert.Contains("scoutOnPhone(p)", await Script("tryout.js"));
+        Assert.Contains("button.ty-scout { height: 36px;", await Script("web-offseason.js"));
+    }
+
+    [Fact]
+    public async Task APhonesPopUpsScrollAndCloseAndKeepClearOfTheKeyboard()
+    {
+        var anyone = Browser();
+        var page = await (await anyone.GetAsync("/hub/")).Content.ReadAsStringAsync();
+        var versioned = System.Text.RegularExpressions.Regex.Match(page, "<base href=\"(/hub/v-[0-9]+/)\"").Groups[1].Value;
+        Assert.NotEqual("", versioned);
+        Task<string> Script(string name) => anyone.GetStringAsync(versioned + "scripts/" + name);
+        Task<string> Style(string name) => anyone.GetStringAsync(versioned + "styles/" + name);
+
+        // What every pop-up needs on a phone is in one script, served as JavaScript at the
+        // versioned address and the plain one, and loaded with the phone layout.
+        var served = await anyone.GetAsync(versioned + "scripts/web-sheets.js");
+        Assert.Equal(HttpStatusCode.OK, served.StatusCode);
+        Assert.Equal("text/javascript", served.Content.Headers.ContentType?.MediaType);
+        var sheets = await served.Content.ReadAsStringAsync();
+        Assert.Equal(sheets, await anyone.GetStringAsync("/hub/scripts/web-sheets.js"));
+        Assert.Contains("import \"./web-sheets.js\"", await Script("web-mobile.js"));
+        // The keyboard: every backdrop is held to the part of the screen that can be seen.
+        Assert.Contains("window.visualViewport", sheets);
+        Assert.Contains("\"--vv-h\"", sheets);
+        Assert.Contains("html.vv-short :is(${BACKDROPS}) { top: var(--vv-top, 0px); bottom: auto; height: var(--vv-h, 100%); }", sheets);
+        foreach (var backdrop in new[] { ".bd-scrim", ".scrim", ".lo-full", ".wn-scrim", ".pc-scrim", ".sc-scrim" })
+            Assert.Contains(backdrop, sheets.Substring(sheets.IndexOf("const BACKDROPS", StringComparison.Ordinal), 160));
+        // The grab bar: a drag that begins on the grip, kept wherever the finger goes, closes
+        // the sheet through its own way out; the browser taking the touch away closes nothing.
+        Assert.Contains("export function pullToClose(panel, grip, close)", sheets);
+        Assert.Contains("grip.addEventListener(\"pointerdown\"", sheets);
+        Assert.Contains("grip.setPointerCapture(e.pointerId)", sheets);
+        Assert.Contains("grip.addEventListener(\"pointercancel\", (e) => let_go(e, true))", sheets);
+        Assert.Contains("(prefers-reduced-motion: reduce)", sheets);
+        // A table that scrolls sideways in its own box has a faded edge where there is more.
+        Assert.Contains(".sx-more {", sheets);
+        Assert.Contains(".pc-panel .pv-block", sheets);
+
+        // The Lists pages' bottom sheet: a grip with a bar and a ✕ that stays at the top, both
+        // closing the sheet the way a tap outside does; only the grip takes the drag from the browser.
+        var lists = await Script("web-lists.js");
+        Assert.Contains("from \"./web-sheets.js\"", lists);
+        Assert.Contains("<div class=\"ph-grip\"><span class=\"ph-bar\"></span><button type=\"button\" class=\"ph-x\" aria-label=\"Close\">", lists);
+        Assert.Contains("grip.querySelector(\".ph-x\").addEventListener(\"click\", close);", lists);
+        Assert.Contains("pullToClose(panel, grip, close);", lists);
+        Assert.Contains(".ph-grip { position: sticky; top: 0;", lists);
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(lists, "touch-action:"));
+        Assert.Contains("overscroll-behavior: contain", lists);
+        // A search sheet keeps its box in place while the finds scroll under it.
+        Assert.Contains(".ph-sheet:has(> .ph-results) { height: 90%; }", lists);
+        Assert.Contains(".ph-sheet > .ph-results { flex: 1 1 0; overflow-y: auto;", lists);
+        // The way into scouting at the foot of a card is tall enough to press.
+        Assert.Contains(".ph-foot > .ph-link { min-height: 32px;", lists);
+
+        // Nothing in a scrolling column is squeezed to make it fit: the Remove button of the
+        // ratings view, "‹ All teams" on Current Rosters, the head of the menu drawer.
+        Assert.Contains(".lo-pbody > * { flex-shrink: 0; }", await Script("web-ratings.js"));
+        Assert.Contains(".crp > * { flex-shrink: 0; }", await Script("web-rosters.js"));
+        var shell = await Style("web-shell.css");
+        Assert.Contains(".sidebar > * { flex-shrink: 0; }", shell);
+
+        // Sheets are no taller than what can be seen: dvh where there is one (vh counts the
+        // room under a phone's address bar), and what the keyboard leaves while it is up.
+        const string cap = "max-height: min(90dvh, calc(var(--vv-h, 100dvh) * .9));";
+        Assert.Contains("max-height: 90vh; " + cap, shell);
+        var offseason = await Script("web-offseason.js");
+        Assert.Contains("max-height: 90vh; " + cap, offseason);
+        Assert.Contains("max-height: 88vh; " + cap, await Script("web-tradekind.js"));
+        var offseasonStyle = await Style("web-offseason.css");
+        Assert.Contains("max-height: calc(min(100dvh, var(--vv-h, 100dvh)) - 40px);", offseasonStyle);
+        Assert.Contains("max-height: 52vh; max-height: 52dvh;", offseasonStyle);
+
+        // The Trade Board's sheets: one scroller with its head kept in view, a foot that does
+        // not hang out of the sheet, and 16px in every box so an iPhone does not zoom in.
+        Assert.Contains("#view-board[data-phone] .bd-bands { max-height: none; overflow: visible; }", offseason);
+        Assert.Contains("#view-board[data-phone] .bd-dialoghead { position: sticky; top: 0;", offseason);
+        Assert.Contains("#view-board[data-phone] .bd-dialogfoot { margin-bottom: calc(-16px - env(safe-area-inset-bottom, 0px));", offseason);
+        Assert.Contains("#view-board[data-phone] .bd-dialog :is(input[type=\"text\"], textarea, select) { font-size: 16px; }", offseason);
+        // The search boxes whose finds open under them come up under the pinned bar when used.
+        Assert.Contains("liftWhenUsed(host, bar, \"tp-q\");", offseason);
+        Assert.Contains("liftWhenUsed(host, bar, \"ty-q\");", offseason);
+        Assert.Contains("#view-trade[data-phone] > #trade-content:has(#tp-q:focus, #tp-results.open) { padding-bottom: 70vh; }", offseason);
+        // Cancelling a new tryout session comes back to the list of sessions.
+        Assert.Contains("if (e.target.closest(\".ty-sess\")) sessions(false);", offseason);
+
+        // The DND reason sheet scrolls, and its buttons stay at the foot of what can be seen.
+        var dnd = await Script("web-dnd.js");
+        Assert.Contains("overflow: hidden auto; max-height: min(100dvh, var(--vv-h, 100dvh)); }", dnd);
+        Assert.Contains(".dnd-foot { position: sticky; bottom: 0;", dnd);
+        Assert.Contains(".dnd-scrim textarea { resize: none; }", dnd);
+
+        // The full-screen profile and scouting card keep their close on the screen.
+        var more = await Script("web-more.js");
+        Assert.Contains(".pc-panel button.pc-close, .sc-panel button.sc-close { position: fixed;", more);
+        Assert.Contains(".pc-scrim, .sc-scrim { backdrop-filter: none;", more);
+        // The Tracker list is as wide as the profile's head, not hung from its button.
+        Assert.Contains(".wp-trk-list { left: 0; right: 0; top: auto; width: auto;", await Script("web-profiles.js"));
+        // A locked note says who is writing in a phone's sheet too.
+        Assert.Contains("if (el.dataset.note || el.closest(\".ph-sheet\")) {", await Script("web-notelocks.js"));
+        Assert.Contains("#view-scheduler[data-phone] .foot .sch-btn { padding:0 9px; }", await Script("web-scheduler.js"));
+        Assert.Contains(".wn-card { margin: 0; width: 100%; max-height: 100%; }", await Script("web-whatsnew.js"));
+
+        // The scouts' page: the finds are part of the page on a phone, not cut off by the card,
+        // every box is 16px, and a player's rating screen opens at its top.
+        var css = await anyone.GetStringAsync("/server.css");
+        Assert.Contains(".results { position: static; max-height: 50vh; max-height: 50dvh;", css);
+        Assert.Contains("input[type=text], select, textarea, .add input, .scoutapp textarea, .team select, .phone-team .line select, .phone-team .va-phone select { font-size: 16px; }", css);
+        Assert.Contains("if (phone.matches && (d.pick || d.step)) window.scrollTo(0, 0);", await anyone.GetStringAsync("/scout.js"));
     }
 
     // ---- the hub's requests ----
@@ -197,6 +454,7 @@ public sealed class HubOnWebTests : IDisposable
     public async Task AScoutsRatingOnTheScoutingPage_ShowsUpInTheGmsLonglist()
     {
         var scout = await Joined(Dace, null, Elite);
+        await Take(scout, "R1");
 
         await scout.PostAsJsonAsync("/api/scout/rating", new { entryId = _kestrel, category = "personality", value = 9 });
         await scout.PostAsJsonAsync("/api/scout/note", new { entryId = _kestrel, note = "Great comms." });

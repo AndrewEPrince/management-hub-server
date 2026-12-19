@@ -394,7 +394,10 @@ button.bd-add:hover { color: var(--text-2); border-color: rgba(var(--tint), .2);
   display: flex; align-items: center; justify-content: center; padding: 20px;
 }
 .bd-dialog {
-  width: 100%; max-width: 520px; max-height: calc(100vh - 40px); overflow-y: auto;
+  width: 100%; max-width: 520px; max-height: calc(100vh - 40px); overflow-y: auto; overscroll-behavior: contain;
+  /* What can be seen, where the browser can say: vh counts the room under a phone's address bar, and --vv-h
+     (web-sheets.js) is what the on-screen keyboard leaves. */
+  max-height: calc(min(100dvh, var(--vv-h, 100dvh)) - 40px);
   background: linear-gradient(150deg, rgba(var(--tint), .02), transparent 48%), var(--surface);
   border: 1px solid var(--line-strong); border-radius: 16px;
   padding: 0 20px 18px;
@@ -449,7 +452,7 @@ button.bd-add:hover { color: var(--text-2); border-color: rgba(var(--tint), .2);
 
 /* 4px of room on every side inside the scroll box, so the focus ring on the first and last rows
    isn't clipped; the negative margin keeps the chips where they were. */
-.bd-bands { max-height: 52vh; overflow-y: auto; margin: -4px; padding: 4px; display: grid; gap: 10px; align-content: start; }
+.bd-bands { max-height: 52vh; max-height: 52dvh; overflow-y: auto; margin: -4px; padding: 4px; display: grid; gap: 10px; align-content: start; }
 .bd-band {
   display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 10px;
   align-items: start; padding: 0; border-bottom: 0;
@@ -780,6 +783,39 @@ button.ty-result:hover { background: var(--hover); color: var(--text); }
 .ty-result .mm { text-align: right; font-variant-numeric: tabular-nums; color: var(--dim); }
 .ty-result .tr, .ty-result .st { color: var(--faint); font-size: .7rem; }
 
+/* The longlist, to add people from (hub-tryout.js): a button beside the search box, and a list
+   that looks like the search's. Each row has how many tryouts the player has been to; the
+   invited come first, with an × that takes the invite back. */
+.ty-add { display: flex; align-items: stretch; gap: 8px; }
+button.ty-llbtn {
+  flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 10px; font-size: .78rem; font-weight: 600; font-family: inherit;
+  border-radius: 9px; background: rgba(var(--tint), .04); border: 1px solid var(--line-strong); color: var(--text-2); white-space: nowrap;
+}
+button.ty-llbtn:hover:not(:disabled), button.ty-llbtn.on { color: var(--accent-soft); border-color: var(--accent-ln); background: var(--accent-bg); }
+button.ty-llbtn:disabled { opacity: .45; }
+.ty-llbtn .n { font-size: .7rem; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--faint); }
+.ty-llbtn.on .n, .ty-llbtn:hover:not(:disabled) .n { color: inherit; }
+.ty-llbtn .cv { font-size: .62rem; color: var(--faint); }
+/* The filter stays put and the rows scroll under it. */
+.ty-results.pick { width: 420px; max-width: calc(100vw - 24px); max-height: min(60vh, 420px); display: flex; flex-direction: column; overflow: hidden; }
+.ty-pickrows { overflow-y: auto; min-height: 0; overscroll-behavior: contain; }
+input.ty-llq {
+  flex: none; width: 100%; box-sizing: border-box; min-height: 30px; margin-bottom: 4px; padding: 4px 10px; font-size: .78rem; font-family: inherit;
+  background: var(--field); color: var(--text-2); border: 1px solid var(--line-strong); border-radius: 7px;
+}
+.ty-pickhead { padding: 7px 10px 3px; font-size: .6rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); }
+.ty-pickempty { margin: 0; padding: 10px; font-size: .76rem; color: var(--faint); }
+.ty-pickrow { display: flex; align-items: stretch; gap: 2px; }
+.ty-pickrow > button.ty-result { flex: 1; min-width: 0; grid-template-columns: minmax(0,1fr) 44px 68px 62px; }
+.ty-pickrow > button.ty-result:disabled { opacity: .45; }
+.ty-pickrow .nm { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+.ty-pickrow .pn { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ty-pickrow .tg { flex: none; font-size: .6rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--accent-soft); background: var(--accent-bg); border: 1px solid var(--accent-ln); border-radius: 4px; padding: 0 5px; }
+.ty-pickrow .tn { text-align: right; white-space: nowrap; font-size: .7rem; font-variant-numeric: tabular-nums; color: var(--dim); }
+.ty-pickrow .tn.new { color: var(--faint); }
+button.ty-unv { flex: none; width: 28px; padding: 0; font-size: 15px; line-height: 1; border-radius: 7px; background: none; border: 1px solid transparent; color: var(--ghost); }
+button.ty-unv:hover:not(:disabled) { color: var(--crit); border-color: var(--crit-ln); background: var(--crit-bg); }
+
 .ty-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(264px, 1fr)); gap: 12px; }
 .ty-card {
   border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 14px 12px;
@@ -828,6 +864,26 @@ button.ty-sl {
 }
 button.ty-sl:hover { color: var(--accent-soft); border-color: var(--accent-ln); background: var(--accent-bg); }
 button.ty-sl.ok { color: var(--ok); border-color: var(--ok-ln); background: var(--ok-bg); }
+/* Scout, beside it: the longlist's rating screen for this player */
+button.ty-scout {
+  height: 24px; padding: 0 9px; font-size: .7rem; font-weight: 600; font-family: inherit; border-radius: 7px; line-height: 1;
+  background: var(--accent-bg); border: 1px solid var(--accent-ln); color: var(--accent-soft); white-space: nowrap;
+}
+/* Invite to next, beside them: lit while the player is invited to the next tryout. */
+button.ty-inv {
+  height: 24px; padding: 0 8px; font-size: .7rem; font-weight: 600; font-family: inherit; border-radius: 7px; line-height: 1;
+  background: rgba(var(--tint), .04); border: 1px solid var(--line-strong); color: var(--dim); white-space: nowrap;
+}
+button.ty-inv:hover:not(:disabled) { color: var(--accent-soft); border-color: var(--accent-ln); background: var(--accent-bg); }
+button.ty-inv.on { color: var(--ok); border-color: var(--ok-ln); background: var(--ok-bg); }
+button.ty-inv:disabled { opacity: .6; }
+/* Scout, the list button and Invite to next keep a line of their own. The outer
+   two keep their width and the list button gives way (its words are cut short with …), so a
+   button saying what just happened never pushes another off the card or onto a new line. */
+.ty-acts { flex: 1 1 100%; min-width: 0; display: grid; grid-template-columns: auto minmax(0, auto) auto; justify-content: start; gap: 4px; }
+.ty-acts > button { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+button.ty-scout:hover { background: rgba(67, 214, 231, 0.2); }
+:root[data-theme="light"] button.ty-scout:hover { background: rgba(8, 151, 170, 0.16); }
 
 .ty-verdicts { display: flex; gap: 5px; margin-bottom: 10px; flex-wrap: wrap; }
 button.ty-v.off { opacity: 0.35; }

@@ -12,6 +12,8 @@
 // table, so it reads as part of the hub.
 
 import { call, on } from "./bridge.js";
+// The team that is open, and Team or Franchise view, are kept through a reload (see hub-stay.js).
+import { keep, kept } from "./web-stay.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) =>
   ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -194,6 +196,12 @@ const reloadIfWanted = () => { if (reloadWanted) setTimeout(reloadAfterSync, 0);
 
 let data = null;        // the franchise's teams this season
 let selected = null;    // { tier, team }
+// What was open before a reload: { selected, scope, phoneTeam }. Each part is checked where
+// it is used: a team the franchise no longer has gives way to the first team (in load), or
+// to the franchise list on a phone (in renderPhone).
+const before = kept("current");
+if (typeof before?.selected?.tier === "string" && typeof before.selected.team === "string")
+  selected = { tier: before.selected.tier, team: before.selected.team };
 let squads = new Map(); // "tier|team" -> players, or "loading" / "failed"
 let caps = new Map();   // tier name -> that tier's roster cap in MMR
 let notes = {};         // player id -> the franchise's note on them
@@ -338,7 +346,7 @@ function railItem(r) {
     </button>`;
 }
 
-let scope = "team";     // which sub-section is open: "team" | "franchise"
+let scope = before?.scope === "franchise" ? "franchise" : "team";     // which sub-section is open: "team" | "franchise"
 
 /** The two sub-sections, as a row of the hub's own second-row buttons. */
 const subNav = () => `
@@ -350,6 +358,7 @@ const subNav = () => `
 function render() {
   document.getElementById("view-current")?.toggleAttribute("data-phone", phone.matches);
   if (phone.matches) renderPhone(); else renderWide();
+  keep("current", { selected, scope, phoneTeam });
 }
 
 function renderWide() {
@@ -643,7 +652,7 @@ function squad(players) {
 // stats, the shared note and the way to their full profile.
 
 const phone = window.matchMedia("(max-width: 760px)");
-let phoneTeam = null;     // the team opened on its own, as "tier|team"; null is the franchise list
+let phoneTeam = typeof before?.phoneTeam === "string" ? before.phoneTeam : null;     // the team opened on its own, as "tier|team"; null is the franchise list
 let phoneOpen = null;     // the team dropped down in the franchise list
 let phonePlayer = null;   // the player dropped down in a team
 
@@ -778,6 +787,8 @@ const phoneStyle = document.createElement("style");
 phoneStyle.textContent = `
   #view-current[data-phone] #current-content { display: block; }
   .crp { height: 100%; overflow-y: auto; padding: 14px 14px 40px; display: flex; flex-direction: column; gap: 12px; }
+  /* A team taller than the screen scrolls; nothing is squeezed to make it fit ("‹ All teams" used to shrink to nothing). */
+  .crp > * { flex-shrink: 0; }
   .crp-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
   .crp-head h1, .crp-card h1 { font-size: 1.3rem; font-weight: 700; letter-spacing: -.04em; line-height: 1.1; margin: 0; }
   .crp-head span, .crp-rec, .crp-hint { font-size: .74rem; color: var(--dim); }

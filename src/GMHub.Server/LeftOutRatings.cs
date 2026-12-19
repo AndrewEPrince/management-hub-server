@@ -24,8 +24,30 @@ public sealed class LeftOutMark
     public string? LeftOutByName { get; set; }
     public string LeftOutAt { get; set; } = "";
 
-    /// <summary>The snapshot, in the order every screen shows the categories.</summary>
-    public long?[] Snapshot => [Possession, DefRotations, OffRotations, Personality, DecisionMaking];
+    /// <summary>The numbers as they were, by criterion key, as JSON. Null on a mark made before
+    /// the criteria could be changed: its numbers are the five above.</summary>
+    public string? Snapshot { get; set; }
+
+    /// <summary>The numbers as they were when it was left out, by criterion key.</summary>
+    public IReadOnlyDictionary<string, long> Numbers(IReadOnlyList<Criterion> all)
+    {
+        if (Snapshot is { Length: > 0 })
+        {
+            try { if (JsonSerializer.Deserialize<Dictionary<string, long>>(Snapshot) is { } kept) return kept; }
+            catch (JsonException) { /* unreadable: the five columns are read instead */ }
+        }
+        var numbers = new Dictionary<string, long>();
+        void Take(string column, long? value)
+        {
+            if (value is { } v && all.FirstOrDefault(c => c.HubColumn == column) is { } criterion) numbers[criterion.Key] = v;
+        }
+        Take("possession", Possession);
+        Take("def_rotations", DefRotations);
+        Take("off_rotations", OffRotations);
+        Take("personality", Personality);
+        Take("decision_making", DecisionMaking);
+        return numbers;
+    }
 }
 
 /// <summary>
@@ -34,22 +56,28 @@ public sealed class LeftOutMark
 /// </summary>
 public sealed class CountedLonglist
 {
-    /// <summary>The hub's own reading: every sheet, and habits measured across all of them.</summary>
-    public required IReadOnlyList<LonglistEntry> Everyone { get; init; }
+    /// <summary>The criteria in use, in order: what every array of scores here is ordered by.</summary>
+    public required IReadOnlyList<Criterion> Criteria { get; init; }
+
+    /// <summary>Every criterion, the removed ones included.</summary>
+    public required IReadOnlyList<Criterion> AllCriteria { get; init; }
+
+    /// <summary>As the hub reads it: every sheet, and habits measured across all of them.</summary>
+    public required IReadOnlyList<ScoredEntry> Everyone { get; init; }
 
     /// <summary>
     /// Each card again, holding only the sheets that count, with habits measured across the
     /// sheets that count on the whole list. Its scores are the ones the pages show.
     /// </summary>
-    public required IReadOnlyDictionary<long, LonglistEntry> Counted { get; init; }
+    public required IReadOnlyDictionary<long, ScoredEntry> Counted { get; init; }
 
     public required IReadOnlyDictionary<(long EntryId, string Scout), LeftOutMark> Marks { get; init; }
 
-    public bool IsLeftOut(ScoutSheet sheet) => Marks.ContainsKey((sheet.EntryId, sheet.Scout));
+    public bool IsLeftOut(RatedSheet sheet) => Marks.ContainsKey((sheet.EntryId, sheet.Scout));
 
     /// <summary>How many of the scouts who rated this player are left out. Counted the way the
     /// card counts its scouts, so "4 scouts · 1 left out" never names more than it has.</summary>
-    public int LeftOutOn(LonglistEntry entry) => entry.Sheets.Count(s => LeftOutRatings.Rated(s) && IsLeftOut(s));
+    public int LeftOutOn(ScoredEntry entry) => entry.Sheets.Count(s => s.Rated && IsLeftOut(s));
 }
 
 /// <summary>
@@ -73,21 +101,8 @@ public static class LeftOutRatings
     /// <summary>Where the secret behind each rating's key is kept.</summary>
     public const string KeySecretSetting = "server_rating_key_secret";
 
-    /// <summary>The categories' names, in the hub's order, for the page.</summary>
-    public static readonly (string Label, string Short)[] CategoryNames =
-    [
-        ("Possession", "POS"),
-        ("Defensive rotations", "DEF"),
-        ("Offensive rotations", "OFF"),
-        ("Personality", "PER"),
-        ("Decision making", "DEC"),
-    ];
-
     /// <summary>How far, at least, a number must be from the other scouts' mean to be called far from it.</summary>
     public const double FarApart = 3;
-
-    /// <summary>A sheet with at least one number. A note alone is not a rating, as on the card.</summary>
-    public static bool Rated(ScoutSheet sheet) => sheet.Ratings.Any(r => r is not null);
 
     /// <summary>The reason, tidied (null for none), or why it cannot be saved.</summary>
     public static (string? Reason, string? Problem) CheckReason(string? reason)
@@ -130,31 +145,45 @@ public static class LeftOutRatings
                    lo.def_rotations AS DefRotations, lo.off_rotations AS OffRotations,
                    lo.personality AS Personality, lo.decision_making AS DecisionMaking,
                    lo.reason AS Reason, lo.left_out_by AS LeftOutBy, lo.left_out_by_name AS LeftOutByName,
-                   lo.left_out_at AS LeftOutAt
+                   lo.left_out_at AS LeftOutAt, lo.snapshot AS Snapshot
             FROM server_left_out_ratings lo
             JOIN longlist_entries le ON le.entry_id = lo.entry_id
             WHERE le.franchise_name = @franchise;
             """, new { franchise }).ToDictionary(m => (m.EntryId, m.Scout));
 
-    /// <summary>The longlist with every scout counted, and as it counts now.</summary>
+    /// <summary>The longlist with every scout counted, and as it counts now, over the criteria in use.</summary>
     public static CountedLonglist Read(SqliteConnection connection, string franchise)
     {
         Sweep(connection);
-        var everyone = LonglistRepository.List(connection, franchise);
+        var all = ScoutCriteria.All(connection);
+        var active = all.Where(c => c.IsActive).ToList();
+        var cards = LonglistRepository.List(connection, franchise);
+        var sheets = ScoutCriteria.Sheets(connection, franchise, all);
         var marks = Marks(connection, franchise);
 
-        // A scout's habits are measured across every player they rated, as the hub does, but
-        // only from ratings that count: a rating left out says nothing about how they rate.
-        var counting = everyone.SelectMany(e => e.Sheets).Where(s => !marks.ContainsKey((s.EntryId, s.Scout))).ToList();
-        var tendencies = new ScoutTendencies(counting, LonglistRepository.Categories.Length);
-        var byEntry = counting.ToLookup(s => s.EntryId);
-        var counted = everyone.ToDictionary(e => e.EntryId, e => new LonglistEntry
+        // Every sheet, in the order the hub reads them, with habits measured across them all.
+        var habits = new ScoutHabits(sheets, active.Count);
+        var byEntry = sheets.ToLookup(s => s.EntryId);
+        var everyone = cards.Select(c => new ScoredEntry
         {
-            EntryId = e.EntryId, RscId = e.RscId, PlayerName = e.PlayerName,
-            Sheets = byEntry[e.EntryId].ToList(),
-            Tendencies = tendencies,
-        });
-        return new CountedLonglist { Everyone = everyone, Counted = counted, Marks = marks };
+            Card = c, Sheets = byEntry[c.EntryId].ToList(), Habits = habits, Criteria = active.Count,
+        }).ToList();
+
+        // Nothing left out: what counts is everything.
+        var counted = everyone.ToDictionary(e => e.EntryId);
+        if (marks.Count > 0)
+        {
+            // A scout's habits are measured across every player they rated, as the hub does, but
+            // only from ratings that count: a rating left out says nothing about how they rate.
+            var counting = everyone.SelectMany(e => e.Sheets).Where(s => !marks.ContainsKey((s.EntryId, s.Scout))).ToList();
+            var countingHabits = new ScoutHabits(counting, active.Count);
+            var countingByEntry = counting.ToLookup(s => s.EntryId);
+            counted = everyone.ToDictionary(e => e.EntryId, e => new ScoredEntry
+            {
+                Card = e.Card, Sheets = countingByEntry[e.EntryId].ToList(), Habits = countingHabits, Criteria = active.Count,
+            });
+        }
+        return new CountedLonglist { Criteria = active, AllCriteria = all, Everyone = everyone, Counted = counted, Marks = marks };
     }
 
     /// <summary>How many ratings are left out on each card that has any, for the page's cards.
@@ -163,19 +192,13 @@ public static class LeftOutRatings
     {
         Sweep(connection);
         var hidden = Dnd.HiddenCards(connection, franchise);
-        return connection.Query<(long EntryId, long Count)>(
-            """
-            SELECT lo.entry_id, count(*)
-            FROM server_left_out_ratings lo
-            JOIN longlist_entries le ON le.entry_id = lo.entry_id
-            JOIN scout_ratings sr ON sr.entry_id = lo.entry_id AND sr.scout = lo.scout
-            WHERE le.franchise_name = @franchise
-              AND (sr.possession IS NOT NULL OR sr.def_rotations IS NOT NULL OR sr.off_rotations IS NOT NULL
-                   OR sr.personality IS NOT NULL OR sr.decision_making IS NOT NULL)
-            GROUP BY lo.entry_id;
-            """, new { franchise })
-            .Where(r => !hidden.Contains(r.EntryId))
-            .ToDictionary(r => r.EntryId, r => (int)r.Count);
+        var marks = Marks(connection, franchise);
+        if (marks.Count == 0) return [];
+        // Only a sheet with a number in a criterion in use, as the card counts its scouts.
+        return ScoutCriteria.Sheets(connection, franchise, ScoutCriteria.All(connection))
+            .Where(s => s.Rated && marks.ContainsKey((s.EntryId, s.Scout)) && !hidden.Contains(s.EntryId))
+            .GroupBy(s => s.EntryId)
+            .ToDictionary(g => g.Key, g => g.Count());
     }
 
     /// <summary>
@@ -183,7 +206,7 @@ public static class LeftOutRatings
     /// mean of the other scouts' numbers there (every other scout, counted or not), and at
     /// least two others rated it: one other scout is a disagreement, not a consensus.
     /// </summary>
-    public static bool Far(IReadOnlyList<ScoutSheet> sheets, ScoutSheet sheet, int category)
+    public static bool Far(IReadOnlyList<RatedSheet> sheets, RatedSheet sheet, int category)
     {
         if (sheet.Ratings[category] is not { } mine) return false;
         var others = sheets.Where(s => s.Scout != sheet.Scout && s.Ratings[category] is not null)
@@ -233,18 +256,12 @@ public static class LeftOutRatings
            && !Dnd.HiddenCards(connection, franchise).Contains(entryId);
 
     /// <summary>The scout whose rating on this card goes by <paramref name="key"/>, and their numbers.</summary>
-    public static (string Scout, long?[] Ratings)? Find(SqliteConnection connection, string franchise, long entryId, string key)
+    public static RatedSheet? Find(SqliteConnection connection, string franchise, long entryId, string key)
     {
         if (!OnLonglist(connection, franchise, entryId)) return null;
         var secret = Secret(connection);
-        var sheet = connection.Query<ScoutSheet>(
-                """
-                SELECT entry_id AS EntryId, scout AS Scout, possession AS Possession, def_rotations AS DefRotations,
-                       off_rotations AS OffRotations, personality AS Personality, decision_making AS DecisionMaking
-                FROM scout_ratings WHERE entry_id = @entryId;
-                """, new { entryId })
-            .FirstOrDefault(s => Key(secret, entryId, s.Scout) == key);
-        return sheet is null ? null : (sheet.Scout, sheet.Ratings);
+        return ScoutCriteria.Sheets(connection, franchise, ScoutCriteria.All(connection))
+            .FirstOrDefault(s => s.EntryId == entryId && Key(secret, entryId, s.Scout) == key);
     }
 
     // ---- changing ----
@@ -254,9 +271,9 @@ public static class LeftOutRatings
     /// who left it out and when; only its reason changes, and only when <paramref name="setReason"/>
     /// (a null reason then clears it).
     /// </summary>
-    public static void LeaveOut(SqliteConnection connection, long entryId, string scout, long?[] numbers, bool setReason,
-        string? reason, Member by)
+    public static void LeaveOut(SqliteConnection connection, RatedSheet sheet, bool setReason, string? reason, Member by)
     {
+        var (entryId, scout) = (sheet.EntryId, sheet.Scout);
         var already = connection.ExecuteScalar<long>(
             "SELECT count(*) FROM server_left_out_ratings WHERE entry_id = @entryId AND scout = @scout;", new { entryId, scout }) > 0;
         if (already)
@@ -264,15 +281,23 @@ public static class LeftOutRatings
             if (setReason) SetReason(connection, entryId, scout, reason);
             return;
         }
+        // Every number on the sheet by criterion key, removed criteria included: one brought
+        // back later must not read as "changed since". The original five go in their own
+        // columns as well, which is where a server from before the criteria could change looks.
+        var all = ScoutCriteria.All(connection);
+        long? Original(string column)
+            => all.FirstOrDefault(c => c.HubColumn == column) is { } c && sheet.Values.TryGetValue(c.Key, out var v) ? v : null;
         connection.Execute(
             """
             INSERT INTO server_left_out_ratings (entry_id, scout, possession, def_rotations, off_rotations, personality,
-                                                 decision_making, reason, left_out_by, left_out_by_name, left_out_at)
-            VALUES (@entryId, @scout, @p, @d, @o, @pe, @dm, @reason, @by, @byName, @now)
+                                                 decision_making, reason, left_out_by, left_out_by_name, left_out_at, snapshot)
+            VALUES (@entryId, @scout, @p, @d, @o, @pe, @dm, @reason, @by, @byName, @now, @snapshot)
             ON CONFLICT (entry_id, scout) DO NOTHING;
             """,
-            new { entryId, scout, p = numbers[0], d = numbers[1], o = numbers[2], pe = numbers[3], dm = numbers[4], reason,
-                  by = by.DiscordId, byName = by.DisplayName, now = DateTime.UtcNow.ToString("O") });
+            new { entryId, scout, p = Original("possession"), d = Original("def_rotations"), o = Original("off_rotations"),
+                  pe = Original("personality"), dm = Original("decision_making"), reason,
+                  by = by.DiscordId, byName = by.DisplayName, now = DateTime.UtcNow.ToString("O"),
+                  snapshot = JsonSerializer.Serialize(sheet.Values) });
     }
 
     /// <summary>
@@ -290,7 +315,6 @@ public static class LeftOutRatings
         => connection.Execute("DELETE FROM server_left_out_ratings WHERE entry_id = @entryId AND scout = @scout;", new { entryId, scout });
 
     // ---- what the page is sent ----
-
     /// <summary>
     /// Every scout's rating of one longlist player, for the GM's and AGMs' card. Null when the
     /// card is not this franchise's, or not on the longlist (a DND player's).
@@ -311,24 +335,26 @@ public static class LeftOutRatings
         // in its place, or failing that, none.
         var members = connection.Query<(string Id, string Name)>("SELECT discord_id, display_name FROM server_members;")
             .ToDictionary(m => m.Id, m => m.Name);
-        string NameOf(ScoutSheet s) => s.ScoutName != s.Scout ? s.ScoutName
+        string NameOf(RatedSheet s) => s.ScoutName != s.Scout ? s.ScoutName
             : members.TryGetValue(s.Scout, out var name) ? name
             : s.Scout.All(char.IsDigit) ? "A scout" : s.ScoutName;
 
         // Only sheets with a number, as the card's scout count and its left-out count go: a
         // scout who cleared every number has no rating to show. A mark on it stays, and shows
         // again (as changed since left out) once they rate the player again.
-        var shown = entry.Sheets.Where(Rated).ToList();
+        var shown = entry.Sheets.Where(s => s.Rated).ToList();
         return new
         {
             entryId,
-            name = entry.PlayerName,
-            mmr = entry.Mmr,
-            tier = entry.Tier,
-            keeperRound = entry.KeeperRound,
-            contractStatus = entry.ContractStatus,
-            inPool = entry.RscId is not null,
-            categories = LonglistRepository.Categories.Select((c, i) => new { key = c.Key, label = CategoryNames[i].Label, @short = CategoryNames[i].Short }),
+            name = entry.Card.PlayerName,
+            mmr = entry.Card.Mmr,
+            tier = entry.Card.Tier,
+            keeperRound = entry.Card.KeeperRound,
+            contractStatus = entry.Card.ContractStatus,
+            inPool = entry.Card.RscId is not null,
+            // The criteria in use, which every row of numbers below is ordered by.
+            categories = ScoutCriteria.View(list.Criteria),
+            criteriaRev = ScoutCriteria.Rev(list.Criteria),
             scouts = shown.Select(s =>
             {
                 var mark = list.Marks.GetValueOrDefault((entryId, s.Scout));
@@ -339,10 +365,10 @@ public static class LeftOutRatings
                     ratings = s.Ratings,
                     note = string.IsNullOrWhiteSpace(s.Note) ? null : s.Note,
                     ratedAt = ratedAt.GetValueOrDefault(s.Scout),
-                    far = Enumerable.Range(0, LonglistRepository.Categories.Length).Select(i => Far(shown, s, i)).ToArray(),
+                    far = Enumerable.Range(0, list.Criteria.Count).Select(i => Far(shown, s, i)).ToArray(),
                     leftOut = mark is null ? null : new { byName = mark.LeftOutByName ?? "someone", at = mark.LeftOutAt, reason = mark.Reason },
                     // Only the numbers: a note changed since is not a different rating.
-                    changedSinceLeftOut = mark is not null && !mark.Snapshot.SequenceEqual(s.Ratings),
+                    changedSinceLeftOut = mark is not null && ChangedSince(mark, s, list),
                 };
             }),
             counted = ScoresOf(now),
@@ -352,30 +378,62 @@ public static class LeftOutRatings
         };
     }
 
-    private static object ScoresOf(LonglistEntry e) => new
+    /// <summary>Whether the scout's numbers, in the criteria in use, differ from when the rating
+    /// was left out. A number in a criterion added since is a change; a criterion removed since
+    /// is not looked at.</summary>
+    private static bool ChangedSince(LeftOutMark mark, RatedSheet sheet, CountedLonglist list)
+    {
+        var then = mark.Numbers(list.AllCriteria);
+        for (var i = 0; i < list.Criteria.Count; i++)
+        {
+            long? was = then.TryGetValue(list.Criteria[i].Key, out var v) ? v : null;
+            if (was != sheet.Ratings[i]) return true;
+        }
+        return false;
+    }
+
+    private static object ScoresOf(ScoredEntry e) => new
     {
         scores = e.Scores, overall = e.Overall, adjustedScores = e.AdjustedScores, adjustedOverall = e.AdjustedOverall,
     };
 
     /// <summary>
-    /// A longlist reply from the hub (its "entries", or "state.entries"), with each card's
-    /// scores worked out without the ratings left out. The scout count stays as it was: the
-    /// scouts still rated them. Each card says how many are left out, and each note from a
-    /// left-out rating says so.
+    /// A reply from the hub that carries scouting scores, with every one of them worked out
+    /// here: over the criteria in use (the hub knows only its fixed five) and without the
+    /// ratings left out.
+    ///
+    /// A longlist reply (its "entries", or "state.entries") has each card's scores, its count
+    /// of scouts, and the asker's own ratings put in; each card says how many ratings are left
+    /// out, and each note from a left-out rating says so. The Roster Planner's "scouting"
+    /// (shortlist.get) has the adjusted scores, as the longlist shows by default. Either way
+    /// the reply says which criteria its rows of numbers are ordered by, so a page never has
+    /// to assume.
     /// </summary>
-    public static object? OnLonglist(SqliteConnection connection, string franchise, object? result, JsonSerializerOptions json)
+    public static object? Rescore(SqliteConnection connection, string franchise, string method, object? result,
+        JsonSerializerOptions json, string? asker)
     {
         var reply = result as JsonObject ?? JsonSerializer.SerializeToNode(result, json) as JsonObject;
-        if ((reply?["entries"] ?? reply?["state"]?["entries"]) is not JsonArray cards) return result;
+        if (reply is null) return result;
+        return method == "shortlist.get"
+            ? OnShortlist(connection, franchise, reply, result)
+            : OnLonglistReply(connection, franchise, reply, result, asker);
+    }
 
-        // Nothing left out: the hub's own numbers stand.
-        if (!Any(connection, franchise))
-        {
-            foreach (var card in cards.OfType<JsonObject>()) card["leftOut"] = 0;
-            return reply;
-        }
+    private static void SayCriteria(JsonObject holder, CountedLonglist list)
+    {
+        // "categories" is the hub's name for the keys, kept for anything that still reads it.
+        holder["categories"] = JsonSerializer.SerializeToNode(list.Criteria.Select(c => c.Key));
+        holder["criteria"] = JsonSerializer.SerializeToNode(ScoutCriteria.View(list.Criteria));
+        holder["criteriaRev"] = ScoutCriteria.Rev(list.Criteria);
+    }
+
+    private static object? OnLonglistReply(SqliteConnection connection, string franchise, JsonObject reply, object? result, string? asker)
+    {
+        var holder = reply["state"] as JsonObject ?? reply;
+        if (holder["entries"] is not JsonArray cards) return result;
 
         var list = Read(connection, franchise);
+        SayCriteria(holder, list);
         var everyone = list.Everyone.ToDictionary(e => e.EntryId);
         foreach (var card in cards.OfType<JsonObject>())
         {
@@ -385,28 +443,26 @@ public static class LeftOutRatings
             card["overall"] = now.Overall;
             card["adjustedScores"] = JsonSerializer.SerializeToNode(now.AdjustedScores);
             card["adjustedOverall"] = now.AdjustedOverall;
+            // Everyone who rated them, left out or not: the scouts still rated them.
+            card["scoutCount"] = entry.ScoutCount;
+            // Only the asker's own sheet: nobody is shown another scout's numbers while they rate.
+            var mine = asker is null ? null : entry.Sheets.FirstOrDefault(s => s.Scout == asker);
+            card["myRatings"] = JsonSerializer.SerializeToNode(mine?.Ratings ?? new long?[list.Criteria.Count]);
             card["leftOut"] = list.LeftOutOn(entry);
             MarkNotes(card["notes"] as JsonArray, entry, list);
         }
         return reply;
     }
 
-    /// <summary>
-    /// The Roster Planner's "scouting" (shortlist.get): what the longlist holds on each
-    /// shortlisted player. Its scores are the adjusted ones, as the longlist shows by default,
-    /// so they are given again without the ratings left out.
-    /// </summary>
-    public static object? OnShortlist(SqliteConnection connection, string franchise, object? result, JsonSerializerOptions json)
+    private static object? OnShortlist(SqliteConnection connection, string franchise, JsonObject reply, object? result)
     {
-        if (!Any(connection, franchise)) return result;
-        if (JsonSerializer.SerializeToNode(result, json) is not JsonObject reply
-            || reply["scouting"] is not JsonObject scouting || reply["entries"] is not JsonArray entries)
-            return result;
+        if (reply["scouting"] is not JsonObject scouting || reply["entries"] is not JsonArray entries) return result;
 
         var list = Read(connection, franchise);
+        SayCriteria(reply, list);
         // Matched the way the hub matches the two lists: by RSC ID, or by name for someone
         // typed in by hand.
-        var byPlayer = list.Everyone.GroupBy(e => e.RscId ?? e.PlayerName).ToDictionary(g => g.Key, g => g.First());
+        var byPlayer = list.Everyone.GroupBy(e => e.Card.RscId ?? e.Card.PlayerName).ToDictionary(g => g.Key, g => g.First());
         foreach (var shortlisted in entries.OfType<JsonObject>())
         {
             if (IdOf(shortlisted["entryId"]) is not { } id || scouting[id.ToString()] is not JsonObject card) continue;
@@ -415,6 +471,7 @@ public static class LeftOutRatings
             var now = list.Counted[entry.EntryId];
             card["scores"] = JsonSerializer.SerializeToNode(now.AdjustedScores);
             card["overall"] = now.AdjustedOverall;
+            card["scoutCount"] = entry.ScoutCount;
             card["leftOut"] = list.LeftOutOn(entry);
             MarkNotes(card["notes"] as JsonArray, entry, list);
         }
@@ -425,9 +482,9 @@ public static class LeftOutRatings
     /// Marks the notes that come from left-out ratings. The hub lists a card's notes in the
     /// order of its sheets, so each is matched to its sheet by place, and checked by name.
     /// </summary>
-    private static void MarkNotes(JsonArray? notes, LonglistEntry entry, CountedLonglist list)
+    private static void MarkNotes(JsonArray? notes, ScoredEntry entry, CountedLonglist list)
     {
-        if (notes is null) return;
+        if (notes is null || list.Marks.Count == 0) return;
         var noted = entry.Sheets.Where(s => !string.IsNullOrWhiteSpace(s.Note)).ToList();
         for (var i = 0; i < notes.Count; i++)
         {

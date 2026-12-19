@@ -37,7 +37,10 @@ public static class HubOnServer
     /// <summary>Whether a request changes something a scout's page shows, so that open pages
     /// should be told to look again.</summary>
     public static bool ChangesWhatScoutsSee(string method)
-        => method is "longlist.add" or "longlist.remove" or "tryout.addPlayer" or "tryout.toLonglist";
+        => method is "longlist.add" or "longlist.remove" or "tryout.addPlayer" or "tryout.toLonglist"
+            // An invite to the next tryout puts the player on the longlist if they are not there.
+            // (The invite itself is never sent to a scout.)
+            or "tryout.inviteNext";
 
     public static void Adapt(WebMessageRouter router, SyncService sync, ServerPaths paths, ServerUpdater updater)
     {
@@ -79,6 +82,87 @@ public static class HubOnServer
             Tryouts.SetAlwaysIn(connection, args.GetProperty("sessionId").GetInt64(), args.GetProperty("seat").GetInt64(),
                 args.TryGetProperty("alwaysIn", out var on) && on.ValueKind == JsonValueKind.True);
             return Task.FromResult<object?>(new { ok = true });
+        });
+
+        // Tryouts: "Invite to next" on a player's card (see TryoutInvites). The player is marked
+        // invited, which puts them at the top of the longlist every session adds people from.
+        // Someone who has not played a game with a score here is taken off this session too;
+        // someone who has is kept by those games, so their card stays as it is (they are not
+        // left out, and nothing is dealt again).
+        router.On("tryout.inviteNext", async args =>
+        {
+            using var connection = Open(paths);
+            var franchise = SettingsRepository.Get(connection, Setup.FranchiseKey) is { Length: > 0 } own ? own
+                : throw new InvalidOperationException("No franchise selected in Settings.");
+            var sessionId = args.GetProperty("sessionId").GetInt64();
+            var seat = args.GetProperty("seat").GetInt64();
+            var who = Dnd.Seat(connection, franchise, sessionId, seat)
+                ?? throw new InvalidOperationException("That player is no longer in this tryout.");
+            // The card pressed says who it is of. A seat's number is given again once its
+            // player has gone, so a card from before that would otherwise invite, and take
+            // off, whoever sits there now.
+            var cardRsc = args.TryGetProperty("rscId", out var cr) && cr.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(cr.GetString())
+                ? cr.GetString()!.Trim() : null;
+            var cardName = args.TryGetProperty("name", out var cn) && cn.ValueKind == JsonValueKind.String ? cn.GetString()?.Trim() : null;
+            if ((cardRsc is not null && cardRsc != who.RscId?.Trim())
+                || (cardRsc is null && !string.IsNullOrEmpty(cardName)
+                    && !string.Equals(cardName, who.PlayerName.Trim(), StringComparison.OrdinalIgnoreCase)))
+                throw new InvalidOperationException("That player is no longer in this tryout.");
+
+            // Taking the invite back never changes who is in the session.
+            if (args.TryGetProperty("invited", out var on) && on.ValueKind == JsonValueKind.False)
+            {
+                TryoutInvites.Clear(connection, franchise, who.RscId, who.PlayerName);
+                return (object?)new { ok = true, invited = false, removed = false, addedToLonglist = false };
+            }
+
+            if (Dnd.IsDnd(connection, franchise, who.RscId, who.PlayerName))
+                return (object?)new { ok = false, reason = "on the DND list" };
+
+            // The list people are added from is the longlist, so that is where they must be.
+            var addedToLonglist = !TryoutInvites.OnLonglist(connection, franchise, who.RscId, who.PlayerName)
+                && LonglistRepository.Add(connection, franchise, who.RscId, who.PlayerName);
+            var by = HubApi.Caller.Value;
+            TryoutInvites.Add(connection, franchise, who.RscId, who.PlayerName, sessionId, by?.Id ?? "", by?.Name);
+
+            var removed = false;
+            if (!Tryouts.HasPlayed(connection, sessionId, seat))
+            {
+                // The hub's own removal, then the server's part of one (as after tryout.removePlayer).
+                await router.InvokeAsync("tryout.removePlayer", JsonSerializer.SerializeToElement(new { sessionId, seat }));
+                Tryouts.Forget(connection, sessionId, seat);
+                Tryouts.Redeal(connection, sessionId);
+                removed = true;
+            }
+            return (object?)new { ok = true, invited = true, removed, addedToLonglist };
+        });
+
+        // Taking an invite back from the list itself: the only way for someone whose card went.
+        router.On("tryout.uninvite", args =>
+        {
+            using var connection = Open(paths);
+            var franchise = SettingsRepository.Get(connection, Setup.FranchiseKey) ?? "";
+            var name = args.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString() ?? "" : "";
+            var rscId = args.TryGetProperty("rscId", out var r) && r.ValueKind == JsonValueKind.String ? r.GetString() : null;
+            var cleared = (name.Trim().Length > 0 || !string.IsNullOrWhiteSpace(rscId))
+                && TryoutInvites.Clear(connection, franchise, rscId, name);
+            return Task.FromResult<object?>(new { ok = true, cleared });
+        });
+
+        // A rating made in the hub's pages. The hub's own handler knows only its five fixed
+        // categories; the criteria are the GM's to choose now (see ScoutCriteria), so the rating
+        // is filed here, under the person who made it, and the hub's list is handed back as ever.
+        router.On("longlist.setRating", async args =>
+        {
+            // Read before anything is awaited: it is set around this one call.
+            var by = HubApi.Caller.Value ?? throw new InvalidOperationException("Sign in to rate a player.");
+            using (var connection = Open(paths))
+            {
+                ScoutCriteria.SetRating(connection, args.GetProperty("entryId").GetInt64(), by.Id,
+                    args.GetProperty("category").GetString() ?? "",
+                    args.TryGetProperty("value", out var v) && v.ValueKind == JsonValueKind.Number ? v.GetInt64() : null);
+            }
+            return (object?)new { state = await router.InvokeAsync("longlist.get", default) };
         });
 
         // Taking a player off a shortlist without tripping over the ranks (see Shortlists).

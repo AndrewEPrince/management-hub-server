@@ -481,7 +481,15 @@ style.textContent = `
   .wp-trk-list span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dim); font-variant-numeric: tabular-nums; }
   .wp-trk-list i { margin-left: 4px; font-style: normal; font-size: .62rem; letter-spacing: .04em; color: var(--faint); border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; }
   .wp-trk-list em { font-style: normal; color: var(--faint); }
-  @media (max-width: 900px) { .wp { grid-template-columns: 1fr; } }`;
+  @media (max-width: 900px) { .wp { grid-template-columns: 1fr; } }
+  /* On a phone the list is as wide as the profile's head, not hung from wherever the button wrapped to: from a
+     button near the right edge it ran off the screen with every account name cut short. */
+  @media (max-width: 760px) {
+    .pv-head { position: relative; }
+    .wp-trk-menu { position: static; }
+    .wp-trk-list { left: 0; right: 0; top: auto; width: auto; min-width: 0; max-width: none; margin-top: 30px; }
+    .wp-trk-list a { grid-template-columns: 64px minmax(0, 1fr) auto; padding: 11px 10px; }
+  }`;
 document.head.appendChild(style);
 
 // After the hub's own scripts have run.

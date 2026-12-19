@@ -38,7 +38,10 @@ function newChange() {
   return id;
 }
 
-async function ask(url, body) {
+/** Whether a live word names a change this page made itself (see newChange). */
+export const ownChange = (id) => Boolean(id) && ownChanges.has(id);
+
+export async function ask(url, body) {
   const res = await fetch(url, body === undefined ? { cache: "no-store" } : {
     method: "POST",
     headers: { "X-GMHub-Request": "1", "X-GMHub-Change": newChange(), "Content-Type": "application/json" },
@@ -89,12 +92,18 @@ function countLine(d) {
   return `${plural(d.scoutCount, "scout", "scouts")}${d.leftOut ? ` · <span class="lo-amb">${d.leftOut} left out</span>` : ""}`;
 }
 
-/** The six tiles, from the scores that count, in the mode the longlist shows. */
-function tiles(d, adjusted) {
+// How many tiles go in a row where room is short (a phone): all of them up to `most`, and two
+// even rows beyond that. The GM chooses how many criteria there are (one to eight).
+const inRows = (count, most) => (count <= most ? count : Math.ceil(count / 2));
+
+/** The tiles (one per criterion, and the average), from the scores that count, in the mode the
+ *  longlist shows. `narrow` is a phone, where more than seven go in two rows. */
+function tiles(d, adjusted, narrow = false) {
   const c = d.counted;
   const scores = adjusted ? c.adjustedScores : c.scores;
   const overall = adjusted ? c.adjustedOverall : c.overall;
-  return `<div class="ll-scores lo-scores">
+  const count = d.categories.length + 1;
+  return `<div class="ll-scores lo-scores" style="--ll-cols:${narrow ? inRows(count, 7) : count}">
     ${d.categories.map((cat, i) => `<span title="${esc(cat.label)}"><b class="${scores[i] == null ? "none" : ""}">${fmt1(scores[i])}</b>${esc(cat.short)}</span>`).join("")}
     <span class="tot" title="Overall — the average of the scores${adjusted ? ", adjusted for each scout's habits" : ", as typed"}"><b>${fmt1(overall)}</b>AVG</span>
   </div>
@@ -149,7 +158,7 @@ function desktopBody(d, adjusted) {
     </div>`).join("");
   return `${head}
     ${tiles(d, adjusted)}
-    <div class="lo-rows">
+    <div class="lo-rows" style="--lo-n:${d.categories.length}">
       <div class="lo-line lo-colhead" aria-hidden="true"><span>Scout</span>${d.categories.map((c) => `<span title="${esc(c.label)}">${esc(c.short)}</span>`).join("")}<span></span></div>
       ${rows}
     </div>
@@ -163,7 +172,7 @@ function phoneBody(d, extras) {
   const blocks = d.scouts.map((s) => `
     <div class="lo-pm${s.leftOut ? " out" : ""}">
       <div class="lo-pm-h"><span class="lo-who">${esc(s.name)}${chip(s)}</span></div>
-      <div class="lo-pm-g">${d.categories.map((c, i) => `<span title="${esc(c.label)}"><b class="${s.far[i] ? "far" : ""}">${s.ratings[i] ?? "–"}</b>${esc(c.short)}</span>`).join("")}</div>
+      <div class="lo-pm-g" style="--lo-cols:${inRows(d.categories.length, 6)}">${d.categories.map((c, i) => `<span title="${esc(c.label)}"><b class="${s.far[i] ? "far" : ""}">${s.ratings[i] ?? "–"}</b>${esc(c.short)}</span>`).join("")}</div>
       ${details(s, d)}
       ${toggle(s, d, "big")}
     </div>`).join("");
@@ -175,7 +184,7 @@ function phoneBody(d, extras) {
     </div>
     <div class="lo-pbody">
       <p class="lo-meta">${d.mmr != null ? `${Math.round(d.mmr)} MMR · ` : ""}${facts(d)}</p>
-      ${d.scouts.length ? `<div class="lo-ptiles">${tiles(d, true)}</div>${blocks}${legend(d)}`
+      ${d.scouts.length ? `<div class="lo-ptiles">${tiles(d, true, true)}</div>${blocks}${legend(d)}`
         : `<p class="lo-empty">No scout has rated ${esc(d.name)} yet.</p>`}
       <p class="lo-err" role="alert"></p>
       ${(extras ?? []).map((x) => `<button type="button" class="lo-extra${x.bad ? " bad" : ""}" data-lo-extra="${esc(x.key)}">${esc(x.label)}</button>`).join("")}
@@ -485,7 +494,7 @@ function decorate() {
  * under way, it reads once more when that one is done (a change made meanwhile may have come
  * after it read), and the promise it gives settles once the last reading is drawn.
  */
-function refreshWall() {
+export function refreshWall() {
   if (!llHost) return Promise.resolve();
   if (refreshing) { refreshAgain = true; return refreshing; }
   refreshing = (async () => {
@@ -509,6 +518,21 @@ function refreshWall() {
     } finally { refreshing = null; }
   })();
   return refreshing;
+}
+
+/**
+ * Reads the longlist again and draws the wall from it in place: no "loading…" in between, so
+ * a card that changes a line (who it is assigned to) does not blink the whole wall. One at a
+ * time, in the order asked. Nothing is drawn when the Longlist is not the page shown. Only
+ * the wall: the scouting overlay in front of it shows nothing these changes alter, and drawing
+ * it again would take the cursor out of a note being typed there.
+ */
+let quiet = Promise.resolve();
+export function refreshWallInPlace() {
+  quiet = quiet.then(async () => {
+    try { const m = await import("./longlist.js"); await m.refreshLonglist({ overlay: false }); } catch { /* the next change tries again */ }
+  });
+  return quiet;
 }
 
 function openFromCard(card) {
@@ -563,6 +587,30 @@ setTimeout(() => {
   });
 }, 0);
 
+// A card changed in a way the wall shows: a scout was assigned a player or taken off them
+// ("Assign scout", see hub-assign.js), or a scout's own search put a new player on the
+// longlist. Read again the same way, at the same moments. The page that made the change has
+// drawn it already.
+setTimeout(() => {
+  on("longlist.changed", ({ entryId, change } = {}) => {
+    if (ownChange(change)) return;
+    if (PHONE.matches) { window.dispatchEvent(new CustomEvent("gmhub:ratings", { detail: { entryId } })); return; }
+    if (!longlistShown() || dndShown() || editingWall()) { wallStale = true; return; }
+    refreshWallInPlace();
+  });
+}, 0);
+
+// The GM changed the scouting criteria (Settings > Scouting): every row of scores on the wall
+// and in an open card is in the old ones. Read again the same way, at the same moments.
+setTimeout(() => {
+  on("criteria.saved", () => {
+    if (open) reread();
+    if (PHONE.matches) { window.dispatchEvent(new CustomEvent("gmhub:criteria")); return; }
+    if (!longlistShown() || dndShown() || editingWall()) { wallStale = true; return; }
+    refreshWall();
+  });
+}, 0);
+
 function css() { return `
   /* The longlist's cards: the whole card opens every scout's rating. */
   #longlist-content .ll-cards { align-items: stretch; }
@@ -612,7 +660,9 @@ function css() { return `
   .lo-scores b { font-size: 1.05rem; }
   .lo-was { margin-top: -8px !important; font-size: .78rem; color: var(--dim); }
   .lo-rows { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 10px; background: var(--inset); overflow: hidden; }
-  .lo-line { display: grid; grid-template-columns: minmax(0, 1fr) repeat(5, 36px) 104px; gap: 4px; align-items: center; }
+  .lo-line { display: grid; grid-template-columns: minmax(0, 1fr) repeat(var(--lo-n, 5), 36px) 104px; gap: 4px; align-items: center; }
+  /* The column heads are the GM's own short names: one too wide for its column is cut, not spilt. */
+  .lo-colhead > span { min-width: 0; overflow: hidden; text-overflow: clip; white-space: nowrap; }
   .lo-colhead { padding: 8px 12px; font-size: .66rem; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; color: var(--faint); text-align: center;
     border-bottom: 1px solid var(--line); }
   .lo-colhead > :first-child { text-align: left; }
@@ -664,7 +714,7 @@ function css() { return `
   @keyframes lo-fade { from { opacity: 0; } }
   @keyframes lo-rise { from { opacity: 0; transform: translateY(8px); } }
   @media (max-width: 560px) {
-    .lo-line { grid-template-columns: minmax(0, 1fr) repeat(5, 26px) 84px; }
+    .lo-line { grid-template-columns: minmax(56px, 1fr) repeat(var(--lo-n, 5), minmax(16px, 26px)) 84px; gap: 3px; }
     .lo-dialog > :not(.lo-head):not(.lo-hint):not(.lo-loading) { margin: 0 14px; }
     .lo-head, .lo-hint { padding-left: 14px; padding-right: 14px; }
     .lo-colhead, .lo-r { padding-left: 8px; padding-right: 8px; }
@@ -681,10 +731,14 @@ function css() { return `
   .lo-pname { flex: 1; min-width: 0; font-weight: 650; letter-spacing: -.03em; font-size: 1.05rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .lo-pcount { flex: none; font-size: .72rem; color: var(--faint); white-space: nowrap; }
   .lo-pbody { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 14px calc(24px + env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; gap: 12px; }
+  /* Taller than the screen, the body scrolls. Nothing in it gives up its height first: the Remove button at the
+     foot used to be squeezed to a line with its words hanging out below it. */
+  .lo-pbody > * { flex-shrink: 0; }
+  .lo-pbody { overscroll-behavior: contain; }
   .lo-pbody > .lo-meta { margin: 0; font-size: .84rem; }
   .lo-ptiles { border: 1px solid var(--line); border-radius: var(--radius); padding: 14px; display: flex; flex-direction: column; gap: 8px;
     background: linear-gradient(150deg, rgba(var(--tint), .017), transparent 48%), var(--surface); }
-  .lo-ptiles .lo-scores { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+  .lo-ptiles .lo-scores { display: grid; grid-template-columns: repeat(var(--ll-cols, 6), minmax(0, 1fr)); gap: 6px; }
   .lo-ptiles .lo-scores span { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 7px 2px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--inset);
     font-size: .62rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); }
   .lo-ptiles .lo-scores b { font-size: .95rem; font-weight: 680; letter-spacing: -.04em; color: var(--text); font-variant-numeric: tabular-nums; }
@@ -698,7 +752,7 @@ function css() { return `
   .lo-pm-h { display: flex; align-items: center; gap: 8px; }
   .lo-pm-h .lo-who { font-weight: 650; font-size: .92rem; letter-spacing: -.02em; flex: 1; }
   .lo-pm-h .lo-chip { margin-left: 8px; }
-  .lo-pm-g { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+  .lo-pm-g { display: grid; grid-template-columns: repeat(var(--lo-cols, 5), minmax(0, 1fr)); gap: 6px; }
   .lo-pm-g span { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 7px 2px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--inset);
     font-size: .62rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); }
   .lo-pm-g b { font-size: .95rem; font-weight: 680; color: var(--text); letter-spacing: -.04em; font-variant-numeric: tabular-nums; }

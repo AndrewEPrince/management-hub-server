@@ -94,11 +94,7 @@ public static class Dnd
                (SELECT le.entry_id FROM longlist_entries le
                 WHERE d.franchise_name = le.franchise_name AND (le.rsc_id = d.rsc_id OR ((le.rsc_id IS NULL OR d.rsc_id IS NULL) AND lower(le.player_name) = lower(d.player_name)))
                 ORDER BY le.entry_id LIMIT 1) AS EntryId,
-               (SELECT count(DISTINCT sr.scout) FROM scout_ratings sr
-                JOIN longlist_entries le ON le.entry_id = sr.entry_id
-                WHERE d.franchise_name = le.franchise_name AND (le.rsc_id = d.rsc_id OR ((le.rsc_id IS NULL OR d.rsc_id IS NULL) AND lower(le.player_name) = lower(d.player_name)))
-                  AND (sr.possession IS NOT NULL OR sr.def_rotations IS NOT NULL OR sr.off_rotations IS NOT NULL
-                       OR sr.personality IS NOT NULL OR sr.decision_making IS NOT NULL)) AS ScoutCount
+               0 AS ScoutCount
         FROM server_dnd d
         LEFT JOIN player_pool pp ON pp.rsc_id = d.rsc_id
         LEFT JOIN tiers t ON t.tier_id = pp.tier_id
@@ -106,15 +102,43 @@ public static class Dnd
 
     /// <summary>Everyone on the list, newest first.</summary>
     public static IReadOnlyList<DndPlayer> List(SqliteConnection connection, string franchise)
-        => connection.Query<DndPlayer>(
+        => WithScoutCounts(connection, connection.Query<DndPlayer>(
             Select + "\n" + """
             WHERE d.franchise_name = @franchise AND d.removed_at IS NULL
             ORDER BY d.created_at DESC, d.dnd_id DESC;
-            """, new { franchise }).ToList();
+            """, new { franchise }).ToList());
 
     public static DndPlayer? Get(SqliteConnection connection, string franchise, long id)
         => connection.QuerySingleOrDefault<DndPlayer>(
-            Select + "\n" + "WHERE d.franchise_name = @franchise AND d.dnd_id = @id;", new { franchise, id });
+            Select + "\n" + "WHERE d.franchise_name = @franchise AND d.dnd_id = @id;", new { franchise, id }) is { } player
+            ? WithScoutCounts(connection, [player])[0]
+            : null;
+
+    /// <summary>
+    /// Fills in how many scouts rated each player on their kept longlist card. A scout counts
+    /// when their sheet has a number in a scouting criterion in use, as on the card itself
+    /// (see ScoutCriteria): which criteria those are is the GM's choice, so it cannot be
+    /// written into the query.
+    /// </summary>
+    private static List<DndPlayer> WithScoutCounts(SqliteConnection connection, List<DndPlayer> players)
+    {
+        if (players.Count == 0) return players;
+        var sheets = connection.Query<(long Id, long EntryId, string Scout)>(
+            $"""
+            SELECT d.dnd_id, sr.entry_id, sr.scout
+            FROM server_dnd d
+            JOIN longlist_entries le ON d.franchise_name = le.franchise_name AND {SamePlayer}
+            JOIN scout_ratings sr ON sr.entry_id = le.entry_id
+            WHERE d.dnd_id IN @ids;
+            """, new { ids = players.Select(p => p.Id).ToArray() }).ToList();
+        if (sheets.Count == 0) return players;
+        var rated = ScoutCriteria.Sheets(connection, null, ScoutCriteria.All(connection))
+            .Where(s => s.Rated).Select(s => (s.EntryId, s.Scout)).ToHashSet();
+        var counts = sheets.Where(s => rated.Contains((s.EntryId, s.Scout)))
+            .GroupBy(s => s.Id).ToDictionary(g => g.Key, g => g.Select(s => s.Scout).Distinct().Count());
+        foreach (var player in players) player.ScoutCount = counts.GetValueOrDefault(player.Id);
+        return players;
+    }
 
     /// <summary>The list's row for a player, if they are on it now.</summary>
     public static long? Find(SqliteConnection connection, string franchise, string? rscId, string name)

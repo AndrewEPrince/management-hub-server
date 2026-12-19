@@ -174,10 +174,12 @@ style.textContent = `
   @keyframes wn-fade { from { opacity: 0; } }
   @keyframes wn-rise { from { opacity: 0; transform: translateY(8px); } }
   @media (max-width: 560px) {
-    .wn-scrim { padding: 10px; align-items: stretch; }
-    .wn-card { margin: 0; width: 100%; }
+    /* As tall as its notes and no taller than the screen: stretched to the whole screen, a short card left its
+       buttons floating above an empty half. Long notes scroll inside the card, the buttons staying at its foot. */
+    .wn-scrim { padding: 10px; align-items: center; }
+    .wn-card { margin: 0; width: 100%; max-height: 100%; }
     .wn-head { padding: 14px 16px; }
-    .wn-body { max-height: none; padding: 14px 16px 4px; }
+    .wn-body { max-height: none; min-height: 0; flex: 1 1 auto; overscroll-behavior: contain; padding: 14px 16px 4px; }
     .wn-foot { padding: 12px 16px 16px; }
     button.wn-ok { min-height: 42px; }
   }`;

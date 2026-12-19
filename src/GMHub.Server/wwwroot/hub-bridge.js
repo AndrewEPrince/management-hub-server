@@ -7,8 +7,12 @@
 // The one screen the browser version adds. Imported here, first, so its tab is in the top
 // row before the hub's own code wires that row up.
 import "./web-rosters.js";
+// Text being typed is not lost to a refresh: refreshes wait for it, and unsaved notes are kept.
+import { whenQuiet } from "./web-drafts.js";
 // The franchise's logo at the top left, once the GM has put one up, and its Settings section.
 import { mountBrandSettings } from "./web-brand.js";
+// Settings > Scouting: the criteria scouts rate a player on, which the GM chooses (see hub-criteria.js).
+import { mountCriteriaSettings } from "./web-criteria.js";
 import { mountPlayerSettings } from "./web-columns.js";
 import { mountProfileSettings } from "./web-profiles.js";
 import "./web-notelocks.js";
@@ -20,6 +24,8 @@ import "./web-scheduler.js";
 // The server's shell around the hub's screens: the sidebar's active item, the breadcrumb,
 // the phone drawer (see hub-shell.js).
 import "./web-shell.js";
+// A refresh, or the reload after an update, opens the page you were on (see hub-stay.js).
+import { keep, kept } from "./web-stay.js";
 // The DND list: players the franchise will not draft, with why. It is a choice under Show on
 // the Longlist (see hub-dnd.js).
 import "./web-dnd.js";
@@ -58,7 +64,13 @@ let openedOnce = false;
 let retryIn = 3000;
 let retryTimer = null;
 
-const tell = (name, payload) => { for (const fn of listeners.get(name) ?? []) fn(payload); };
+const deliver = (name, payload) => { for (const fn of listeners.get(name) ?? []) fn(payload); };
+// What makes the pages draw themselves again waits while someone is typing (see hub-drafts.js).
+const HELD = new Set(["sync.finished", "live.reconnected", "criteria.saved"]);
+const tell = (name, payload) => {
+  if (HELD.has(name)) whenQuiet(name, () => deliver(name, payload));
+  else deliver(name, payload);
+};
 
 function listen() {
   if (source || retryTimer || typeof EventSource === "undefined") return;
@@ -278,6 +290,13 @@ fetch("/api/me").then((res) => (res.ok ? res.json() : null)).then((me) => {
         "Shown at the top of every page, on the sign-in page and on the browser tab. Everyone on the team sees it.", null);
       added.push(logo);
       mountBrandSettings(logo.lastElementChild);
+
+      // Scouting: what scouts rate a player on. The GM's alone, like the logo. Drawn and run
+      // by web-criteria.js.
+      const scouting = section("web-set-scouting", "Scouting",
+        "What your scouts rate each player on. Everyone who scouts sees the same list, in this order.", null);
+      added.push(scouting);
+      mountCriteriaSettings(scouting.lastElementChild);
     }
 
     // Players: which columns your own Players spreadsheet shows. Drawn and run by
@@ -321,12 +340,13 @@ fetch("/api/me").then((res) => (res.ok ? res.json() : null)).then((me) => {
       : block.id === "web-set-players" ? "players"
       : block.id === "web-set-profiles" ? "profiles"
       : block.id === "web-set-brand" ? "brand"
+      : block.id === "web-set-scouting" ? "scouting"
       : block.id === "web-set-theme" || block.id === "web-set-backdrop" ? "appearance"
       : "general";
     const blocks = [...settings.querySelectorAll(".set-block")];
     blocks.forEach((b) => { b.dataset.tab = tabOf(b); });
 
-    const names = [["general", "General"], ["appearance", "Appearance"], ["brand", "Franchise logo"], ["players", "Players"], ["profiles", "Player profiles"], ["sheets", "Source sheets"]]
+    const names = [["general", "General"], ["appearance", "Appearance"], ["brand", "Franchise logo"], ["scouting", "Scouting"], ["players", "Players"], ["profiles", "Player profiles"], ["sheets", "Source sheets"]]
       .filter(([key]) => blocks.some((b) => b.dataset.tab === key));
     const bar = document.createElement("nav");
     bar.className = "web-settabs";
@@ -341,9 +361,12 @@ fetch("/api/me").then((res) => (res.ok ? res.json() : null)).then((me) => {
     const open = (key) => {
       settings.dataset.webtab = key;
       bar.querySelectorAll("button").forEach((b) => b.classList.toggle("active", b.dataset.settab === key));
+      keep("settings", key);
     };
     bar.addEventListener("click", (e) => { const b = e.target.closest("button[data-settab]"); if (b) open(b.dataset.settab); });
-    open("general");
+    // The tab that was open before a reload, if this person still has it (an AGM has fewer).
+    const before = kept("settings");
+    open(names.some(([key]) => key === before) ? before : "general");
 
     const tabStyle = document.createElement("style");
     tabStyle.textContent = `
@@ -677,7 +700,8 @@ function reloadWhenBack(version) {
     // Given up on after two minutes: the page is reloaded anyway, and shows whatever is true.
     if (back || Date.now() - startedAt > 120000) {
       try { if (version) sessionStorage.setItem(UPDATED_KEY, version); } catch { /* private mode */ }
-      window.location.reload();
+      // Not in the middle of a sentence: the reload waits until the box is left and saved.
+      whenQuiet("reload", () => window.location.reload());
       return;
     }
     setTimeout(look, 1500);

@@ -91,6 +91,38 @@ public static class Tryouts
         => TryoutRepository.Rotations(connection, sessionId)
             .Any(r => r.Played && (r.Blue.Contains((int)seat) || r.Orange.Contains((int)seat)));
 
+    /// <summary>
+    /// Whether the player the hub's tryout.addPlayer is asked to add is in the session already,
+    /// and under what name. A page left open lists people from before another device added
+    /// them, and the hub would seat them a second time, in the same games as themselves.
+    ///
+    /// Told narrowly: the same RSC ID, or, for a name that links to nobody in the pool, the
+    /// same name on a seat that is not linked either. Two pool players who share a name are
+    /// two people, and both can be added.
+    /// </summary>
+    public static string? AlreadyIn(SqliteConnection connection, long sessionId, JsonElement args)
+    {
+        if (args.ValueKind != JsonValueKind.Object
+            || !args.TryGetProperty("name", out var named) || named.ValueKind != JsonValueKind.String)
+            return null;
+        var name = (named.GetString() ?? "").Trim();
+        if (name.Length == 0) return null;
+        // Linked to the pool as the hub links them: the id it was given, or the one player of that name.
+        var rscId = args.TryGetProperty("rscId", out var r) && r.ValueKind == JsonValueKind.String
+            ? (string.IsNullOrWhiteSpace(r.GetString()) ? null : r.GetString()!.Trim())
+            : Dnd.PoolId(connection, name);
+        var here = connection.Query<(string? RscId, string PlayerName)>(
+            "SELECT rsc_id, player_name FROM tryout_participants WHERE session_id = @sessionId ORDER BY seat;", new { sessionId });
+        foreach (var p in here)
+        {
+            var theirs = string.IsNullOrWhiteSpace(p.RscId) ? null : p.RscId.Trim();
+            if (rscId is not null ? theirs == rscId
+                : theirs is null && string.Equals(p.PlayerName.Trim(), name, StringComparison.OrdinalIgnoreCase))
+                return p.PlayerName;
+        }
+        return null;
+    }
+
     /// <summary>A removed player's, or a deleted session's, left out and always in (and a
     /// deleted session's last game).</summary>
     public static void Forget(SqliteConnection connection, long sessionId, long? seat = null)
@@ -197,9 +229,10 @@ public static class Tryouts
     /// <summary>
     /// What Tryouts is sent, with each player's left out and always in, whether they are in a
     /// game with a score (so can no longer be removed), and which round is the last game with
-    /// the always-in players.
+    /// the always-in players. Also the longlist to add people from, and who is invited to the next
+    /// tryout (see <see cref="TryoutInvites"/>).
     /// </summary>
-    public static object? Annotate(SqliteConnection connection, JsonObject reply)
+    public static object? Annotate(SqliteConnection connection, JsonObject reply, string franchise)
     {
         if (reply["sessionId"]?.GetValue<long>() is not { } sessionId
             || reply["participants"] is not JsonArray participants)
@@ -221,6 +254,8 @@ public static class Tryouts
         var last = rotations.Count == 0 ? 0 : rotations.Max(r => (int)r.RotationNumber);
         reply["finalRound"] = FinalRound(connection, sessionId) is { } final && final == last ? final : null;
         reply["maxAlwaysIn"] = MaxAlwaysIn;
+        // The longlist to add people from, and who is invited to the next tryout.
+        TryoutInvites.Annotate(connection, franchise, sessionId, reply, participants);
         return reply;
     }
 }

@@ -13,6 +13,8 @@
 // into a phone's width. A page that has been done marks itself with data-phone.
 
 import { onBrand } from "./web-brand.js";
+// Pop-ups on a phone: kept clear of the on-screen keyboard, wide tables given a faded edge.
+import "./web-sheets.js";
 
 const PHONE = "(max-width: 760px)";
 
@@ -315,7 +317,8 @@ playersStyle.textContent = `
     /* The bar: Preset, Filters, Pinned; then find, the colour scale and the count. */
     #view-players[data-phone] .tb-bar { flex-wrap: wrap; gap: 7px 8px; padding: 9px 10px; }
     #view-players[data-phone] .tb-bar .wc-pick { order: 1; flex: 1 1 130px; min-width: 120px; display: flex; align-items: center; gap: 6px; }
-    #view-players[data-phone] .tb-bar .wc-pick select { flex: 1; min-width: 0; font: inherit; padding: 6px 6px; }
+    /* 16px, as every box on a phone is: an iPhone zooms the page in on a smaller one and leaves it zoomed. */
+    #view-players[data-phone] .tb-bar .wc-pick select { flex: 1; min-width: 0; font: inherit; font-size: 16px; padding: 6px 6px; }
     #view-players[data-phone] .mhp-btns { order: 2; display: flex; gap: 6px; }
     .mhp-btn { font: inherit; font-size: .76rem; font-weight: 550; padding: 0 10px; height: 30px; border-radius: 8px; border: 1px solid var(--line-strong); background: rgba(var(--tint), .04); color: var(--text-2); white-space: nowrap; cursor: pointer; }
     .mhp-btn.on { background: var(--accent-bg); border-color: var(--accent-ln); color: var(--accent-soft); }

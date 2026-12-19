@@ -13,6 +13,9 @@
 
 import * as bridge from "./bridge.js";
 import { tierColor } from "./tier-colors.js";
+// The day being looked at is kept through a reload (see hub-stay.js). Named "stay" here
+// because drawing the page has a "keep" of its own (where the focus was).
+import { keep as stay, kept } from "./web-stay.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) =>
   ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -301,6 +304,13 @@ const reload = () => ensure(true);
 async function open() {
   if (S.scout) return;
   S.today = etNow().date;
+  // The first time: the day that was open before a reload, unless another page has already
+  // asked for a day (Tryouts' "On the Scheduler"). Only a real date is taken.
+  if (!S.sel && !S.listFrom) {
+    const before = kept("scheduler");
+    const real = (s) => isDate(s) && toS(toD(s)) === s;
+    if (real(before?.sel) && real(before?.listFrom)) { S.sel = before.sel; S.listFrom = before.listFrom; }
+  }
   if (!S.sel) S.sel = S.today;
   if (!S.listFrom) S.listFrom = S.today;
   if (!S.prefsTried) { render(); await loadPrefs(); }
@@ -418,6 +428,7 @@ function render() {
   S.today = etNow().date;
   if (!S.sel) S.sel = S.today;
   if (!S.listFrom) S.listFrom = S.today;
+  stay("scheduler", { sel: S.sel, listFrom: S.listFrom });
   const phone = PHONE.matches;
   // On a phone the form takes the whole page: the calendar's scroll is kept for when it closes.
   if (phone && S.form && formScroll === null) formScroll = content?.scrollTop ?? 0;
@@ -1740,6 +1751,8 @@ function CSS() {
 #view-scheduler[data-phone] .sch-form input[type=text], #view-scheduler[data-phone] .sch-form input[type=date], #view-scheduler[data-phone] .sch-form input[type=time],
 #view-scheduler[data-phone] .sch-form select, #view-scheduler[data-phone] .sch-form textarea { font-size:16px; padding:8px 10px; }
 #view-scheduler[data-phone] .sch-btn { font-size:.88rem; height:36px; padding:0 13px; border-radius:10px; }
+/* Delete, Duplicate, Cancel and Save on one row at 360 wide: Save used to drop to a row of its own. */
+#view-scheduler[data-phone] .foot .sch-btn { padding:0 9px; }
 #view-scheduler[data-phone] .sch-back { font-size:.88rem; }
 
 /* the message at the bottom, with Undo */

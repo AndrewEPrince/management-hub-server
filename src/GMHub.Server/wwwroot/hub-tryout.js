@@ -1,5 +1,7 @@
 import { call } from "./bridge.js";
 import { fmt, escapeHtml } from "./roster.js";
+// The session and round that are open are kept through a reload (see hub-stay.js).
+import { keep, kept } from "./web-stay.js";
 
 /**
  * Tryout Hub — one screen, two halves. (The server's copy of the hub's scripts/tryout.js,
@@ -17,6 +19,12 @@ import { fmt, escapeHtml } from "./roster.js";
  * have won most with. Games with a score never change; the server deals the rest again after
  * every change. Someone who has played a scored game can be left out but not removed.
  *
+ * Beside the search box, LONGLIST lists everyone on the longlist who is not in the session yet,
+ * each with how many of the franchise's tryouts they have been to: one press adds them. A card's
+ * INVITE TO NEXT marks its player for the next tryout, which puts them at the top of that list
+ * (see TryoutInvites.cs); someone who has not played a scored game here is taken off this
+ * session by it, someone who has keeps their card.
+ *
  * App-local throughout. A tryout is the GM's own scouting log, so no sync ever touches it.
  */
 
@@ -26,10 +34,31 @@ let round = 1;
 let searchResults = [];
 let searching = false;
 
+// The longlist's list beside the search box: whether it is open, what is typed in its filter,
+// and the people being added right now (their rows wait: an add pressed twice would seat them
+// twice). After an add the list stays open where it was, for adding several people in a row.
+let picking = false;
+let pickFilter = "";
+const pickBusy = new Set();
+let pickBack = null;   // { scroll, index } to go back to once the page is drawn again
+// A filter box is only worth its room on a list longer than this.
+const PICK_FILTER_FROM = 8;
+
+// What was open before the page was loaded again: { sessionId, round }. Looked up once, the
+// first time Tryouts opens, and used by the first answer from the server.
+let before = null;
+let lookedBefore = false;
+
 export async function loadTryoutView() {
   host = document.getElementById("tryout-content");
   if (!host) return;
-  await load({ sessionId: data?.sessionId });
+  if (!lookedBefore) {
+    lookedBefore = true;
+    const was = kept("tryout");
+    if (Number.isInteger(was?.sessionId) && was.sessionId > 0) before = was;
+  }
+  // A session that has since been deleted is not an error: the server opens the first one.
+  await load({ sessionId: data?.sessionId ?? before?.sessionId });
 }
 
 async function load({ sessionId } = {}) {
@@ -43,8 +72,20 @@ async function load({ sessionId } = {}) {
     host.innerHTML = `<p class="hint">Set your franchise in <strong>Settings</strong> first.</p>`;
     return;
   }
+  // The round goes with its session: if another session opened instead (the old one is gone,
+  // or the Scheduler asked for a particular one), it starts at its first round as usual.
+  if (before) {
+    if (data.sessionId === before.sessionId && Number.isInteger(before.round)) round = before.round;
+    before = null;
+  }
   round = clampRound(round);
   render();
+}
+
+/** Keeps which session and round are open, for the next time the page is loaded. */
+function remember() {
+  if (data?.sessionId) keep("tryout", { sessionId: data.sessionId, round });
+  else keep("tryout", null);
 }
 
 function clampRound(n) {
@@ -96,6 +137,7 @@ export function setTryoutCard(style) {
 
 function render() {
   runnerStale = false;
+  remember();
   const session = data.sessions.find((s) => s.sessionId === data.sessionId);
   host.innerHTML = `
     <div class="ty-wrap">
@@ -272,9 +314,10 @@ function roster() {
         <span class="ty-hint">the runner deals its rotations from this list</span>
         <span class="ty-sp"></span>
         <div class="ty-add">
+          ${pickButton()}
           <input type="text" id="ty-q" class="ty-qin" placeholder="add a player…"
                  autocomplete="off" spellcheck="false" />
-          ${searchPanel()}
+          ${picking ? pickPanel() : searchPanel()}
         </div>
       </div>
 
@@ -317,7 +360,89 @@ function outCard(p) {
         ${p.hasPlayed ? "" : `<button class="ty-x" data-remove="${p.seat}" title="Remove from the session">×</button>`}
       </div>
       <div class="ty-meta">${p.alwaysIn ? "always in once back" : "left out"}<span class="ty-played">${playedLabel(p.played)}</span></div>
-      ${playButtons(p)}
+      <div class="ty-play">${playButtons(p, true)}<span class="ty-sp"></span>${inviteButton(p)}</div>
+    </div>`;
+}
+
+/**
+ * "Invite to next" on a card. What it does depends on the card, so its title says which:
+ * someone who has not played a scored game here is taken off this session, someone who has
+ * keeps their card (those games keep them) and is only marked.
+ */
+function inviteButton(p) {
+  return `<button class="ty-inv${p.invited ? " on" : ""}" data-invite="${p.seat}" aria-pressed="${p.invited ? "true" : "false"}"
+            title="${inviteTitle(p)}">${p.invited ? "Invited ✓" : "Invite to next"}</button>`;
+}
+
+function inviteTitle(p) {
+  return p.invited ? "Invited to the next tryout. Press to take the invite back"
+    : p.hasPlayed ? "Invite to the next tryout: puts them at the top of the Longlist list. They have played here, so their card stays"
+    : "Invite to the next tryout: takes them off this one and puts them at the top of the Longlist list";
+}
+
+/** An invite button brought up to date where it is, so its card is not drawn again. */
+function paintInvite(b, p) {
+  b.classList.toggle("on", Boolean(p.invited));
+  b.setAttribute("aria-pressed", p.invited ? "true" : "false");
+  b.title = inviteTitle(p);
+  b.textContent = p.invited ? "Invited ✓" : "Invite to next";
+}
+
+// ---- the longlist, to add people from ----
+
+function addable() {
+  return data?.longlist ?? [];
+}
+
+function pickTitle() {
+  return addable().length
+    ? "Add someone from your longlist: invited players first, each with how many of your tryouts they have been to"
+    : "Nobody on your longlist is left to add to this tryout";
+}
+
+function pickButton() {
+  const n = addable().length;
+  if (!n) picking = false;
+  return `<button class="ty-llbtn${picking ? " on" : ""}" id="ty-ll" aria-haspopup="true" aria-expanded="${picking ? "true" : "false"}"
+            ${n ? "" : "disabled"} title="${pickTitle()}">Longlist<span class="n">${n}</span><span class="cv" aria-hidden="true">▾</span></button>`;
+}
+
+/** A long list has a filter box, and a filter in force keeps its box however short the list gets. */
+const pickHasFilter = () => addable().length > PICK_FILTER_FROM || pickFilter.trim() !== "";
+
+function pickPanel() {
+  return `<div class="ty-results pick" id="ty-pick" role="group" aria-label="Add from the longlist">
+    ${pickHasFilter()
+      ? `<input type="text" class="ty-llq" placeholder="filter…" value="${escapeHtml(pickFilter)}"
+                autocomplete="off" spellcheck="false" aria-label="Filter the longlist" />` : ""}
+    <div class="ty-pickrows">${pickRows()}</div>
+  </div>`;
+}
+
+function pickRows() {
+  const text = pickFilter.trim().toLowerCase();
+  const shown = text ? addable().filter((r) => r.playerName.toLowerCase().includes(text)) : addable();
+  if (!shown.length) return `<p class="ty-pickempty">nobody by that name</p>`;
+  // The server sends the invited first, newest invite at the top, then everyone else by name.
+  const invited = shown.filter((r) => r.invited);
+  const rest = shown.filter((r) => !r.invited);
+  return `${invited.length ? `<div class="ty-pickhead">Invited to the next tryout</div>${invited.map(pickRow).join("")}` : ""}
+    ${invited.length && rest.length ? `<div class="ty-pickhead">Longlist</div>` : ""}${rest.map(pickRow).join("")}`;
+}
+
+function pickRow(r) {
+  const name = escapeHtml(r.playerName);
+  const been = r.tryouts ? `${r.tryouts} tryout${r.tryouts === 1 ? "" : "s"}` : "new";
+  return `<div class="ty-pickrow${r.invited ? " inv" : ""}">
+      <button class="ty-result" data-pick="${r.entryId}" ${pickBusy.has(r.entryId) ? "disabled" : ""}
+              title="Add ${name} to this tryout">
+        <span class="nm"><span class="pn">${name}</span>${r.invited ? `<span class="tg">invited</span>` : ""}</span>
+        <span class="mm">${r.mmr == null ? "" : fmt(r.mmr, 0)}</span>
+        <span class="tr">${escapeHtml(r.tier ?? "—")}</span>
+        <span class="tn${r.tryouts ? "" : " new"}">${been}</span>
+      </button>
+      ${r.invited ? `<button class="ty-unv" data-uninvite="${r.entryId}" title="Take the invite back"
+              aria-label="Take back the invite for ${name}">×</button>` : ""}
     </div>`;
 }
 
@@ -375,11 +500,16 @@ function card(p) {
                   title="Would spend a round ${n} pick">${n}</button>`).join("")}
         ${overpay(p) ? `<span class="ty-over" title="Keeping them costs a round ${p.keeperRound} pick, which is dearer than the round ${p.targetRound} you'd spend">costs R${p.keeperRound}</span>` : ""}
         <span class="ty-sp"></span>` : ""}
+        <span class="ty-acts">
+        <button class="ty-scout" data-scout="${p.seat}"
+                title="Rate them as on the longlist — puts them on the longlist if they are not there yet">Scout</button>
         ${cardStyle.list === "longlist"
           ? `<button class="ty-sl" data-longlist="${p.seat}"
                 title="Add to the longlist in Player Scouting">+ longlist</button>`
           : `<button class="ty-sl" data-shortlist="${p.seat}"
                 title="Add to the shortlist — lands in Not placed for you to rank">+ shortlist</button>`}
+        ${inviteButton(p)}
+        </span>
       </div>
 
       <div class="ty-verdicts">
@@ -392,7 +522,7 @@ function card(p) {
                   title="${blocked ? `${escapeHtml(p.contractStatus ?? "under contract")} — not a free agent` : hint}">${label}</button>`;
         }).join("")}
       </div>
-      <textarea class="ty-note" data-seat="${p.seat}" rows="2"
+      <textarea class="ty-note" data-seat="${p.seat}" data-player="${escapeHtml(String(p.rscId ?? p.playerName ?? ""))}" rows="2"
                 placeholder="notes…">${escapeHtml(p.note ?? "")}</textarea>
     </div>`;
 }
@@ -530,7 +660,28 @@ function wireRoster() {
       await load({ sessionId: data.sessionId });
     }));
 
-  host.querySelectorAll(".ty-sl").forEach((b) =>
+  // Scout: the longlist's own rating screen, in front of the tryout. Ratings belong to a
+  // longlist card, so the player is put on the longlist first if they are not there.
+  host.querySelectorAll("[data-scout]").forEach((b) =>
+    b.addEventListener("click", async () => {
+      const seat = Number(b.dataset.scout);
+      const p = data.participants.find((x) => x.seat === seat);
+      const say = (text) => { b.textContent = text; setTimeout(() => { b.textContent = "Scout"; }, 2200); };
+      let res;
+      try { res = await call("tryout.toLonglist", { sessionId: data.sessionId, seat }); }
+      catch { res = { ok: false }; }
+      if (!res.ok) { say(res.reason ?? "couldn't open"); return; }
+      try {
+        // On a phone it is the longlist's phone sheet, with a slider for each rating: the
+        // overlay's ten small keys are made for a mouse.
+        const opened = window.matchMedia("(max-width: 760px)").matches
+          ? await (await import("./web-lists.js")).scoutOnPhone(p)
+          : await (await import("./longlist.js")).scoutPlayer(p);
+        if (!opened) say("couldn't open");
+      } catch { say("couldn't open"); }
+    }));
+
+  host.querySelectorAll(".ty-sl[data-shortlist]").forEach((b) =>
     b.addEventListener("click", async () => {
       const res = await call("tryout.toShortlist", {
         sessionId: data.sessionId, seat: Number(b.dataset.shortlist),
@@ -548,10 +699,52 @@ function wireRoster() {
       let res;
       try { res = await call("tryout.toLonglist", { sessionId: data.sessionId, seat: Number(b.dataset.longlist) }); }
       catch { res = { ok: false }; }
-      b.textContent = !res.ok ? (res.reason ?? "couldn't add") : res.added ? "added to longlist" : "already on it";
+      // Kept short: the row has three buttons, and a long word here would squeeze the others.
+      b.textContent = !res.ok ? (res.reason ?? "couldn't add") : res.added ? "added" : "already on it";
       b.classList.toggle("ok", Boolean(res.ok && res.added));
       setTimeout(() => { b.textContent = "+ longlist"; b.classList.remove("ok"); }, 2200);
     }));
+
+  // Invite to next: marks them for the next tryout, and takes them off this one if they have
+  // not played a scored game in it. Pressed again, it takes the invite back.
+  host.querySelectorAll("[data-invite]").forEach((b) =>
+    b.addEventListener("click", async () => {
+      const seat = Number(b.dataset.invite);
+      const p = data.participants.find((x) => x.seat === seat);
+      if (!p || b.disabled) return;
+      const sessionId = data.sessionId;
+      b.disabled = true;
+      let res;
+      // Who the card is of goes with the seat: the server refuses if someone else sits there
+      // now (a seat's number is given again once its player has gone).
+      let stale = false;
+      try {
+        res = await call("tryout.inviteNext", {
+          sessionId, seat, invited: !p.invited, name: p.playerName, ...(p.rscId ? { rscId: p.rscId } : {}),
+        });
+      }
+      catch (err) { res = { ok: false, reason: err.message }; stale = /no longer in this tryout/.test(err.message); }
+      if (data?.sessionId !== sessionId) return;
+      // This card is from before another device changed the session: shown as it is now.
+      if (stale) { await load({ sessionId }); window.alert(res.reason); return; }
+      // Taken off the session: the games were dealt again without them, so all of it is drawn
+      // afresh. Otherwise only this button changes, and no card moves or loses what is being
+      // typed in it.
+      if (res.ok && res.removed) { await load({ sessionId }); return; }
+      b.disabled = false;
+      const now = data.participants.find((x) => x.seat === seat);
+      if (!now) { await load({ sessionId }); return; }
+      if (res.ok) { now.invited = Boolean(res.invited); paintInvite(b, now); return; }
+      // Refused (they are DND, or the card is from before they left): why, on the button.
+      b.textContent = res.reason ?? "couldn't invite";
+      b.title = b.textContent;
+      setTimeout(() => {
+        const still = data?.sessionId === sessionId && data.participants.find((x) => x.seat === seat);
+        if (still && b.isConnected) paintInvite(b, still);
+      }, 2200);
+    }));
+
+  wirePick();
 
   host.querySelectorAll(".ty-v").forEach((b) =>
     b.addEventListener("click", async () => {
@@ -572,6 +765,8 @@ function wireRoster() {
 
   const q = host.querySelector("#ty-q");
   q?.addEventListener("input", async () => {
+    // Typing a name is the other way to add someone: the longlist's list gives way to it.
+    if (picking) closePick();
     const text = q.value.trim();
     if (text.length < 2) { searching = false; searchResults = []; repaintResults(); return; }
     const res = await call("tryout.search", { query: text });
@@ -586,8 +781,153 @@ function wireRoster() {
     await addPlayer(q.value.trim(), null);
   });
 
-  host.querySelectorAll(".ty-result").forEach((b) =>
+  // (The longlist's rows look the same but are not search results: see wirePick.)
+  host.querySelectorAll(".ty-result:not([data-pick])").forEach((b) =>
     b.addEventListener("click", () => addPlayer(b.dataset.name, b.dataset.rsc)));
+}
+
+/** The Longlist button, and its list when that is open. */
+function wirePick() {
+  const button = host.querySelector("#ty-ll");
+  button?.addEventListener("click", () => {
+    if (picking) { closePick(); return; }
+    picking = true;
+    pickFilter = "";
+    searching = false;
+    searchResults = [];
+    repaintPick();
+    // Straight to the filter with a keyboard; on a phone that would cover the list with keys.
+    if (!window.matchMedia("(max-width: 760px)").matches) host.querySelector(".ty-llq")?.focus();
+  });
+  button?.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && picking) { e.preventDefault(); closePick(); }
+    else if (e.key === "ArrowDown" && picking) { e.preventDefault(); pickRowsNow()[0]?.focus(); }
+  });
+  const panel = host.querySelector("#ty-pick");
+  if (!panel) return;
+  wirePickPanel(panel);
+  // Drawn again after an add: back to where the list was, on the row that took the added one's place.
+  if (pickBack) {
+    const rows = panel.querySelector(".ty-pickrows");
+    if (rows) rows.scrollTop = pickBack.scroll;
+    if (pickBack.index != null) {
+      const list = pickRowsNow();
+      list[Math.min(pickBack.index, list.length - 1)]?.focus({ preventScroll: true });
+    }
+    pickBack = null;
+  }
+}
+
+function pickRowsNow() {
+  return [...host.querySelectorAll("#ty-pick [data-pick]:not(:disabled)")];
+}
+
+/** One listener for the whole list, so its rows can be drawn again without wiring each. */
+function wirePickPanel(panel) {
+  panel.addEventListener("click", (e) => {
+    const off = e.target.closest("[data-uninvite]");
+    if (off) { uninvite(Number(off.dataset.uninvite), off); return; }
+    const row = e.target.closest("[data-pick]");
+    if (row && !row.disabled) pick(Number(row.dataset.pick), row);
+  });
+  panel.addEventListener("input", (e) => {
+    if (!e.target.matches(".ty-llq")) return;
+    pickFilter = e.target.value;
+    // Only the rows: the box being typed in stays as it is.
+    const rows = panel.querySelector(".ty-pickrows");
+    if (rows) { rows.innerHTML = pickRows(); rows.scrollTop = 0; }
+  });
+  panel.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") { e.preventDefault(); closePick(); host.querySelector("#ty-ll")?.focus(); return; }
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    const list = pickRowsNow();
+    if (!list.length) return;
+    e.preventDefault();
+    const here = document.activeElement?.closest?.(".ty-pickrow")?.querySelector("[data-pick]");
+    const at = here ? list.indexOf(here) : -1;
+    const next = e.key === "ArrowDown" ? at + 1 : at - 1;
+    // Up from the first row goes back to the filter, if there is one.
+    if (next < 0) (panel.querySelector(".ty-llq") ?? list[0]).focus();
+    else list[Math.min(next, list.length - 1)].focus();
+  });
+}
+
+function closePick() {
+  picking = false;
+  pickFilter = "";
+  repaintPick();
+}
+
+/**
+ * The Longlist button and its list, brought up to date where they are. Never the whole
+ * section: opening the list, or filtering it, must not move a card or take a note box away.
+ */
+function repaintPick() {
+  const add = host?.querySelector(".ty-add");
+  if (!add) return;
+  const n = addable().length;
+  if (!n) picking = false;
+  const button = add.querySelector("#ty-ll");
+  if (button) {
+    button.classList.toggle("on", picking);
+    button.setAttribute("aria-expanded", picking ? "true" : "false");
+    button.disabled = !n;
+    button.title = pickTitle();
+    const count = button.querySelector(".n");
+    if (count) count.textContent = String(n);
+  }
+  const panel = add.querySelector("#ty-pick");
+  if (!picking) { panel?.remove(); return; }
+  // Open already, and with or without its filter box as before: only the rows change.
+  if (panel && Boolean(panel.querySelector(".ty-llq")) === pickHasFilter()) {
+    const rows = panel.querySelector(".ty-pickrows");
+    const scroll = rows.scrollTop;
+    rows.innerHTML = pickRows();
+    rows.scrollTop = scroll;
+    return;
+  }
+  add.querySelector(".ty-results")?.remove();
+  const staged = document.createElement("div");
+  staged.innerHTML = pickPanel();
+  const fresh = staged.firstElementChild;
+  add.appendChild(fresh);
+  wirePickPanel(fresh);
+}
+
+/** One press on a row adds that player, the same way the search box does. */
+async function pick(entryId, row) {
+  const who = addable().find((r) => r.entryId === entryId);
+  if (!who || pickBusy.has(entryId)) return;
+  pickBusy.add(entryId);
+  row.disabled = true;
+  // Their row goes once they are added, so the row after it will stand at the same place.
+  pickBack = {
+    scroll: host.querySelector("#ty-pick .ty-pickrows")?.scrollTop ?? 0,
+    index: document.activeElement === row ? [...host.querySelectorAll("#ty-pick [data-pick]")].indexOf(row) : null,
+  };
+  // A refusal is shown, and the list drawn as it is now, by addPlayer itself.
+  try { await addPlayer(who.playerName, who.rscId); }
+  finally { pickBusy.delete(entryId); }
+}
+
+/** The × on an invited row: takes the invite back, for someone whose card is no longer here. */
+async function uninvite(entryId, button) {
+  const who = addable().find((r) => r.entryId === entryId);
+  if (!who) return;
+  button.disabled = true;
+  try { await call("tryout.uninvite", { name: who.playerName, ...(who.rscId ? { rscId: who.rscId } : {}) }); }
+  catch { /* shown as it is now, below */ }
+  // The list is read again and drawn where it is; the cards are left alone.
+  await refreshTallies();
+}
+
+// Pressing anywhere else closes the list. Listened for once, not once a drawing.
+if (typeof document !== "undefined") {
+  document.addEventListener("click", (e) => {
+    if (!picking || !host?.isConnected) return;
+    if (e.target instanceof Element && e.target.closest(".ty-add")) return;
+    closePick();
+  });
 }
 
 /**
@@ -630,12 +970,18 @@ async function refreshTallies() {
     const played = card?.querySelector(".ty-played");
     if (played) played.textContent = playedLabel(p.played);
     if (p.hasPlayed) card?.querySelector(".ty-x")?.remove();
+    // What Invite to next would do changes once they have played; so does its tick, if the
+    // invite was made or taken back somewhere else. (Not while it is showing a refusal.)
+    const invite = card?.querySelector(".ty-inv");
+    if (invite && !invite.disabled && /^Invite/.test(invite.textContent)) paintInvite(invite, p);
   });
+  // The longlist's list, if open, shows who can be added now.
+  repaintPick();
 }
 
 /** What decides how the cards are drawn, besides their records. */
 function cardsState() {
-  return JSON.stringify(data.participants.map((p) => [p.seat, p.hasPlayed, p.leftOut, p.alwaysIn]));
+  return JSON.stringify(data.participants.map((p) => [p.seat, p.hasPlayed, p.leftOut, p.alwaysIn, p.invited]));
 }
 
 // The runner is not drawn again while someone is in one of its score boxes (it would take
@@ -644,6 +990,7 @@ let runnerStale = false;
 
 function redrawRunner() {
   round = clampRound(round);
+  remember();
   const runnerNow = host.querySelector(".ty-runner");
   if (!runnerNow) return;
   if (runnerNow.contains(document.activeElement)) {
@@ -684,12 +1031,19 @@ function refreshRunnerBits() {
 }
 
 async function addPlayer(name, rscId) {
-  await call("tryout.addPlayer", {
-    sessionId: data.sessionId, name, ...(rscId ? { rscId } : {}),
-  });
+  const sessionId = data.sessionId;
+  try { await call("tryout.addPlayer", { sessionId, name, ...(rscId ? { rscId } : {}) }); }
+  catch (err) {
+    // Refused: they are in this tryout already, added from another device since this page
+    // was drawn. The session is shown as it is now, and why is said.
+    if (data?.sessionId === sessionId) await load({ sessionId });
+    window.alert(err.message);
+    return false;
+  }
   searching = false;
   searchResults = [];
   await load({ sessionId: data.sessionId });
+  return true;
 }
 
 /**

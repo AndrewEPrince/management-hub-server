@@ -414,9 +414,15 @@ style.textContent = `
     border-color: var(--accent-ln); background: var(--accent-bg); color: var(--accent-soft); }
   @media (max-width: 760px) {
     .tk-scrim { align-items: flex-end; padding: 0; }
-    .tk-scrim .bd-dialog, .tk-scrim .bd-dialog.bd-wide { max-width: none; max-height: 88vh; overflow-y: auto; border-radius: 16px 16px 0 0; border-bottom: 0;
+    /* No taller than what can be seen: dvh where the browser has it (vh counts the room under the address bar),
+       and what the keyboard leaves while it is up (--vv-h, web-sheets.js). */
+    .tk-scrim .bd-dialog, .tk-scrim .bd-dialog.bd-wide { max-width: none; max-height: 88vh; max-height: min(90dvh, calc(var(--vv-h, 100dvh) * .9)); overflow-y: auto; border-radius: 16px 16px 0 0; border-bottom: 0;
       padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
     .tk-scrim .bd-dialoghead { flex-wrap: wrap; }
+    /* The sheet is the one thing that scrolls: the list of picks is not a second scroll box inside it, and the
+       head, with Back and ×, stays at the top however far down the list goes. */
+    .tk-scrim .bd-bands { max-height: none; overflow: visible; }
+    .tk-scrim .bd-dialoghead { position: sticky; top: 0; z-index: 2; background: var(--surface); }
     /* The hint takes a row of its own below, so Back, the title, futures and × stay on the first
        row, with × at the top right as on the other steps. */
     .tk-scrim .bd-dialoghead .bd-pickhint { order: 9; flex-basis: 100%; }

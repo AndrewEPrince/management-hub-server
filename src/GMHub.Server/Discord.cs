@@ -64,6 +64,17 @@ public sealed class Discord(HttpClient http) : IDiscord
            + $"&redirect_uri={Uri.EscapeDataString(redirectUri)}"
            + $"&state={Uri.EscapeDataString(state)}&code_challenge={challenge}&code_challenge_method=S256";
 
+    /// <summary>
+    /// The way out to Discord for a login that comes back by the relay: through the relay too.
+    ///
+    /// The relay builds the Discord link itself from these two values. Passing through on the
+    /// way out is what lets it see, from the browser, that the login really began on this
+    /// server's own page - and so pass the reply back without stopping to ask the person where
+    /// they meant to go. A link someone made by hand never passes through, and is still asked.
+    /// </summary>
+    public static string RelayStartUrl(string state, string challenge)
+        => $"{Relay}?start=1&state={Uri.EscapeDataString(state)}&code_challenge={Uri.EscapeDataString(challenge)}";
+
     public async Task<DiscordUser?> RedeemAsync(string code, string redirectUri, string verifier, CancellationToken ct)
     {
         using var tokenResponse = await http.PostAsync("https://discord.com/api/oauth2/token",

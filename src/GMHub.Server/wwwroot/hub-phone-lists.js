@@ -9,9 +9,15 @@
 // One card serves both pages, in the order the GM asked for: name, MMR and the button; then
 // the round and the flags; then the scouts' ratings; then what each scout wrote.
 
+// The planner's tab and the longlist's Show and Sort are kept through a reload (see hub-stay.js).
+import { keep, kept } from "./web-stay.js";
+// The scouting sheet's sliders: moved only by their circle (the scouts' page has the same ones).
+import { RatingSlider } from "./web-slider.js";
+// A sheet's grab bar pulls it down to close it (the same for every sheet, so it lives apart).
+import { pullToClose } from "./web-sheets.js";
+
 const PHONE = window.matchMedia("(max-width: 760px)");
 const SLOTS = 4;   // the hub's PLANNED_SLOTS
-const CATS = [["POS", "Possession"], ["DEF", "Defensive rotations"], ["OFF", "Offensive rotations"], ["PER", "Personality"], ["DEC", "Decision making"]];
 const FLAGS = [["draft", "Draft"], ["sign", "Sign"], ["dnd", "DND"]];
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -20,6 +26,7 @@ const num = (v) => (v == null ? "–" : Math.round(v).toLocaleString("en-US"));
 let call = null;   // the hub's own way of asking the server, fetched when first needed
 let dnd = null;    // the DND list (hub-dnd.js), a choice under Show on the longlist
 let scoutRatings = null;   // every scout's rating of a longlist player (hub-ratings.js), opened from a card
+let assign = null;   // "Assign scout": give a longlist player to scouts (hub-assign.js), from a card
 
 /** A page of this file's, mounted beside the hub's own inside one of its views. */
 function mount(viewId, hubId, cls) {
@@ -36,11 +43,16 @@ function mount(viewId, hubId, cls) {
 
 // ---- the shared card ----
 
-function ratings(scores) {
-  if (!scores?.some((v) => v != null)) return "";
-  return `<div class="ph-rt">${CATS.map(([short, full], i) => {
+// The scores as tiles, one per scouting criterion. The criteria ({ key, label, short }) are the
+// GM's own (Settings > Scouting) and come in the same reply as the scores, in the same order;
+// their names are typed by the GM, so they are escaped. Up to six sit in one row, and more
+// than that go in two even rows.
+function ratings(scores, criteria) {
+  if (!criteria?.length || !scores?.some((v) => v != null)) return "";
+  const cols = criteria.length <= 6 ? criteria.length : Math.ceil(criteria.length / 2);
+  return `<div class="ph-rt" style="--ph-cols:${cols}">${criteria.map((c, i) => {
     const v = scores[i];
-    return `<div class="${v == null ? "unset" : v >= 8 ? "hi" : v < 6 ? "lo" : ""}" title="${full}">${v == null ? "–" : fmt(v, 1)}<small>${short}</small></div>`;
+    return `<div class="${v == null ? "unset" : v >= 8 ? "hi" : v < 6 ? "lo" : ""}" title="${esc(c.label)}">${v == null ? "–" : fmt(v, 1)}<small>${esc(c.short)}</small></div>`;
   }).join("")}</div>`;
 }
 
@@ -48,18 +60,215 @@ function ratings(scores) {
 const comments = (notes) => (!notes?.length ? "" : `<div class="ph-cm">${notes.map((n) =>
   `<span class="${n.leftOut ? "out" : ""}"><b>${esc(n.scout)}</b>${n.leftOut ? ` <i>(left out)</i>` : ""} ${esc(n.note)}</span>`).join("")}</div>`);
 
-/** A pressed-and-held bottom panel. One at a time; tapping outside closes it. */
+/**
+ * A pressed-and-held bottom panel. One at a time; tapping outside closes it. A sheet with
+ * something to save hands whenClosed a function: it is run once however the sheet goes —
+ * its own button, a tap outside, or another sheet opening in its place.
+ */
 function sheet(html, wire) {
+  document.querySelector(".ph-scrim")?.phClose?.();
   document.querySelector(".ph-scrim")?.remove();
   const scrim = document.createElement("div");
   scrim.className = "ph-scrim";
-  scrim.innerHTML = `<div class="ph-sheet" role="dialog"><span class="ph-bar"></span>${html}</div>`;
+  // The grip stays at the top of the sheet however far its content is scrolled: the bar to
+  // pull the sheet down by, and a ✕ for anyone who does not think to pull.
+  scrim.innerHTML = `<div class="ph-sheet" role="dialog"><div class="ph-grip"><span class="ph-bar"></span><button type="button" class="ph-x" aria-label="Close">✕</button></div>${html}</div>`;
   document.body.append(scrim);
-  const close = () => scrim.remove();
-  scrim.addEventListener("click", (e) => { if (e.target === scrim) close(); });
-  wire?.(scrim.firstElementChild, close);
+  const panel = scrim.firstElementChild;
+  const closing = [];
+  let open = true;
+
+  // The on-screen keyboard covers the bottom of the screen without making the page shorter,
+  // and a sheet sits at the bottom. So the sheet is kept inside the part of the screen that
+  // can be seen, and a box that takes the cursor is scrolled to where it shows.
+  const vv = window.visualViewport;
+  const fit = () => {
+    const whole = Math.abs(vv.scale - 1) < 0.01;   // pinched in to read: left as it lies
+    scrim.style.top = whole ? `${vv.offsetTop}px` : "";
+    scrim.style.height = whole ? `${vv.height}px` : "";
+    scrim.style.bottom = whole ? "auto" : "";
+  };
+  if (vv) { vv.addEventListener("resize", fit); vv.addEventListener("scroll", fit); fit(); }
+  panel.addEventListener("focusin", (e) => {
+    if (!e.target.matches?.("textarea, input")) return;
+    setTimeout(() => { if (open && document.activeElement === e.target) e.target.scrollIntoView({ block: "center" }); }, 250);
+  });
+
+  const close = () => {
+    if (!open) return;
+    open = false;
+    if (vv) { vv.removeEventListener("resize", fit); vv.removeEventListener("scroll", fit); }
+    scrim.remove();
+    for (const fn of closing) { try { fn(); } catch (err) { console.error(err); } }
+  };
+  scrim.phClose = close;
+  // Closed by a tap that began outside the sheet as well as ended there: a slider dragged off
+  // the sheet and let go over the dimmed part is not a tap outside.
+  let outside = false;
+  scrim.addEventListener("pointerdown", (e) => { outside = e.target === scrim; });
+  scrim.addEventListener("click", (e) => { if (e.target === scrim && outside) close(); });
+  // The ✕ and a pull on the bar go the same way out as a tap outside, so what a sheet saves
+  // as it closes is saved whichever is used.
+  const grip = panel.querySelector(".ph-grip");
+  grip.querySelector(".ph-x").addEventListener("click", close);
+  pullToClose(panel, grip, close);
+  wire?.(panel, close, (fn) => closing.push(fn));
   return close;
 }
+
+// ---- the scouting sheet ----
+
+/** A criterion as the server sends it ({ key, label, short }), and what to call it. */
+function category(c, i) {
+  const key = typeof c === "string" ? c : c?.key;
+  return { key, label: (typeof c === "object" && c?.label) || key || `Rating ${i + 1}` };
+}
+
+// The scouting sheet that is open, if one is: which player's, and how it was opened, so it can
+// be opened again with new rows when the GM changes the criteria under it.
+let scouting = null;
+
+/**
+ * Your own ratings and note for one longlist player, as a bottom sheet. Opened from a
+ * longlist card and, on a phone, from a tryout card's Scout button (scoutOnPhone).
+ *
+ * criteria are the scouting criteria as the server sent them with the entry, in the order of
+ * its myRatings; there is a row for each, however many there are. say tells the page behind
+ * of a refusal; done is run once the sheet has gone and what was typed has been saved.
+ */
+function scoutSheet(e, { criteria, say, done, typed, said }) {
+  if (!e) return;
+  const cats = (criteria ?? []).map(category);
+  const mine = cats.map((_, i) => e.myRatings?.[i] ?? null);
+  const me = { entryId: e.entryId, say, done };
+  // A slider per category, as the scouts have on their phones. A slider always sits
+  // somewhere, so one that has not been rated is greyed and shows a dash until it is
+  // touched — otherwise "not rated" would look like a 5. Each can be undone. Only a slider's
+  // circle moves it (web-slider.js): a finger anywhere else, its line included, scrolls the sheet.
+  const rows = cats.map(({ key, label }, i) => { const v = mine[i]; return `<div class="ph-slide">
+    <div class="ph-row"><span>${esc(label)}</span><span class="ph-sp"></span>
+      <button class="ph-undo" data-undo="${esc(key)}" ${v == null ? "hidden" : ""} aria-label="Undo the ${esc(label)} rating">undo</button>
+      <output data-out="${esc(key)}" class="${v == null ? "unset" : ""}">${v ?? "–"}</output></div>
+    <rating-slider min="1" max="10" value="${v ?? ""}" data-slide="${esc(key)}" label="${esc(label)}, 1 to 10"></rating-slider>
+    <div class="ph-ticks"><span>1</span><span>10</span></div></div>`; }).join("");
+  sheet(`<div class="ph-row"><span class="ph-nm big">Scout ${esc(e.playerName)}</span></div>
+    <p class="ph-dim">Your own ratings, 1 to 10.</p>
+    <div id="ph-rates">${rows}</div>
+    <textarea id="ph-mynote" data-entry="${e.entryId}" rows="3" maxlength="4000" placeholder="your notes…" aria-label="Your notes on ${esc(e.playerName)}">${esc(typed ?? e.myNote ?? "")}</textarea>
+    <p class="ph-hint ph-said" role="status">${esc(said ?? "")}</p>
+    <button class="ph-act go" data-a="done">Done</button>`, (panel, close, whenClosed) => {
+    const at = (key) => cats.findIndex((c) => c.key === key);
+    const by = (attr, key) => [...panel.querySelectorAll(`[${attr}]`)].find((x) => x.getAttribute(attr) === key);
+    // A refusal is said in the sheet, where it is seen, and to the page behind it.
+    const refused = (err) => { panel.querySelector(".ph-said").textContent = err.message; say?.(err.message); };
+    // Saves follow one another, so an undo sent straight after a rating cannot arrive first.
+    let queue = Promise.resolve();
+    const save = (i) => {
+      const value = mine[i];
+      queue = queue.then(() => call("longlist.setRating", { entryId: e.entryId, category: cats[i].key, value })).catch(refused);
+      return queue;
+    };
+    const show = (i) => {
+      const key = cats[i].key, out = by("data-out", key), v = mine[i];
+      const slider = by("data-slide", key);
+      if (slider.value !== v) slider.value = v;
+      out.classList.toggle("unset", v == null);
+      out.textContent = v ?? "–";
+      by("data-undo", key).hidden = v == null;
+    };
+    // The number follows the circle while it moves; it is saved when the finger lifts. A
+    // press and release on an untouched circle gives the value it rests on.
+    panel.addEventListener("input", (ev) => {
+      const i = at(ev.target.dataset?.slide);
+      if (i < 0) return;
+      mine[i] = ev.target.value;
+      show(i);
+    });
+    panel.addEventListener("change", (ev) => {
+      const i = at(ev.target.dataset?.slide);
+      if (i < 0) return;
+      mine[i] = ev.target.value;
+      show(i);
+      save(i);
+    });
+
+    // The note is saved when its box is left and when the sheet goes, however it goes: a tap
+    // outside the sheet used to close it and throw away what had been typed.
+    const box = panel.querySelector("#ph-mynote");
+    // (A sheet opened again over what was being typed cannot know what the one before it
+    // saved as it closed, so it saves the note once whatever it holds.)
+    let saved = typed == null ? e.myNote ?? "" : null;
+    const saveNote = () => {
+      const note = box.value;
+      if (saved != null && note.trim() === saved.trim()) return queue;
+      saved = note;
+      queue = queue.then(() => call("longlist.setNote", { entryId: e.entryId, note })).catch(refused);
+      return queue;
+    };
+    box.addEventListener("blur", saveNote);
+    scouting = me;
+    me.typed = () => box.value;
+    whenClosed(async () => { await saveNote(); if (scouting === me) scouting = null; await done?.(); });
+
+    panel.addEventListener("click", (ev) => {
+      const undo = ev.target.closest("button[data-undo]");
+      if (undo) {
+        const i = at(undo.dataset.undo);
+        if (i < 0) return;
+        mine[i] = null;
+        show(i);
+        save(i);
+        return;
+      }
+      if (ev.target.closest('button[data-a="done"]')) close();
+    });
+  });
+}
+
+/**
+ * Opens the scouting sheet for one player from another page — a tryout card's Scout button,
+ * on a phone. The player has to be on the longlist already (the tryout puts them there
+ * first). Says whether it opened.
+ */
+export async function scoutOnPhone({ rscId, playerName }) {
+  call ??= (await import("./bridge.js")).call;
+  const state = await call("longlist.get");
+  // The same match as the computer's overlay makes (scoutPlayer in hub-longlist.js).
+  const name = (playerName ?? "").trim().toLowerCase();
+  const e = state.entries.find((x) => (rscId ? x.rscId === rscId : !x.rscId && x.playerName.trim().toLowerCase() === name))
+    ?? state.entries.find((x) => x.playerName.trim().toLowerCase() === name);
+  if (!e) return false;
+  scoutSheet(e, { criteria: state.criteria });
+  return true;
+}
+
+// The GM changed the scouting criteria (Settings > Scouting) while a scouting sheet is open: its
+// rows are the old ones, and a rating made on one that has gone would be refused. The sheet is
+// opened again on the same player with the new rows and what was typed in the note. A circle
+// being dragged is let go first.
+async function scoutingCriteriaChanged() {
+  const was = scouting;
+  if (!was || !call) return;
+  if (RatingSlider.dragging) { setTimeout(scoutingCriteriaChanged, 400); return; }
+  let state;
+  try { state = await call("longlist.get"); } catch { return; }
+  if (scouting !== was) return;
+  const e = state.entries.find((x) => x.entryId === was.entryId);
+  if (!e) return;
+  // Someone in the middle of the note stays in it, at the same place, with the keyboard up.
+  const box = document.activeElement?.id === "ph-mynote" ? document.activeElement : null;
+  const caret = box ? [box.selectionStart, box.selectionEnd] : null;
+  scoutSheet(e, {
+    criteria: state.criteria, say: was.say, done: was.done, typed: was.typed?.(),
+    said: "The GM changed the scouting criteria. These are the new ones.",
+  });
+  if (caret) {
+    const again = document.getElementById("ph-mynote");
+    again?.focus({ preventScroll: true });
+    try { again?.setSelectionRange(caret[0], caret[1]); } catch { /* the note is shorter now */ }
+  }
+}
+window.addEventListener("gmhub:criteria", scoutingCriteriaChanged);
 
 // ============================ Roster Planner ============================
 
@@ -68,6 +277,8 @@ function planner() {
   if (!page) return;
   const { root } = page;
   let tiers = [], tierId = null, data = null, tab = "shortlist", flash = "", loading = false;
+  // The tab that was open before a reload. (The tier is the server's to remember.)
+  if (["roster", "shortlist", "unplaced"].includes(kept("ph-planner"))) tab = kept("ph-planner");
 
   const tier = () => tiers.find((t) => t.tierId === tierId);
   const say = (m) => { flash = m; const f = root.querySelector(".ph-flash"); if (f) f.textContent = m; };
@@ -130,12 +341,13 @@ function planner() {
     return `<div class="ph-card" data-card="${e.entryId}" data-rank="${rank}">
       <div class="ph-row"><span class="ph-rk">${rank}</span><span class="ph-nm">${esc(e.playerName)}</span><span class="ph-sp"></span>
         <span class="ph-mmr">${num(e.currentMmr)}</span>${button}</div>
-      ${flags(e)}${ratings(s?.scores)}${comments(s?.notes)}
+      ${flags(e)}${ratings(s?.scores, data.criteria)}${comments(s?.notes)}
       ${e.notes ? `<p class="ph-own">${esc(e.notes)}</p>` : ""}
     </div>`;
   }
 
   function draw() {
+    keep("ph-planner", tab);
     const entries = data.entries;
     const rostered = entries.filter((e) => e.rosterSlot);
     const ranked = entries.filter((e) => e.placed);
@@ -168,7 +380,7 @@ function planner() {
       : (unplaced.length ? `<div class="ph-cards">${unplaced.map((e) => `
           <div class="ph-card" data-card="${e.entryId}">
             <div class="ph-row"><span class="ph-rk">–</span><span class="ph-nm">${esc(e.playerName)}</span><span class="ph-sp"></span><span class="ph-mmr">${num(e.currentMmr)}</span></div>
-            ${flags(e)}${ratings(data.scouting?.[e.entryId]?.scores)}${comments(data.scouting?.[e.entryId]?.notes)}
+            ${flags(e)}${ratings(data.scouting?.[e.entryId]?.scores, data.criteria)}${comments(data.scouting?.[e.entryId]?.notes)}
             <div class="ph-row"><button class="ph-btn go" data-do="last" data-entry="${e.entryId}">↑ place at ${ranked.length + 1}</button>
               <label class="ph-at">or at <select data-at="${e.entryId}"><option value="">…</option>${Array.from({ length: ranked.length + 1 }, (_, i) => `<option>${i + 1}</option>`).join("")}</select></label></div>
           </div>`).join("")}</div>`
@@ -320,6 +532,8 @@ function planner() {
   new MutationObserver(show).observe(page.view, { attributes: true, attributeFilter: ["class"] });
   PHONE.addEventListener("change", show);
   show();
+  // The GM changed the scouting criteria: the tiles on the cards are the old ones.
+  window.addEventListener("gmhub:criteria", () => { if (page.active() && data && !loading) load(); });
 }
 
 /**
@@ -411,6 +625,10 @@ function longlist() {
   let state = null, tier = "", sort = 0, flash = "", loading = false;
   let find = "";                             // typed in the find box: only names containing it are shown
   let dndSort = "new", dndWaiting = false;   // tier "dnd" shows the DND list in place of the cards
+  // Show and Sort as they were before a reload. A Show choice that is no longer offered is
+  // dropped when the page is drawn; a Sort that is not one of the list's is dropped below.
+  const before = kept("ph-longlist");
+  if (typeof before?.tier === "string") tier = before.tier;
 
   const SORTS = [
     // Entries are numbered as they are added, so the highest number is the latest arrival.
@@ -420,6 +638,7 @@ function longlist() {
     ["Unscouted first", (a, b) => a.scoutCount - b.scoutCount],
     ["MMR", (a, b) => (b.mmr ?? 0) - (a.mmr ?? 0)],
   ];
+  if (Number.isInteger(before?.sort) && before.sort >= 0 && before.sort < SORTS.length) sort = before.sort;
   const FILTERS = [["", "All"], ["fa", "Free agents"], ["de", "Draft eligible"], ["mine", "Not scouted by me"], ["undecided", "Undecided"]];
   // The contract status is the sheet's own wording, matched loosely, as on a computer.
   const status = (e) => (e.contractStatus ?? "").toLowerCase();
@@ -469,8 +688,10 @@ function longlist() {
         ${FLAGS.map(([k, label]) => `<button class="ph-fl ${e.designation === k ? k : ""}" data-flag="${k}" data-entry="${e.entryId}" aria-pressed="${e.designation === k}">${label}</button>`).join("")}
         <button class="ph-fl ${e.priority ? "pri" : ""}" data-flag="priority" data-entry="${e.entryId}" aria-pressed="${Boolean(e.priority)}" ${e.designation === "dnd" ? "disabled" : ""}>Priority</button>
       </div>
-      ${ratings(e.adjustedScores)}${comments(e.notes)}
+      ${ratings(e.adjustedScores, state.criteria)}${comments(e.notes)}
       <span class="ph-dim">${e.scoutCount ? `${e.adjustedOverall == null ? "" : `${fmt(e.adjustedOverall, 1)} overall · `}${e.scoutCount} scout${e.scoutCount === 1 ? "" : "s"}${out ? ` · <span class="ph-amb">${out} left out</span>` : ""}` : "not scouted yet"}</span>
+      ${assign ? `<div class="ph-row ph-asg"><span class="ph-dim">${esc(assign.assignedLine(e.assigned))}</span><span class="ph-sp"></span>
+        <button class="ph-btn" data-do="assign" data-entry="${e.entryId}">Assign scout</button></div>` : ""}
       <div class="ph-row ph-foot">
         <button class="ph-link" data-do="scout" data-entry="${e.entryId}">${e.myRatings.some((r) => r != null) ? "Edit my scouting ›" : "Scout ›"}</button><span class="ph-sp"></span>
         ${e.onShortlist ? `<span class="ph-btn done">on shortlist ✓</span>` : `<button class="ph-btn go" data-do="shortlist" data-entry="${e.entryId}">+ shortlist</button>`}</div>
@@ -492,6 +713,7 @@ function longlist() {
     const tiers = [...new Set(state.entries.map((e) => e.tier).filter(Boolean))];
     if (tier === "dnd" && !dndOk()) tier = "";
     if (tier && tier !== "dnd" && !FILTERS.some(([k]) => k === tier) && !tiers.includes(tier)) tier = "";
+    keep("ph-longlist", { tier, sort });
     if (tier === "dnd") { drawDnd(tiers); return; }
     const list = shown();
     const at = root.querySelector(".ph-scroll")?.scrollTop ?? 0;
@@ -542,6 +764,7 @@ function longlist() {
       const id = Number(b.dataset.entry);
       if (b.dataset.do === "shortlist") act("longlist.toShortlist", { entryId: id }, (res) => !res.ok ? `Could not shortlist — ${res.reason}`
         : res.added ? `${res.name} is on the ${res.tier} shortlist, in Not placed.` : `${res.name} was already on the ${res.tier} shortlist.`);
+      else if (b.dataset.do === "assign") openAssign(entry(id));
       else openScout(entry(id));
     }));
     // A tap on a card anywhere but its buttons opens every scout's rating of that player,
@@ -639,70 +862,20 @@ function longlist() {
     }));
   }
 
-  /** Your own ratings and note for one player. As on a computer, nobody else's numbers show. */
-  function openScout(e) {
-    if (!e) return;
-    const keys = state.categories ?? ["possession", "defRotations", "offRotations", "personality", "decisionMaking"];
-    const mine = [...e.myRatings];
-    // A slider per category, as the scouts have on their phones. A slider always sits
-    // somewhere, so one that has not been rated is greyed and shows a dash until it is
-    // touched — otherwise "not rated" would look like a 5. Each can be undone.
-    const rows = CATS.map(([, full], i) => { const v = mine[i]; return `<div class="ph-slide">
-      <div class="ph-row"><span>${full}</span><span class="ph-sp"></span>
-        <button class="ph-undo" data-undo="${i}" ${v == null ? "hidden" : ""} aria-label="Undo the ${full} rating">undo</button>
-        <output id="ph-o${i}" class="${v == null ? "unset" : ""}">${v ?? "–"}</output></div>
-      <input type="range" min="1" max="10" step="1" value="${v ?? 5}" class="${v == null ? "unset" : ""}" data-slide="${i}" aria-label="${full}, 1 to 10">
-      <div class="ph-ticks"><span>1</span><span>10</span></div></div>`; }).join("");
-    sheet(`<div class="ph-row"><span class="ph-nm big">Scout ${esc(e.playerName)}</span></div>
-      <p class="ph-dim">Your own ratings, 1 to 10.</p>
-      <div id="ph-rates">${rows}</div>
-      <textarea id="ph-mynote" rows="3" maxlength="4000" placeholder="your notes…">${esc(e.myNote ?? "")}</textarea>
-      <button class="ph-act go" data-a="done">Done</button>`, (panel, close) => {
-      const save = async (i) => {
-        try { await call("longlist.setRating", { entryId: e.entryId, category: keys[i], value: mine[i] }); } catch (err) { say(err.message); }
-      };
-      const show = (i) => {
-        const slider = panel.querySelector(`[data-slide="${i}"]`), out = panel.querySelector(`#ph-o${i}`), v = mine[i];
-        slider.classList.toggle("unset", v == null);
-        out.classList.toggle("unset", v == null);
-        out.textContent = v ?? "–";
-        if (v == null) slider.value = "5";
-        panel.querySelector(`[data-undo="${i}"]`).hidden = v == null;
-      };
-      // The number follows the thumb while it moves; it is saved when the finger lifts. That
-      // also catches a tap that lands on an untouched slider's resting value, which moves
-      // nothing and so sends no "input".
-      panel.addEventListener("input", (ev) => {
-        const i = ev.target.dataset?.slide;
-        if (i == null) return;
-        mine[Number(i)] = Number(ev.target.value);
-        show(Number(i));
-      });
-      panel.addEventListener("change", (ev) => {
-        const i = ev.target.dataset?.slide;
-        if (i == null) return;
-        mine[Number(i)] = Number(ev.target.value);
-        show(Number(i));
-        save(Number(i));
-      });
-      panel.addEventListener("click", async (ev) => {
-        const undo = ev.target.closest("button[data-undo]");
-        if (undo) {
-          const i = Number(undo.dataset.undo);
-          mine[i] = null;
-          show(i);
-          await save(i);
-          return;
-        }
-        if (ev.target.closest('button[data-a="done"]')) {
-          const note = panel.querySelector("#ph-mynote").value;
-          close();
-          if ((e.myNote ?? "") !== note.trim()) { try { await call("longlist.setNote", { entryId: e.entryId, note }); } catch (err) { say(err.message); } }
-          await load();
-        }
-      });
+  /**
+   * "Assign scout": the scouts who cover this player's tier, each a switch, in a bottom sheet.
+   * The cards behind are read again after each change, so who is assigned shows on the card.
+   */
+  function openAssign(e) {
+    if (!e || !assign) return;
+    sheet(`<div class="as-body"></div>`, (panel, close, whenClosed) => {
+      const picker = assign.mountPicker(panel.querySelector(".as-body"), e.entryId, { onChange: () => load() });
+      whenClosed(() => picker.destroy());
     });
   }
+
+  /** Your own ratings and note for one player. As on a computer, nobody else's numbers show. */
+  const openScout = (e) => scoutSheet(e, { criteria: state.criteria, say, done: load });
 
   function openAdd() {
     sheet(`<p class="ph-lbl">Add to the longlist</p>
@@ -745,6 +918,8 @@ function longlist() {
 
   // Another manager left a rating out, or counted it again: the scores on the cards change.
   window.addEventListener("gmhub:ratings", () => { if (page.active() && state && tier !== "dnd") load(); });
+  // The GM changed the scouting criteria: the tiles on the cards are the old ones.
+  window.addEventListener("gmhub:criteria", () => { if (page.active() && state && tier !== "dnd") load(); });
 
   // The DND list was read again and is different. When someone came onto it or went off it,
   // their card left the longlist or came back, so the longlist is read again too; otherwise
@@ -877,7 +1052,7 @@ style.textContent = `
   .ph-fl.pri { border-color: var(--warn-ln); color: var(--warn); background: var(--warn-bg); }
   .ph-fl:disabled { opacity: .35; }
   /* the scouts' ratings as tiles */
-  .ph-rt { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+  .ph-rt { display: grid; grid-template-columns: repeat(var(--ph-cols, 5), minmax(0, 1fr)); gap: 6px; }
   .ph-rt div { padding: 7px 4px; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--inset); text-align: center;
     font-variant-numeric: tabular-nums; font-size: .95rem; font-weight: 680; letter-spacing: -.04em; color: var(--text); }
   .ph-rt small { display: block; margin-top: 2px; color: var(--faint); font-size: .62rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
@@ -888,6 +1063,9 @@ style.textContent = `
   .ph-cm span.out { opacity: .55; }
   .ph-cm i, .ph-amb { color: var(--warn); font-style: normal; }
   .ph-card > .ph-foot:last-child { margin-top: 2px; }
+  /* who the player is assigned to, cut with an ellipsis so "Assign scout" keeps its place */
+  .ph-card > .ph-asg { flex-wrap: nowrap; }
+  .ph-asg > .ph-dim { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ph-own { margin: 0; font-size: .76rem; color: var(--dim); border-left: 2px solid var(--line-strong); padding-left: 9px; }
   /* the roster's four lines */
   .ph-list { display: grid; gap: 6px; }
@@ -899,6 +1077,9 @@ style.textContent = `
   .ph-und { color: var(--faint); }
   button.ph-line .ph-link { color: var(--faint); }
   .ph-link { background: none; border: 0; min-height: 0; padding: 0; color: var(--accent); font: inherit; font-size: .74rem; cursor: pointer; }
+  /* At the foot of a card the link is the way into scouting, beside a 32px button: it gets a thumb's height too,
+     and its margins give the height back so the card is no taller. */
+  .ph-foot > .ph-link { min-height: 32px; padding: 0 8px; margin: 0 -8px; }
   .ph-plan { display: flex; flex-direction: column; gap: 5px; margin: 0; }
   .ph-page textarea, .ph-sheet textarea, .ph-sheet input[type="text"] { width: 100%; box-sizing: border-box; min-height: 0; padding: 9px 12px; font-size: 16px; resize: none;
     background: var(--field); color: var(--text-2); border: 1px solid var(--line-strong); border-radius: 10px; }
@@ -912,12 +1093,31 @@ style.textContent = `
   .ph-scrim { position: fixed; inset: 0; z-index: 50; background: rgba(4, 6, 8, .72); backdrop-filter: blur(6px); display: flex; align-items: flex-end; }
   /* By day a near-black scrim turns the page into a dark slab; a lighter ink wash still sets the sheet apart. */
   :root[data-theme="light"] .ph-scrim { background: rgba(16, 24, 32, .38); }
-  .ph-sheet { width: 100%; max-height: 90%; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding: 0 20px calc(18px + env(safe-area-inset-bottom, 0px));
+  .ph-sheet { width: 100%; max-height: 90%; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 12px; padding: 0 20px calc(18px + env(safe-area-inset-bottom, 0px));
     border: 1px solid var(--line-strong); border-bottom: 0; border-radius: 16px 16px 0 0; box-shadow: var(--shadow-pop);
     background: linear-gradient(150deg, rgba(var(--tint), .02), transparent 48%), var(--surface); animation: ph-rise .2s ease; }
   @keyframes ph-rise { from { opacity: 0; transform: translateY(8px); } }
   @media (prefers-reduced-motion: reduce) { .ph-sheet { animation: none; } }
-  .ph-bar { width: 40px; height: 4px; margin: 8px 0 -2px; border-radius: 99px; background: rgba(var(--tint), .14); align-self: center; flex: none; }
+  /* The grip: the bar a sheet is pulled down by, and a ✕. It keeps to the top of the sheet while what is under it
+     scrolls, and it alone takes a drag from the browser, so a finger anywhere else scrolls the sheet as before. */
+  .ph-grip { position: sticky; top: 0; z-index: 2; flex: none; display: flex; justify-content: center; height: 36px; margin: 0 -20px -8px; border-radius: 16px 16px 0 0;
+    background: linear-gradient(rgba(var(--tint), .02), rgba(var(--tint), .02)), var(--surface); touch-action: none; cursor: grab; -webkit-user-select: none; user-select: none; }
+  .ph-bar { width: 40px; height: 4px; margin-top: 8px; border-radius: 99px; background: rgba(var(--tint), .22); flex: none; }
+  button.ph-x { position: absolute; top: 0; right: 4px; width: 44px; height: 36px; min-height: 0; padding: 0; display: grid; place-items: center; background: none; border: 0; border-radius: 10px;
+    color: var(--dim); font: inherit; font-size: 15px; line-height: 1; cursor: pointer; }
+  button.ph-x:hover:not(:disabled) { background: none; border-color: transparent; color: var(--text); }
+  /* A search sheet is its full height from the start, with the box at the top and the finds scrolling under it:
+     it used to jump from a strip at the foot of the screen to full height as the first finds came in, carrying
+     the box being typed in away with it. */
+  .ph-sheet:has(> .ph-results) { height: 90%; }
+  .ph-sheet > .ph-results { flex: 1 1 0; overflow-y: auto; overscroll-behavior: contain; }
+  .ph-sheet > .ph-results:empty::before { content: "Type two letters or more of a name."; padding: 6px 2px; font-size: .8rem; color: var(--faint); }
+  /* A sheet taller than the screen scrolls. Nothing in it is squeezed to make it fit: the notes
+     box of the scouting sheet was the one part that could shrink, and on a short phone it shrank to a sliver. */
+  .ph-sheet > * { flex-shrink: 0; }
+  #ph-mynote { min-height: 84px; }
+  .ph-said:empty { display: none; }
+  .ph-said { color: var(--warn); }
   .ph-sheet > .ph-dim { margin-top: -6px; }
   .ph-act { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 46px; margin: 0; padding: 9px 12px; border: 1px solid var(--line); border-radius: 10px;
     background: rgba(var(--tint), .02); color: var(--text-2); font: inherit; font-size: .9rem; font-weight: 500; text-align: left; cursor: pointer; }
@@ -932,13 +1132,10 @@ style.textContent = `
   .ph-act select { margin-left: auto; width: auto; min-width: 84px; min-height: 36px; padding: 2px 28px 2px 10px; font-size: 16px; }
   .ph-results { display: flex; flex-direction: column; gap: 6px; min-height: 120px; }
   /* the sliders of the scouting sheet */
-  .ph-slide { display: flex; flex-direction: column; gap: 4px; padding: 2px 0; font-size: .84rem; color: var(--text-2); }
+  .ph-slide { display: flex; flex-direction: column; gap: 0; padding: 2px 0; font-size: .84rem; color: var(--text-2); }
   .ph-slide output { min-width: 2ch; text-align: right; font-size: 1rem; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; }
   .ph-slide output.unset { color: var(--ghost); font-weight: 400; }
-  .ph-slide input[type="range"] { width: 100%; height: 4px; margin: 0; padding: 12px 0; box-sizing: content-box; background-clip: content-box; }
-  .ph-slide input[type="range"].unset { opacity: .45; }
-  .ph-slide input[type="range"].unset::-webkit-slider-thumb { background: var(--faint); box-shadow: none; }
-  .ph-ticks { display: flex; justify-content: space-between; color: var(--faint); font-size: .68rem; padding: 0 6px; margin-top: -8px; }
+  .ph-ticks { display: flex; justify-content: space-between; color: var(--faint); font-size: .68rem; padding: 0 6px; margin-top: -5px; pointer-events: none; }
   .ph-undo { background: none; border: 0; min-height: 0; color: var(--accent); font: inherit; font-size: .74rem; padding: 2px 6px; cursor: pointer; }
   .ph-undo[hidden] { display: none; }
   .ph-page button:focus-visible, .ph-sheet button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }`;
@@ -948,6 +1145,7 @@ document.head.appendChild(style);
   ({ call } = await import("./bridge.js"));
   dnd = await import("./web-dnd.js").catch(() => null);
   scoutRatings = await import("./web-ratings.js").catch(() => null);
+  assign = await import("./web-assign.js").catch(() => null);
   planner();
   longlist();
 })().catch(() => {});

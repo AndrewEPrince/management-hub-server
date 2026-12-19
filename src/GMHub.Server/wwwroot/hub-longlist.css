@@ -137,7 +137,9 @@ button.ll-x.armed, button.ll-x.armed:hover:not(:disabled) {
   color: var(--crit); border-color: var(--crit); background: var(--crit-bg);
 }
 
-.ll-scores { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+/* One tile per scouting criterion and one for the average. The GM chooses the criteria, so the
+   page says how many go in a row (--ll-cols): six as there always were, two rows past that. */
+.ll-scores { display: grid; grid-template-columns: repeat(var(--ll-cols, 6), minmax(0, 1fr)); gap: 6px; }
 .ll-scores span {
   display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 7px 4px;
   font-size: .62rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--faint);
@@ -186,6 +188,16 @@ button.ll-scout:hover:not(:disabled) { background: rgba(67, 214, 231, 0.2); bord
 button.ll-sl { font-weight: 550; background: rgba(var(--tint), 0.04); border-color: var(--line-strong); color: var(--text-2); }
 button.ll-sl:hover:not(:disabled) { color: var(--text); border-color: rgba(var(--tint), 0.16); background: rgba(var(--tint), 0.08); }
 .ll-on { display: inline-flex; align-items: center; height: 30px; padding: 0 6px; font-size: .74rem; font-weight: 550; color: var(--dim); opacity: .7; }
+/* Who the player is assigned to, and "Assign scout". The names are cut with an ellipsis (the
+   whole list is the title) so the button keeps its place at the right of the card. */
+.ll-card > .ll-asg { flex-wrap: nowrap; }
+.ll-asg-who { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+button.ll-assign {
+  flex: none; display: inline-flex; align-items: center; justify-content: center; height: 26px; padding: 0 9px; font-size: .72rem; font-weight: 550; font-family: inherit;
+  border-radius: 7px; white-space: nowrap; transition: .15s ease;
+  background: rgba(var(--tint), 0.04); border: 1px solid var(--line-strong); color: var(--text-2);
+}
+button.ll-assign:hover:not(:disabled) { color: var(--text); border-color: rgba(var(--tint), 0.16); background: rgba(var(--tint), 0.08); }
 /* the card's last row (Scout / + shortlist) sits at the foot, a little apart */
 .ll-card > .ll-row:last-child { margin-top: 2px; }
 
@@ -212,6 +224,11 @@ button.ll-close {
 }
 button.ll-close:hover:not(:disabled) { color: var(--text); border-color: var(--line); background: rgba(var(--tint), 0.035); }
 .ll-cat { display: flex; flex-direction: column; gap: 6px; font-size: .76rem; font-weight: 600; color: var(--dim); }
+/* a criterion's name is the GM's own wording: a long one wraps inside the column */
+.ll-cat > span { overflow-wrap: anywhere; }
+/* said under the ratings when one was refused (the criteria changed while the overlay was open) */
+.ll-said { margin: 0; }
+.ll-said:empty { display: none; }
 .ll-keys { display: grid; grid-template-columns: repeat(10, 1fr); gap: 4px; }
 button.ll-k {
   height: 30px; padding: 0; font-size: .76rem; font-weight: 600; font-family: inherit; font-variant-numeric: tabular-nums;
@@ -265,7 +282,10 @@ button.ll-nav.go:hover:not(:disabled) { background: rgba(67, 214, 231, 0.2); bor
   display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 16px 18px;
   border: 1px solid var(--line); border-radius: var(--radius); background: var(--inset);
 }
-@media (max-width: 860px) { .ll-cols { grid-template-columns: 1fr; } }
+/* In one column on a narrow window the past record is wider than its box: it scrolls sideways there, inside
+   the box, rather than spilling out and dragging the whole overlay sideways with it. */
+@media (max-width: 860px) { .ll-cols { grid-template-columns: 1fr; } .ll-right { overflow-x: auto; overscroll-behavior-x: contain; } .ll-scrim { overflow-x: hidden; } }
+@media (max-width: 760px) { .ll-notein { font-size: 16px; } }
 button.ll-tab { height: 26px; padding: 0 11px; font-size: .74rem; font-family: inherit; border-radius: 99px; background: rgba(var(--tint), 0.03); border: 1px solid var(--line); color: var(--dim); }
 button.ll-tab:hover:not(:disabled) { color: var(--text-2); border-color: var(--line-strong); }
 button.ll-tab.on { color: var(--accent-soft); border-color: var(--accent-ln); background: var(--accent-bg); }

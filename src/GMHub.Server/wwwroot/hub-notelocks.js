@@ -44,8 +44,9 @@ function paint() {
       delete el.dataset.wnTitle;
     }
 
-    // In Current Rosters there is room under the box to say who.
-    if (el.dataset.note) {
+    // In Current Rosters there is room under the box to say who. So there is in a phone's
+    // sheet, where it has to be said: a phone never shows a box's title.
+    if (el.dataset.note || el.closest(".ph-sheet")) {
       let who = el.parentElement.querySelector(".wn-who");
       if (by && !who) { who = document.createElement("span"); who.className = "wn-who"; el.after(who); }
       if (who) { if (by) who.textContent = `${by} is writing this note…`; else who.remove(); }

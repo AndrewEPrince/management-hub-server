@@ -1,11 +1,16 @@
-import { call } from "./bridge.js";
+import { call, on } from "./bridge.js";
 import { fmt, escapeHtml } from "./roster.js";
+// The Show choices and the order are kept through a reload (see hub-stay.js).
+import { keep, kept } from "./web-stay.js";
 
 // The server's own copy of the hub's Longlist page (served in place of scripts/longlist.js;
 // the desktop hub's code is left as it is). What it adds, all of it in the rail:
 //   - "Newest first", the order the wall opens in: the player added last is at the top.
 //   - "Free agents" and "Draft eligible" under Show, by the player's contract status.
 //   - A find box, to pick out players on the longlist by name. The box above it still adds.
+//   - "Assign scout" on each card, and who the player is assigned to (hub-assign.js).
+//   - The scouting criteria are the GM's to choose (Settings > Scouting), so their names and
+//     how many there are come with the list (state.criteria) rather than being written here.
 // Everything else — the cards, the scouting overlay, every request — is the hub's, unchanged,
 // so the other scripts that work on this page (DND, every scout's ratings) see the same page.
 
@@ -23,13 +28,12 @@ import { fmt, escapeHtml } from "./roster.js";
 
 const host = document.getElementById("longlist-content");
 
-const CATEGORY_LABEL = {
-  possession: ["Possession", "POS"],
-  defRotations: ["Defensive rotations", "DEF"],
-  offRotations: ["Offensive rotations", "OFF"],
-  personality: ["Personality", "PER"],
-  decisionMaking: ["Decision making", "DEC"],
-};
+// The scouting criteria ({ key, label, short }), in the order every row of scores in the same
+// reply is in. Their names are typed by the GM, so they are escaped wherever they are printed.
+const criteria = () => state?.criteria ?? [];
+// How many score tiles a card puts in a row: the criteria and the average in one row up to
+// six, as there always were, and in two even rows beyond that.
+const tileColumns = (tiles) => (tiles <= 6 ? Math.max(tiles, 4) : Math.ceil(tiles / 2));
 
 // What you will do about a player — one at a time. Priority is not in this list: it is a
 // separate mark that can sit beside Draft or Sign, and the app refuses it beside DND.
@@ -65,9 +69,17 @@ let state = null;
 // in Premier. "mine" and "undecided" each narrow.
 let picked = new Set();  // "fa" | "de" | "tier:<name>" | "mine" | "undecided"
 let sort = 0;            // Newest first, until another order is picked
+// Both as they were before a reload. A choice that is no longer offered is dropped when the
+// wall is drawn (below), so nothing kept here can leave it empty for no reason.
+{
+  const before = kept("longlist");
+  if (Array.isArray(before?.picked)) picked = new Set(before.picked.filter((k) => typeof k === "string"));
+  if (Number.isInteger(before?.sort) && before.sort >= 0 && before.sort < SORTS.length) sort = before.sort;
+}
 let find = "";           // what is typed in the find box: only names containing it are shown
 let openId = null;       // entry in the scouting overlay
 let overlay = null;
+let alone = false;       // the overlay was opened for one player from another page (a tryout card)
 let searchResults = [];
 let flashTimer = null;
 
@@ -139,6 +151,7 @@ function render() {
   // A tier filter can outlive its last player; it is dropped rather than show an empty wall.
   const offered = new Set(filters().map(([k]) => k));
   for (const k of picked) if (!offered.has(k)) picked.delete(k);
+  keep("longlist", { picked: [...picked], sort });
   const list = visible();
 
   host.innerHTML = `
@@ -201,6 +214,12 @@ function facts(e) {
     .filter(Boolean).map(escapeHtml).join(" · ");
 }
 
+// Who the player is assigned to ("Assign scout"): scouts' names, typed by them, so escaped.
+const assignedLine = (e) => (e.assigned?.length ? `Scouts: ${e.assigned.join(", ")}` : "No scout assigned");
+const assignedTitle = (e) => (e.assigned?.length
+  ? `Assigned to ${e.assigned.join(", ")}: they see this player on their own page`
+  : "No scout has been given this player. A scout can still find and add them by name.");
+
 function card(e) {
   const scores = scoresOf(e);
   const scouted = scores.some((s) => s != null);
@@ -217,9 +236,9 @@ function card(e) {
       <div class="ll-meta">${facts(e)}</div>
 
       ${scouted ? `
-      <div class="ll-scores">
-        ${state.categories.map((key, i) => `
-          <span title="${CATEGORY_LABEL[key][0]}"><b class="${scores[i] == null ? "none" : ""}">${scores[i] == null ? "–" : fmt(scores[i], 1)}</b>${CATEGORY_LABEL[key][1]}</span>`).join("")}
+      <div class="ll-scores" style="--ll-cols:${tileColumns(criteria().length + 1)}">
+        ${criteria().map((c, i) => `
+          <span title="${escapeHtml(c.label)}"><b class="${scores[i] == null ? "none" : ""}">${scores[i] == null ? "–" : fmt(scores[i], 1)}</b>${escapeHtml(c.short)}</span>`).join("")}
         <span class="tot" title="Overall — the average of the scores"><b>${fmt(overallOf(e), 1)}</b>AVG</span>
       </div>` : ""}
 
@@ -237,6 +256,12 @@ function card(e) {
         ${DESIGNATIONS.map(([k, label, hint]) => `
           <button class="ll-v v-${k}${e.designation === k ? " on" : ""}" data-designation="${k}"
                   data-entry="${e.entryId}" title="${hint}">${label}</button>`).join("")}
+      </div>
+      <div class="ll-row ll-asg">
+        <span class="ll-meta ll-asg-who" title="${escapeHtml(assignedTitle(e))}">${escapeHtml(assignedLine(e))}</span>
+        <span class="ll-sp"></span>
+        <button class="ll-assign" data-assign="${e.entryId}" aria-haspopup="dialog"
+                title="Give this player to scouts who cover their tier">Assign scout</button>
       </div>
       <div class="ll-row">
         <button class="ll-scout" data-scout="${e.entryId}">${mine ? "Edit my scouting" : "Scout"}</button>
@@ -301,6 +326,15 @@ function wire() {
 
   host.querySelectorAll("[data-scout]").forEach((b) =>
     b.addEventListener("click", () => { openId = Number(b.dataset.scout); renderOverlay(); }));
+
+  // "Assign scout": a small panel beside the button (hub-assign.js), which draws the wall
+  // again after each change. The wall is redrawn whole, so the button is found again by id.
+  host.querySelectorAll("[data-assign]").forEach((b) =>
+    b.addEventListener("click", async () => {
+      const id = Number(b.dataset.assign);
+      const { openAssign } = await import("./web-assign.js");
+      openAssign(id, { anchor: b, returnTo: () => host.querySelector(`[data-assign="${id}"]`) });
+    }));
 
   host.querySelectorAll("[data-shortlist]").forEach((b) =>
     b.addEventListener("click", async () => {
@@ -418,8 +452,69 @@ async function closeOverlay() {
   await saveNote();
   openId = null;
   overlay.hidden = true;
+  // Opened from another page: the wall is not on screen, and is read afresh when it next is.
+  if (alone) { alone = false; return; }
   render();
 }
+
+/**
+ * Opens the scouting overlay for one player from another page — a tryout card's Scout button.
+ * The player has to be on the longlist already (the tryout puts them there first). There is
+ * no stepping to the next player: the wall's order means nothing from a tryout. Says whether
+ * it opened.
+ */
+export async function scoutPlayer({ rscId, playerName }) {
+  state = await call("longlist.get");
+  const name = (playerName ?? "").trim().toLowerCase();
+  const e = state.entries.find((x) => (rscId ? x.rscId === rscId : !x.rscId && x.playerName.trim().toLowerCase() === name))
+    ?? state.entries.find((x) => x.playerName.trim().toLowerCase() === name);
+  if (!e) return false;
+  alone = true;
+  openId = e.entryId;
+  renderOverlay();
+  return true;
+}
+
+/**
+ * Reads the list again and draws what is on screen from it: the wall, when the Longlist is the
+ * page shown, and the scouting overlay, when it is open (wherever it was opened from). For a
+ * change made somewhere else that this page's rows depend on, like the scouting criteria.
+ * With overlay: false only the wall is drawn: a change that alters nothing the overlay shows
+ * (who a card is assigned to, a new card) must not replace the note box someone is typing in.
+ */
+export async function refreshLonglist({ overlay: withOverlay = true } = {}) {
+  const wallShown = Boolean(host.querySelector(".ll")) && document.getElementById("view-longlist")?.classList.contains("active");
+  const overlayShown = withOverlay && openId != null && overlay && !overlay.hidden;
+  if (!wallShown && !overlayShown) return;
+  let fresh;
+  try { fresh = await call("longlist.get"); } catch { return; }
+  state = fresh;
+  // The DND list, when it is what the wall shows, is another script's drawing: left alone.
+  if (wallShown && !alone && !host.querySelector("[data-dnd-show].on")) {
+    const at = host.querySelector(".ll-main")?.scrollTop ?? 0;
+    render();
+    const main = host.querySelector(".ll-main");
+    if (main) main.scrollTop = at;
+  }
+  if (overlayShown && openId != null && !overlay.hidden) renderOverlay();
+}
+
+// The GM changed the scouting criteria (Settings > Scouting): the rows of an open scouting
+// overlay are the old ones, so it is drawn again at once, with the note being typed kept. The
+// wall behind is read again by hub-ratings.js, which already does that for other changes.
+setTimeout(() => {
+  on("criteria.saved", async () => {
+    if (openId == null || !overlay || overlay.hidden) return;
+    const before = state?.criteriaRev;
+    const noteHadFocus = document.activeElement?.id === "ll-note";
+    try { state = await call("longlist.get"); } catch { return; }
+    if (openId == null || overlay.hidden || state.criteriaRev === before) return;
+    renderOverlay();
+    const said = overlay.querySelector("#ll-said");
+    if (said) said.textContent = "The GM changed the scouting criteria. These are the new ones.";
+    if (noteHadFocus) overlay.querySelector("#ll-note")?.focus();
+  });
+}, 0);
 
 // ---- past stats, on the right of the scouting overlay ----
 
@@ -470,7 +565,7 @@ function renderOverlay() {
 
   // Step through whoever the wall is showing, in the order it shows them. If a rating just
   // made this player stop matching the filter, they stay on screen until you move on.
-  let list = visible();
+  let list = alone ? state.entries.filter((e) => e.entryId === openId) : visible();
   if (!list.some((e) => e.entryId === openId)) list = [...state.entries].sort(SORTS[sort][1]);
   const at = list.findIndex((e) => e.entryId === openId);
   const e = list[at];
@@ -487,28 +582,29 @@ function renderOverlay() {
         <h1>${escapeHtml(e.playerName)}</h1>
         ${e.mmr != null ? `<span class="ll-mm">${fmt(e.mmr, 0)} MMR</span>` : ""}
         <span class="ll-sp"></span>
-        <span class="ll-meta">${at + 1} of ${list.length}</span>
+        ${alone ? "" : `<span class="ll-meta">${at + 1} of ${list.length}</span>`}
         <button class="ll-close" title="Close">✕</button>
       </div>
       <div class="ll-meta">${facts(e)}</div>
 
       <div class="ll-cols">
         <div class="ll-left">
-          ${state.categories.map((key, i) => `
+          ${criteria().map((c, i) => `
             <div class="ll-cat">
-              <span>${CATEGORY_LABEL[key][0]}</span>
+              <span>${escapeHtml(c.label)}</span>
               <div class="ll-keys">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => `
-                <button class="ll-k${e.myRatings[i] === n ? " on" : ""}" data-cat="${key}" data-n="${n}">${n}</button>`).join("")}</div>
+                <button class="ll-k${e.myRatings[i] === n ? " on" : ""}" data-cat="${escapeHtml(c.key)}" data-n="${n}">${n}</button>`).join("")}</div>
             </div>`).join("")}
+          <p class="ll-flash ll-said" id="ll-said" role="status"></p>
 
           <textarea id="ll-note" class="ll-notein" data-entry="${e.entryId}" rows="3"
                     placeholder="notes…">${escapeHtml(typed)}</textarea>
 
           <div class="ll-row">
-            <button class="ll-nav" data-step="-1" ${at === 0 ? "disabled" : ""}>◂ previous</button>
+            ${alone ? "" : `<button class="ll-nav" data-step="-1" ${at === 0 ? "disabled" : ""}>◂ previous</button>`}
             <span class="ll-sp"></span>
-            <button class="ll-nav" data-done>done</button>
-            <button class="ll-nav go" data-step="1" ${at === list.length - 1 ? "disabled" : ""}>next player ▸</button>
+            <button class="ll-nav${alone ? " go" : ""}" data-done>done</button>
+            ${alone ? "" : `<button class="ll-nav go" data-step="1" ${at === list.length - 1 ? "disabled" : ""}>next player ▸</button>`}
           </div>
         </div>
         <div class="ll-right" id="ll-stats">${stats(e)}</div>
@@ -523,12 +619,23 @@ function renderOverlay() {
 
   overlay.querySelectorAll("[data-cat]").forEach((b) =>
     b.addEventListener("click", async () => {
-      const i = state.categories.indexOf(b.dataset.cat), n = Number(b.dataset.n);
-      // Clicking the lit number clears that category.
-      await change("longlist.setRating", {
-        entryId: e.entryId, category: b.dataset.cat, value: e.myRatings[i] === n ? null : n,
-      });
+      const i = criteria().findIndex((c) => c.key === b.dataset.cat), n = Number(b.dataset.n);
+      let refused = null;
+      try {
+        // Clicking the lit number clears that category.
+        await change("longlist.setRating", {
+          entryId: e.entryId, category: b.dataset.cat, value: e.myRatings[i] === n ? null : n,
+        });
+      } catch (err) {
+        // The GM changed the criteria while this was open (or the player left the list): the
+        // rows are drawn again from the list as it is now, and the reason is said.
+        refused = err.message;
+        try { state = await call("longlist.get"); } catch { /* shown as it was */ }
+      }
+      if (openId !== e.entryId || overlay.hidden) return;
       renderOverlay();
+      const said = overlay.querySelector("#ll-said");
+      if (refused && said) said.textContent = refused;
     }));
 
   overlay.querySelectorAll("[data-step]").forEach((b) =>
