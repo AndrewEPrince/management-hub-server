@@ -35,12 +35,42 @@ public static class Members
     public const string Gm = "gm", Agm = "agm", Scout = "scout";
     public const string Pending = "pending", Active = "active";
 
+    /// <summary>
+    /// An elevated scout (see <see cref="Server.Elevated"/>). Never stored as a role: the
+    /// member's row says 'scout' with its elevated mark set, and is read as this only through
+    /// <see cref="RoleSql"/>, while the GM has the role switched on.
+    /// </summary>
+    public const string Elevated = "elevated";
+
+    /// <summary>
+    /// The role a member row stands for, as SQL: 'elevated' for a scout marked elevated while
+    /// the role is switched on in Settings, and otherwise the role column as it is. Every read
+    /// of a member's role goes through this, so there is one place that decides who is an
+    /// elevated scout, and switching the role off makes each of them a scout in every check at
+    /// once. A read that forgets to use it sees a scout, who is let into nothing.
+    /// </summary>
+    /// <param name="alias">The alias server_members has in the query, with its dot ("m."), or nothing.</param>
+    public static string RoleSql(string alias = "")
+        => $"CASE WHEN {alias}role = 'scout' AND {alias}elevated = 1"
+            + $" AND (SELECT value FROM app_settings WHERE key = '{Server.Elevated.EnabledKey}') = 'true'"
+            + $" THEN '{Elevated}' ELSE {alias}role END";
+
     /// <summary>How long a login lasts without being used. It is pushed out on every use, so
     /// someone who opens the page now and then never has to log in again.</summary>
     public static readonly TimeSpan SessionLifetime = TimeSpan.FromDays(180);
 
-    private const string Columns =
-        "discord_id AS DiscordId, display_name AS DisplayName, role AS Role, status AS Status";
+    /// <summary>
+    /// Whether this person is the GM or an active AGM, by the role they are acting in. This is
+    /// the test for everything that is "for the GM and AGMs": it names who is let in, so a
+    /// role added later (an elevated scout was the first) is turned away until something is
+    /// opened for it by name, rather than let in for not being a scout.
+    /// </summary>
+    public static bool IsStaff([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] Member? member) => member is { IsActive: true, Role: Gm or Agm };
+
+    private static readonly string Columns =
+        // RealRole too: a member read by id is nobody's "View as", and one left without it
+        // would look like one (see Member.IsViewingAs).
+        $"discord_id AS DiscordId, display_name AS DisplayName, {RoleSql()} AS Role, {RoleSql()} AS RealRole, status AS Status";
 
     public static Member? Owner(SqliteConnection connection)
         => connection.QuerySingleOrDefault<Member>(
@@ -116,14 +146,28 @@ public static class Members
     public static bool IsStaffSession(SqliteConnection connection, string? token)
     {
         if (string.IsNullOrEmpty(token)) return false;
-        return ReadSession(connection, Hash(token), DateTime.UtcNow) is { IsActive: true, Role: Gm or Agm };
+        return IsStaff(ReadSession(connection, Hash(token), DateTime.UtcNow));
+    }
+
+    /// <summary>
+    /// Who a login is, right now, for the hub's own live events (see <see cref="LiveUpdates"/>):
+    /// the GM or an active AGM, an elevated scout, or nobody who hears any. By the role it is
+    /// acting in, like <see cref="IsStaffSession"/>, and only reads.
+    /// </summary>
+    public static LiveAudience AudienceOfSession(SqliteConnection connection, string? token)
+    {
+        if (string.IsNullOrEmpty(token)) return LiveAudience.None;
+        var member = ReadSession(connection, Hash(token), DateTime.UtcNow);
+        return IsStaff(member) ? LiveAudience.Staff
+            : Server.Elevated.Is(member) ? LiveAudience.Elevated
+            : LiveAudience.None;
     }
 
     private static Member? ReadSession(SqliteConnection connection, string hash, DateTime now)
     {
         var member = connection.QuerySingleOrDefault<Member>(
             $"""
-            SELECT m.discord_id AS DiscordId, m.display_name AS DisplayName, m.role AS Role, m.status AS Status,
+            SELECT m.discord_id AS DiscordId, m.display_name AS DisplayName, {RoleSql("m.")} AS Role, m.status AS Status,
                    s.view_as AS ViewAs
             FROM server_sessions s JOIN server_members m ON m.discord_id = s.discord_id
             WHERE s.token_hash = @hash AND s.expires_at > @now;
@@ -131,12 +175,18 @@ public static class Members
         if (member is null) return null;
 
         // "View as" is honoured for the GM alone and can only step down. Anything else in the
-        // column — left over from a role change, or put there by hand — is ignored.
+        // column — left over from a role change, or put there by hand — is ignored. So is
+        // "elevated" once that role has been switched off: the GM is the GM again.
         member.RealRole = member.Role;
-        if (member.IsOwner && member.ViewAs is Agm or Scout) member.Role = member.ViewAs;
+        if (member.IsOwner && MayViewAs(connection, member.ViewAs)) member.Role = member.ViewAs!;
         else member.ViewAs = null;
         return member;
     }
+
+    /// <summary>The roles the GM can look as: an AGM, a scout, and an elevated scout while
+    /// that role is switched on.</summary>
+    public static bool MayViewAs(SqliteConnection connection, string? role)
+        => role is Agm or Scout || (role == Elevated && Server.Elevated.IsOn(connection));
 
     /// <summary>Sets or clears "View as" on one login. The caller checks it is the GM's.</summary>
     public static void SetViewAs(SqliteConnection connection, string? token, string? role)
@@ -144,7 +194,7 @@ public static class Members
         if (string.IsNullOrEmpty(token)) return;
         connection.Execute(
             "UPDATE server_sessions SET view_as = @role WHERE token_hash = @hash;",
-            new { role = role is Agm or Scout ? role : null, hash = Hash(token) });
+            new { role = MayViewAs(connection, role) ? role : null, hash = Hash(token) });
     }
 
     public static void EndSession(SqliteConnection connection, string? token)

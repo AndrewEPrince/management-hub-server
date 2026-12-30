@@ -2,11 +2,15 @@ namespace GMHub.Server;
 
 /// <summary>One game of a tryout: a lobby's Blue and Orange in one round, with its series score
 /// once one has been typed in.</summary>
+/// <param name="ByHand">Its lineup was set by hand (Edit on the game), so it is kept as it stands.</param>
 public sealed record TryoutGame(int Round, int Lobby, IReadOnlyList<int> Blue, IReadOnlyList<int> Orange,
-    int? BlueWins = null, int? OrangeWins = null)
+    int? BlueWins = null, int? OrangeWins = null, bool ByHand = false)
 {
     /// <summary>A score has been typed in, so the game happened as it stands and is never changed.</summary>
     public bool Scored => BlueWins is not null || OrangeWins is not null;
+
+    /// <summary>Never dealt again: it has a score, or its lineup was set by hand.</summary>
+    public bool Held => Scored || ByHand;
 }
 
 /// <summary>A round to write again: the games in it that have no score yet (any with a score are
@@ -39,6 +43,13 @@ public sealed record TryoutDealResult(IReadOnlyList<TryoutRoundPlan> Rewrite, in
 /// on an always-in player's team, and two always-in players in the same lobby go on opposite
 /// teams; both come before 2 and 3. With one or two of them, the last game puts them on one
 /// team with the player they have won the most games with.
+///
+/// A game whose lineup was set by hand is kept the way a game with a score is: its round is
+/// kept as a round with a score in it is (see KeepPlayed), wherever in the tryout it falls, and
+/// it counts for who has sat out and who has played with whom as any dealt round does. It has
+/// no result, so it does not count towards anyone's wins, and it does not make the tryout any
+/// longer: one past the tryout's last round goes with that round. Whoever calls this says a
+/// game is set by hand only while everyone in it is still in the tryout (or it has a score).
 /// </summary>
 public static class TryoutDeal
 {
@@ -90,11 +101,13 @@ public static class TryoutDeal
             if (round <= lastScored)
             {
                 var games = byRound.TryGetValue(round, out var g) ? g : [];
-                if (games.Any(x => x.Scored)) KeepPlayed(state, round, games, storedBench, rewrite);
+                if (games.Any(x => x.Held)) KeepPlayed(state, round, games, storedBench, rewrite);
                 else rewrite.Add(state.Play(round, state.Fresh(round, lobbies, final: false)));
                 continue;
             }
 
+            // A round still to come with a game set by hand in it is kept, not dealt.
+            var byHand = byRound.TryGetValue(round, out var set) && set.Any(x => x.ByHand) ? set : null;
             var done = round - 1;
             if (state.Always.Count == 0)
             {
@@ -109,13 +122,16 @@ public static class TryoutDeal
                 if (finalHeld && covered) break;
                 if (finalApplies && !finalHeld && covered && done >= MinRounds - 1)
                 {
-                    rewrite.Add(state.Play(round, state.Fresh(round, lobbies, final: true)));
+                    // (Set by hand, the last round is still the last: its games are the GM's.)
+                    if (byHand is not null) KeepPlayed(state, round, byHand, storedBench, rewrite);
+                    else rewrite.Add(state.Play(round, state.Fresh(round, lobbies, final: true)));
                     finalRound = round;
                     break;
                 }
             }
             if (round > MaxRounds) break;
-            rewrite.Add(state.Play(round, state.Fresh(round, lobbies, final: false)));
+            if (byHand is not null) KeepPlayed(state, round, byHand, storedBench, rewrite);
+            else rewrite.Add(state.Play(round, state.Fresh(round, lobbies, final: false)));
         }
 
         var rounds = Math.Max(Math.Max(lastScored, round - 1), finalRound ?? 0);
@@ -126,9 +142,10 @@ public static class TryoutDeal
     }
 
     /// <summary>
-    /// A round with a score in it. Its scored games stand, and so does any game without a score
-    /// yet (it may well be under way) unless someone in it has been left out or removed. That
-    /// game is dealt again from the people sitting the round out, if there are six of them.
+    /// A round with a score in it, or with a game set by hand. Its scored games stand, and so
+    /// does any game without a score yet (it may well be under way, or it is the one set by hand)
+    /// unless someone in it has been left out or removed. That game is dealt again from the
+    /// people sitting the round out, if there are six of them.
     /// </summary>
     private static void KeepPlayed(State state, int round, List<TryoutGame> games,
         IReadOnlyDictionary<int, IReadOnlyList<int>> storedBench, List<TryoutRoundPlan> rewrite)

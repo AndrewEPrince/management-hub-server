@@ -239,6 +239,8 @@ document.addEventListener("keydown", (e) => {
 
 function tryoutPart(p) {
   if (!p?.rscId) return "";
+  // Someone without the Tryouts page (an elevated scout not given it) has no tryouts to invite to.
+  if (document.querySelector('meta[name="gmhub-access"]') && !document.querySelector('#main-nav button[data-view="tryout"]')) return "";
   return `<span class="wp-ty-menu">
       <button class="wp-trk-open wp-ty-pick" data-ty="${esc(p.rscId)}" data-name="${esc(p.playerName)}" aria-haspopup="true" aria-expanded="false"
               title="Add them to one of your tryouts still to come">Invite to tryout ▾</button>

@@ -89,6 +89,8 @@ export function openWhatsNew({ version, notes, url }, { remember = true } = {}) 
 
 /** Asks the server whether this person has seen the running release yet; opens the card if not. */
 async function showIfUnseen() {
+  // The GM's and AGMs' card. An elevated scout's page says who it is for (hub-access.js), so it does not ask.
+  if (document.querySelector('meta[name="gmhub-access"]')) return;
   const res = await fetch("/api/whatsnew").catch(() => null);
   if (!res?.ok) return;   // a scout, or signed out
   const state = await res.json();

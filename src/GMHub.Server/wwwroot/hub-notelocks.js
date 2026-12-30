@@ -106,6 +106,9 @@ document.addEventListener("focusout", (e) => {
 window.addEventListener("pagehide", letGo);
 
 async function start() {
+  // An elevated scout without Team Builder has no shared note to write in, so there is nothing to ask.
+  const access = document.querySelector('meta[name="gmhub-access"]');
+  if (access && !(access.dataset.tabs ?? "").split(",").includes("roster")) return;
   const res = await fetch("/api/note-locks");
   if (!res.ok) return;   // a scout, or not signed in: the shared notes are not theirs
   const data = await res.json();
@@ -113,11 +116,17 @@ async function start() {
   locks = data.locks ?? {};
 
   const bridge = await import("./bridge.js");
-  bridge.on("note.locks", (payload) => { locks = payload.locks ?? {}; paint(); });
+  // An elevated scout is told only that the holds changed, not what they are (other tiers'
+  // notes are not theirs to hear about): with nothing sent, the page asks for its own again.
+  const reread = async () => {
+    const again = await fetch("/api/note-locks");
+    if (again.ok) { locks = (await again.json()).locks ?? {}; paint(); }
+  };
+  bridge.on("note.locks", (payload) => { if (!payload?.locks) return reread(); locks = payload.locks; paint(); });
 
   // What someone else has just written, put into the box where it is on screen.
   bridge.on("note.saved", ({ key, note, by }) => {
-    if (by === me) return;
+    if (key === undefined || by === me) return;   // sent empty to an elevated scout: no text to put in a box
     if (key.startsWith("roster:")) setRosterNote(key.slice(7), note);
     for (const el of document.querySelectorAll(BOXES)) {
       if (keyOf(el) !== key || document.activeElement === el) continue;

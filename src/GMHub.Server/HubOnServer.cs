@@ -7,6 +7,17 @@ using Microsoft.Data.Sqlite;
 namespace GMHub.Server;
 
 /// <summary>
+/// The hub's requests as the running server answers them, once it has started: the hub's own
+/// handlers with the server's put over them (see <see cref="HubOnServer.Adapt"/>). Held so the
+/// full list of names can be checked against <see cref="Elevated"/>'s, which must say of every
+/// one whether an elevated scout may ask for it.
+/// </summary>
+public sealed class HubRouter
+{
+    public WebMessageRouter? Router { get; set; }
+}
+
+/// <summary>
 /// The desktop hub's own requests, answered by the server.
 ///
 /// The GM's and AGMs' web pages are the hub's pages, unchanged, asking for the same things by
@@ -81,6 +92,24 @@ public static class HubOnServer
             using var connection = Open(paths);
             Tryouts.SetAlwaysIn(connection, args.GetProperty("sessionId").GetInt64(), args.GetProperty("seat").GetInt64(),
                 args.TryGetProperty("alwaysIn", out var on) && on.ValueKind == JsonValueKind.True);
+            return Task.FromResult<object?>(new { ok = true });
+        });
+
+        // Tryouts: a game's lineup set by hand (Edit on a game), one player changed for another,
+        // and "Deal again", which hands a round back to the server (see Tryouts.Swap).
+        router.On("tryout.swap", args =>
+        {
+            long Asked(string name) => args.ValueKind == JsonValueKind.Object && args.TryGetProperty(name, out var v)
+                && v.ValueKind == JsonValueKind.Number && v.TryGetInt64(out var n) ? n
+                : throw new InvalidOperationException(Tryouts.LineupMoved);
+            using var connection = Open(paths);
+            Tryouts.Swap(connection, Asked("sessionId"), Asked("rotation"), Asked("lobby"), Asked("seat"), Asked("with"));
+            return Task.FromResult<object?>(new { ok = true });
+        });
+        router.On("tryout.dealAgain", args =>
+        {
+            using var connection = Open(paths);
+            Tryouts.DealAgain(connection, args.GetProperty("sessionId").GetInt64(), args.GetProperty("rotation").GetInt64());
             return Task.FromResult<object?>(new { ok = true });
         });
 

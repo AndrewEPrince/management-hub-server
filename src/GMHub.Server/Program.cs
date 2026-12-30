@@ -53,6 +53,7 @@ builder.Services.AddSingleton<SyncService>();
 builder.Services.AddHostedService<AutoSync>();
 builder.Services.AddSingleton<LiveUpdates>();
 builder.Services.AddSingleton<NoteLocks>();
+builder.Services.AddSingleton<HubRouter>();
 // GitHub, or a folder of releases on this computer for the release checks (see LocalReleaseFeed).
 if (LocalReleaseFeed.Folder is { } feedFolder) builder.Services.AddSingleton<IReleaseFeed>(new LocalReleaseFeed(feedFolder));
 else builder.Services.AddSingleton<IReleaseFeed, GitHubReleases>();
@@ -129,7 +130,7 @@ app.Use(async (context, next) =>
 });
 
 var startedStamp = DateTime.UtcNow.Ticks.ToString();   // changes each time the server starts
-var prefKeys = new HashSet<string> { "players-columns", "player-profile", "scheduler", Appearance.PrefKey };   // the preferences a page may keep
+var prefKeys = new HashSet<string> { "players-columns", "player-profile", "scheduler", "tryout-cards", Appearance.PrefKey };   // the preferences a page may keep
 // Pages, scripts and styles are always checked with the server before a browser reuses its
 // saved copy. Without this a browser can go on running an old script for hours after the
 // server has a newer one — a fix is made here and the person looking at the page still sees
@@ -239,7 +240,21 @@ if (Directory.Exists(hubPages))
             using (var connection = Open())
             {
                 // The reader's own theme, light or dark (Settings > Appearance), from the first paint.
-                page = page.Replace("<html lang=\"en\">", Appearance.HtmlTag(Appearance.ThemeOf(connection, Caller(context, connection)?.DiscordId)));
+                var reader = Caller(context, connection);
+                page = page.Replace("<html lang=\"en\">", Appearance.HtmlTag(Appearance.ThemeOf(connection, reader?.DiscordId)));
+                // An elevated scout's page is told who it is for before any of it is drawn: the
+                // tabs the GM has left on, so the sidebar never shows a page they cannot open
+                // and the hub does not open on one; and whether MMR is hidden from them just now
+                // (Elevated.HidesMmr: "true" while the Off season box is checked, "false" in
+                // season), so the page knows whether to draw its MMR columns, sorts and figures
+                // without working it out. It is only what to draw; what they may be sent is
+                // decided at each request (see Elevated). Nobody else's page is touched.
+                if (Elevated.Is(reader))
+                    page = page.Replace("<html lang=\"en\"", "<html lang=\"en\" data-role=\"elevated\"")
+                        .Replace("</head>",
+                            "  <link rel=\"stylesheet\" href=\"styles/web-elevated.css\" />\n"
+                            + $"  <meta name=\"gmhub-access\" content=\"elevated\" data-tabs=\"{string.Join(",", Elevated.Tabs(connection))}\""
+                            + $" data-hides-mmr=\"{(Elevated.HidesMmr(connection) ? "true" : "false")}\" />\n</head>");
                 if (Branding.Version(connection) is { } stamp)
                 {
                     var franchise = WebUtility.HtmlEncode(SettingsRepository.Get(connection, Setup.FranchiseKey) ?? "");
@@ -267,6 +282,8 @@ if (Directory.Exists(hubPages))
             : path.Equals("/hub/styles/web-offseason.css", StringComparison.OrdinalIgnoreCase) ? "hub-offseason.css"
             : path.Equals("/hub/styles/web-season.css", StringComparison.OrdinalIgnoreCase) ? "hub-season.css"
             : path.Equals("/hub/styles/web-settings.css", StringComparison.OrdinalIgnoreCase) ? "hub-settings.css"
+            // What an elevated scout's pages look like without MMR; only their page links it.
+            : path.Equals("/hub/styles/web-elevated.css", StringComparison.OrdinalIgnoreCase) ? "hub-elevated.css"
             : null;
         if (ownStyle is not null)
         {
@@ -313,6 +330,19 @@ if (Directory.Exists(hubPages))
             : path.Equals("/hub/scripts/longlist.js", StringComparison.OrdinalIgnoreCase) ? "hub-longlist.js"
             // And Tryouts: with players left out or always in, dealt by the server (see Tryouts).
             : path.Equals("/hub/scripts/tryout.js", StringComparison.OrdinalIgnoreCase) ? "hub-tryout.js"
+            // Who the page is for, read before anything is drawn: an elevated scout's tabs.
+            : path.Equals("/hub/scripts/web-access.js", StringComparison.OrdinalIgnoreCase) ? "hub-access.js"
+            // Settings > Elevated scouts: the GM's switch for the role and for each of its tabs.
+            : path.Equals("/hub/scripts/web-elevated.js", StringComparison.OrdinalIgnoreCase) ? "hub-elevated.js"
+            // Team Builder's rail, which leaves out the MMR left while an elevated scout is shown none:
+            : path.Equals("/hub/scripts/roster.js", StringComparison.OrdinalIgnoreCase) ? "hub-roster.js"
+            // The hub's Players table, Players page, Draft board and scouting card, each wrapped
+            // by a file of the server's that leaves the hub's own code as it is and only takes
+            // out what an elevated scout is never sent (see hub-playertable.js and the rest).
+            : path.Equals("/hub/scripts/playertable.js", StringComparison.OrdinalIgnoreCase) ? "hub-playertable.js"
+            : path.Equals("/hub/scripts/players.js", StringComparison.OrdinalIgnoreCase) ? "hub-players.js"
+            : path.Equals("/hub/scripts/draft.js", StringComparison.OrdinalIgnoreCase) ? "hub-draft.js"
+            : path.Equals("/hub/scripts/scouting.js", StringComparison.OrdinalIgnoreCase) ? "hub-scouting.js"
             : null;
         if (own is not null)
         {
@@ -320,6 +350,11 @@ if (Directory.Exists(hubPages))
             await context.Response.SendFileAsync(Path.Combine(app.Environment.WebRootPath, own));
             return;
         }
+        // A wrapper reaches the hub's own file under a second name, "desk-<name>.js", since
+        // the first name is the wrapper's now. Only for the four files wrapped above.
+        foreach (var wrapped in new[] { "playertable", "players", "draft", "scouting" })
+            if (path.Equals($"/hub/scripts/desk-{wrapped}.js", StringComparison.OrdinalIgnoreCase))
+                context.Request.Path = $"/hub/scripts/{wrapped}.js";
         await next();
     });
     app.UseFileServer(new FileServerOptions
@@ -336,6 +371,7 @@ var HubJson = new System.Text.Json.JsonSerializerOptions { PropertyNamingPolicy 
 var hub = new HubApi(app.Services.GetRequiredService<LiveUpdates>().Publish);
 var updater = app.Services.GetRequiredService<ServerUpdater>();
 HubOnServer.Adapt(hub.Router, app.Services.GetRequiredService<SyncService>(), paths, updater);
+app.Services.GetRequiredService<HubRouter>().Router = hub.Router;
 
 // ---- updates ----
 //
@@ -387,7 +423,7 @@ app.MapGet("/api/status", (HttpContext http) =>
     // An update under way, for the update bar on a page opened in the middle of one. What went
     // wrong, if it failed, only for the GM and AGMs: it can name folders on the server.
     var p = updater.Progress;
-    var staff = Caller(http, connection) is { IsActive: true, Role: Members.Gm or Members.Agm };
+    var staff = Members.IsStaff(Caller(http, connection));
     return Results.Ok(new
     {
         product = "GM Hub Server", version, stage = Stage, setupComplete = Setup.IsComplete(connection, paths),
@@ -405,14 +441,85 @@ app.MapGet("/api/me", (HttpContext http) =>
     // that was decided: a scout is never shown a tier or an MMR, here or anywhere else.
     bool? canScout = !me.IsActive || me.Role != Members.Scout ? null : Scouting.TiersOf(connection, me).Count > 0;
 
-    return Results.Ok(new
+    // For the GM's own pages: whether "elevated scout" is a role to offer (to give a member,
+    // and to view as). Only the GM's reply has it at all (see OnlyTheGms below): everyone
+    // else's, a scout's above all, is what it was before the role existed.
+    var elevatedScouts = me.IsRealOwner && Elevated.IsOn(connection);
+    var franchise = me.IsActive ? SettingsRepository.Get(connection, Setup.FranchiseKey) : null;
+    IResult OnlyTheGms(object reply)
+    {
+        if (me.IsRealOwner) return Results.Ok(reply);
+        var node = System.Text.Json.JsonSerializer.SerializeToNode(reply, HubJson)!.AsObject();
+        node.Remove("elevatedScouts");
+        return Results.Json(node);
+    }
+
+    // An elevated scout's hub is drawn from two more: the tabs the GM has left on for the
+    // role, and the tiers this one holds. Nobody else is sent either, not even as an empty
+    // field: a scout's reply never has the word "tier" in it.
+    if (Elevated.Is(me))
+        return OnlyTheGms(new
+        {
+            name = me.DisplayName, role = me.Role, status = me.Status,
+            viewingAs = me.IsViewingAs ? me.Role : null,
+            canViewAs = me.IsRealOwner, elevatedScouts, franchise, canScout,
+            tabs = Elevated.Tabs(connection),
+            tiers = Elevated.TiersOf(connection, me).Select(t => new { id = t.Id, name = t.Name }),
+            // Where their tiers' players come from: the Rolling Tier List while Off season is
+            // checked, and whether there is one to go by yet. Without one they are shown
+            // nobody, and the page says why.
+            rollingTiers = Elevated.UsesRollingTiers(connection),
+            rollingTiersRead = !Elevated.UsesRollingTiers(connection) || RollingTiers.HasBeenRead(connection),
+            // Whether MMR, and everything worked out from it, is kept from them just now: true
+            // while Off season is checked, false in season, when they are sent it as an AGM is.
+            // Said outright, so their page does not have to infer it from anything else.
+            hidesMmr = Elevated.HidesMmr(connection),
+        });
+
+    return OnlyTheGms(new
     {
         name = me.DisplayName, role = me.Role, status = me.Status,
         viewingAs = me.IsViewingAs ? me.Role : null,
-        canViewAs = me.IsRealOwner,
-        franchise = me.IsActive ? SettingsRepository.Get(connection, Setup.FranchiseKey) : null,
-        canScout,
+        canViewAs = me.IsRealOwner, elevatedScouts, franchise, canScout,
     });
+});
+
+// ---- elevated scouts ----
+//
+// The GM's alone, in Settings: whether the role exists at all, and which of the hub's tabs an
+// elevated scout may open. Which tiers each one holds is set on the Team page. See Elevated.
+
+app.MapGet("/api/elevated-scouts", (HttpContext http) =>
+{
+    using var connection = Open();
+    if (Caller(http, connection)?.IsOwner != true) return GmOnly();
+    return Results.Ok(Elevated.State(connection));
+});
+
+// Says what is wanted, whole: the switch and every tab. A tab left out of the request stays as
+// it is, so a page that knows fewer tabs than the server cannot switch the others off.
+app.MapPost("/api/elevated-scouts", (HttpContext http, ElevatedRequest? body, LiveUpdates live, SyncService sync) =>
+{
+    using var connection = Open();
+    if (Caller(http, connection)?.IsOwner != true) return GmOnly();
+    if (body is null) return Results.BadRequest(new { error = "Say whether elevated scouts are on, and which tabs they have." });
+    if (body.Tabs?.Keys.FirstOrDefault(t => !Elevated.AllTabs.Contains(t)) is { } unknown)
+        return Results.BadRequest(new { error = $"'{unknown}' is not a tab an elevated scout can be given." });
+
+    var on = Elevated.Tabs(connection);
+    var wasOn = Elevated.IsOn(connection);
+    Elevated.Save(connection, body.Enabled ?? wasOn,
+        Elevated.AllTabs.Where(t => body.Tabs is not null && body.Tabs.TryGetValue(t, out var wanted) ? wanted : on.Contains(t)));
+    // The Rolling Tier List is read on a sync only while the role is on (see RollingTiers), so
+    // switching it on in the off season starts one, the way changing the list's sheet does:
+    // otherwise elevated scouts would be shown nobody, or a list from before the role was
+    // switched off, until the next sync came round by itself.
+    if (!wasOn && Elevated.IsOn(connection) && OffSeason.IsOn(connection)
+        && RollingTiers.SheetId(connection) is not null && Setup.IsComplete(connection, paths))
+        sync.StartAfresh("elevated scouts switched on");
+    // Who is what has changed for every elevated scout at once: open pages read again.
+    live.Changed();
+    return ScoutsChanged(live, Results.Ok(Elevated.State(connection)));
 });
 
 // "View as": the GM looks at the server as an AGM or a scout would. Checked against who the
@@ -423,8 +530,8 @@ app.MapPost("/api/view-as", (HttpContext http, ViewAsRequest body) =>
     using var connection = Open();
     if (Caller(http, connection)?.IsRealOwner != true)
         return Results.Json(new { error = "Only the GM can do this." }, statusCode: 403);
-    if (body.Role is not (null or "" or Members.Agm or Members.Scout))
-        return Results.BadRequest(new { error = "Choose AGM or scout." });
+    if (!string.IsNullOrEmpty(body.Role) && !Members.MayViewAs(connection, body.Role))
+        return Results.BadRequest(new { error = Elevated.IsOn(connection) ? "Choose AGM, elevated scout or scout." : "Choose AGM or scout." });
 
     Members.SetViewAs(connection, http.Request.Cookies[SessionCookie], body.Role);
     return Results.Ok(new { viewingAs = string.IsNullOrEmpty(body.Role) ? null : body.Role });
@@ -638,11 +745,12 @@ app.MapGet("/api/events", async (HttpContext http, LiveUpdates live, Cancellatio
 
     // Whether this page hears the hub's own events is decided as each one is sent, from the
     // login as it stands then: an AGM made a scout or removed, or the GM looking as a scout,
-    // stops hearing them on a page that was opened before the change.
+    // stops hearing them on a page that was opened before the change. An elevated scout's page
+    // hears a few, emptied of what they said (see LiveUpdates.ForElevated).
     var (id, lines) = live.Listen(() =>
     {
         using var connection = Open();
-        return Members.IsStaffSession(connection, token);
+        return Members.AudienceOfSession(connection, token);
     });
     try
     {
@@ -691,7 +799,7 @@ app.MapGet("/api/team", (HttpContext http, SyncService sync) =>
 {
     using var connection = Open();
     var me = Caller(http, connection);
-    if (me is not { IsActive: true } || me.Role == Members.Scout)
+    if (!Members.IsStaff(me))
         return Results.Json(new { error = "Only the GM and AGMs can see the team." }, statusCode: 403);
 
     var everyone = Team.Everyone(connection);
@@ -704,6 +812,8 @@ app.MapGet("/api/team", (HttpContext http, SyncService sync) =>
         franchise = SettingsRepository.Get(connection, Setup.FranchiseKey),
         canManage = manage,
         canManageServer = me.IsOwner,
+        // Whether "elevated scout" is a role a member can be given (see Elevated).
+        elevatedScouts = Elevated.IsOn(connection),
         tiers = Team.FranchiseTiers(connection).Select(t => new { id = t.Id, name = t.Name }),
         members = everyone.Where(m => m.Status == Members.Active).Select(m => new
         {
@@ -783,15 +893,21 @@ app.MapPost("/api/team/members/{id}/role", (HttpContext http, string id, RoleReq
     if (Caller(http, connection)?.IsOwner != true) return GmOnly();
     return Team.SetRole(connection, id, body.Role ?? "")
         ? ScoutsChanged(live, Results.Ok(new { ok = true }))
-        : Results.BadRequest(new { error = "A member can be made an AGM or a scout." });
+        : Results.BadRequest(new
+        {
+            error = Elevated.IsOn(connection) ? "A member can be made an AGM, an elevated scout or a scout."
+                : body.Role == Members.Elevated ? "Elevated scouts are switched off. Switch them on in Settings first."
+                : "A member can be made an AGM or a scout.",
+        });
 });
 
-// The GM and AGMs both decide which tiers a scout covers.
+// The GM and AGMs both decide which tiers a scout or an elevated scout covers. Nobody else:
+// an elevated scout uses the hub, and must not be able to give themselves a tier from it.
 app.MapPost("/api/team/members/{id}/tiers", (HttpContext http, string id, TierRequest body, LiveUpdates live) =>
 {
     using var connection = Open();
     var me = Caller(http, connection);
-    if (me is not { IsActive: true } || me.Role == Members.Scout)
+    if (!Members.IsStaff(me))
         return Results.Json(new { error = "Only the GM and AGMs can assign tiers." }, statusCode: 403);
 
     var target = Members.Find(connection, id);
@@ -980,6 +1096,8 @@ app.MapPost("/api/setup/sheets", async (HttpContext http, SheetsRequest body, IG
         {
             // Clearing an optional sheet is allowed; a required one is just left as it was.
             if (!sheet.Required) SettingsRepository.Set(connection, key, "");
+            // Nothing the Rolling Tier List said is used once it is turned off (see RollingTiers).
+            if (key == RollingTiers.SheetKey) RollingTiers.Forget(connection);
             results.Add(new { key, ok = !sheet.Required, message = sheet.Required ? "This one is needed." : "Skipped." });
             continue;
         }
@@ -1065,14 +1183,18 @@ app.MapPost("/api/setup/franchise", (HttpContext http, FranchiseRequest body, Sy
 app.MapGet("/api/sync/status", (HttpContext http, SyncService sync) =>
 {
     using var connection = Open();
-    return Caller(http, connection) is { IsActive: true } ? Results.Ok(sync.Status()) : Results.Unauthorized();
+    if (Caller(http, connection) is not { IsActive: true } me) return Results.Unauthorized();
+    // An elevated scout is told that a sync is running and when the last one ended, and not
+    // what it said: its warnings and errors name sheets and players of every tier.
+    var status = sync.Status();
+    return Results.Ok(Elevated.Is(me) ? status with { Label = null, Warnings = [], Errors = [] } : status);
 });
 
 app.MapPost("/api/sync/run", (HttpContext http, SyncService sync) =>
 {
     using var connection = Open();
     var me = Caller(http, connection);
-    if (me is not { IsActive: true } || me.Role == Members.Scout)
+    if (!Members.IsStaff(me))
         return Results.Json(new { error = "Only the GM and AGMs can sync." }, statusCode: 403);
     if (!Setup.IsComplete(connection, paths)) return Results.BadRequest(new { error = "Finish setting up first." });
 
@@ -1214,6 +1336,20 @@ app.MapPost("/api/rpc", async (HttpContext http, RpcRequest body, LiveUpdates li
         return Results.Json(new { error = "The hub is for the GM and AGMs.", home = true }, statusCode: 403);
 
     var method = body.Method ?? "";
+    // An elevated scout is let into the hub, and is answered only what is allowed them by
+    // name (see Elevated): asked for anything else, known to the hub or not, they are told
+    // the same thing. It is a plain refusal, without "home": that sends a page back to the
+    // front door, which sends an elevated scout straight back here.
+    var elevated = Elevated.Is(me);
+    if (elevated)
+    {
+        using var asking = Open();
+        if (!Elevated.MayCall(asking, method)) return ElevatedRefused();
+    }
+    // Nobody else but the GM and AGMs: a role this list does not know is let into nothing.
+    if (!elevated && !Members.IsStaff(me))
+        return Results.Json(new { error = "The hub is for the GM and AGMs." }, statusCode: 403);
+
     if (HubOnServer.DesktopOnly.Contains(method))
         return Results.BadRequest(new { error = "That only works in the desktop app." });
     if (!hub.Router.Has(method)) return NotFound($"The server does not know '{method}'.");
@@ -1231,18 +1367,41 @@ app.MapPost("/api/rpc", async (HttpContext http, RpcRequest body, LiveUpdates li
         return HubReply(new { loggedIn = false, name = (string?)null });
     }
 
+    // What the page asks for as it opens is answered for an elevated scout apart from the GM's
+    // and AGMs' path below, each reply built from named fields.
+    if (elevated && Elevated.ShellMethods.Contains(method)) return await ElevatedShell(me, method, body.Params);
+
     var args = body.Params;
-    // The Active Roster Status sheet is the server's own (see RosterStatus). The hub knows
-    // nothing of it and would refuse it, so it is saved here and added to the hub's list.
+    // A tab's request from an elevated scout goes the GM's and AGMs' way, between two things
+    // done only for them (see ElevatedHub): what it names is checked against the tiers they
+    // hold before anything below looks at it, and the reply is filtered at the very end. Both
+    // go by the request's name and refuse one they do not know, so nothing reaches them from
+    // here unchecked or unfiltered.
+    Func<GMHub.App.Bridge.WebMessageRouter, Task<object?>>? theirOwnAnswer = null;
+    if (elevated)
+    {
+        using var checking = Open();
+        var ask = ElevatedHub.Check(checking, me, method, args);
+        // One name given twice: a request that cannot be read one way is a bad request.
+        if (ask.Refused == ElevatedHub.Malformed) return Results.BadRequest(new { error = ask.Refused });
+        if (ask.Refused is not null) return ElevatedRefused(ask.Refused);
+        (args, theirOwnAnswer) = (ask.Args, ask.Answer);
+    }
+    // The Active Roster Status sheet and the Rolling Tier List are the server's own (see
+    // RosterStatus and RollingTiers). The hub knows nothing of them and would refuse them, so
+    // they are saved here and added to the hub's list.
     if (method == "settings.setSheet" && args.ValueKind == System.Text.Json.JsonValueKind.Object
         && args.TryGetProperty("key", out var ownKey) && ownKey.ValueKind == System.Text.Json.JsonValueKind.String
-        && ownKey.GetString() == RosterStatus.SheetKey)
-        return await SetRosterStatusSheet(
-            args.TryGetProperty("value", out var ownValue) && ownValue.ValueKind == System.Text.Json.JsonValueKind.String ? ownValue.GetString() : null,
-            google, sync);
+        && ownKey.GetString() is RosterStatus.SheetKey or RollingTiers.SheetKey)
+    {
+        var ownValue = args.TryGetProperty("value", out var given) && given.ValueKind == System.Text.Json.JsonValueKind.String ? given.GetString() : null;
+        return ownKey.GetString() == RosterStatus.SheetKey
+            ? await SetRosterStatusSheet(ownValue, google, sync)
+            : await SetRollingTiersSheet(ownValue, google, sync);
+    }
     if (method == "settings.getSheets")
     {
-        try { return HubReply(WithRosterStatusSheet(await hub.Router.InvokeAsync(method, args))); }
+        try { return HubReply(WithServerSheets(await hub.Router.InvokeAsync(method, args))); }
         catch (Exception ex) { return Results.BadRequest(new { error = ex.Message }); }
     }
 
@@ -1351,7 +1510,7 @@ app.MapPost("/api/rpc", async (HttpContext http, RpcRequest body, LiveUpdates li
     HubApi.Caller.Value = (me.DiscordId, me.DisplayName);
     try
     {
-        var result = await hub.Router.InvokeAsync(method, args);
+        var result = theirOwnAnswer is not null ? await theirOwnAnswer(hub.Router) : await hub.Router.InvokeAsync(method, args);
         if (offLonglist is not null)
         {
             using var uninviting = Open();
@@ -1414,6 +1573,13 @@ app.MapPost("/api/rpc", async (HttpContext http, RpcRequest body, LiveUpdates li
         // Everyone else with that team open sees the new note without reloading.
         if (sharedNote is not null)
             live.Publish("note.saved", new { key = sharedNote, note = args.TryGetProperty("notes", out var written) ? written.GetString() ?? "" : "", by = me.DiscordId });
+        // An elevated scout's reply, last of all: only their tiers, and no MMR while the Off
+        // season box is checked (see ElevatedHub and Elevated.HidesMmr).
+        if (elevated)
+        {
+            using var filtering = Open();
+            return ElevatedHub.Filter(filtering, me, method, args, result, HubJson) is { } theirs ? HubReply(theirs) : ElevatedRefused();
+        }
         return HubReply(result);
     }
     // A rating for a criterion the GM has just removed: the page is told it is out of date.
@@ -1436,7 +1602,7 @@ app.MapGet("/api/roster/notes", (HttpContext http) =>
 {
     using var connection = Open();
     if (Caller(http, connection) is not { IsActive: true } me) return Results.Unauthorized();
-    if (me.Role == Members.Scout) return Results.Json(new { error = "Roster notes are for the GM and AGMs." }, statusCode: 403);
+    if (!Members.IsStaff(me)) return Results.Json(new { error = "Roster notes are for the GM and AGMs." }, statusCode: 403);
 
     var franchise = SettingsRepository.Get(connection, Setup.FranchiseKey) ?? "";
     return Results.Ok(new { notes = RosterNotes.All(connection, franchise) });
@@ -1452,7 +1618,10 @@ app.MapGet("/api/expiring-contracts", (HttpContext http) =>
 {
     using var connection = Open();
     if (Caller(http, connection) is not { IsActive: true } me) return Results.Unauthorized();
-    if (me.Role == Members.Scout) return Results.Json(new { error = "Contracts are for the GM and AGMs." }, statusCode: 403);
+    // An elevated scout's Players page asks for these as it opens. A refusal would stop the page,
+    // and the list itself (the franchise's own contracts, with MMR) is not theirs: an empty one.
+    if (Elevated.Is(me)) return Results.Ok(new { offSeason = false, season = (string?)null, players = Array.Empty<object>() });
+    if (!Members.IsStaff(me)) return Results.Json(new { error = "Contracts are for the GM and AGMs." }, statusCode: 403);
 
     var franchise = SettingsRepository.Get(connection, Setup.FranchiseKey) ?? "";
     var ending = OffSeason.Expiring(connection, franchise);
@@ -1465,7 +1634,7 @@ app.MapGet("/api/roster/contracts", (HttpContext http) =>
 {
     using var connection = Open();
     if (Caller(http, connection) is not { IsActive: true } me) return Results.Unauthorized();
-    if (me.Role == Members.Scout) return Results.Json(new { error = "Contracts are for the GM and AGMs." }, statusCode: 403);
+    if (!Members.IsStaff(me)) return Results.Json(new { error = "Contracts are for the GM and AGMs." }, statusCode: 403);
 
     var franchise = SettingsRepository.Get(connection, Setup.FranchiseKey) ?? "";
     return Results.Ok(new { countedDown = OffSeason.CountedDown(connection), contracts = RosterContracts.Of(connection, franchise) });
@@ -1475,7 +1644,7 @@ app.MapPost("/api/roster/note", (HttpContext http, RosterNoteRequest body, LiveU
 {
     using var connection = Open();
     if (Caller(http, connection) is not { IsActive: true } me) return Results.Unauthorized();
-    if (me.Role == Members.Scout) return Results.Json(new { error = "Roster notes are for the GM and AGMs." }, statusCode: 403);
+    if (!Members.IsStaff(me)) return Results.Json(new { error = "Roster notes are for the GM and AGMs." }, statusCode: 403);
 
     var rscId = (body.RscId ?? "").Trim();
     if (rscId.Length == 0) return Results.BadRequest(new { error = "Which player is the note for?" });
@@ -1504,7 +1673,9 @@ app.MapGet("/api/schedule", (HttpContext http, string? from, string? to) =>
 {
     using var connection = Open();
     if (Caller(http, connection) is not { IsActive: true } me) return Results.Unauthorized();
-    if (me.Role == Members.Scout) return Results.Json(new { error = "The Scheduler is for the GM and AGMs." }, statusCode: 403);
+    // An elevated scout sees the whole Scheduler, every tier's, while the GM has that tab on for them.
+    if (!Members.IsStaff(me) && !(Elevated.Is(me) && Elevated.MayOpen(connection, "scheduler")))
+        return Results.Json(new { error = "The Scheduler is for the GM and AGMs." }, statusCode: 403);
     if (!Schedule.IsDay(from) || !Schedule.IsDay(to)) return Results.BadRequest(new { error = "Give the days to show." });
     var days = DateOnly.Parse(to!).DayNumber - DateOnly.Parse(from!).DayNumber;
     if (days < 0 || days > Schedule.MaxRange) return Results.BadRequest(new { error = "That is too many days to show at once." });
@@ -1533,14 +1704,19 @@ app.MapPost("/api/schedule", async (HttpContext http, ScheduleInput body, LiveUp
         franchise = SettingsRepository.Get(connection, Setup.FranchiseKey);
     }
     if (me is not { IsActive: true }) return Results.Unauthorized();
-    if (me.Role == Members.Scout) return Results.Json(new { error = "The Scheduler is for the GM and AGMs." }, statusCode: 403);
+    using var db = Open();
+    // An elevated scout adds to and changes the Scheduler as an AGM does while the GM has that
+    // tab on for them, except for tryouts: see ElevatedMayChange and the new tryout below.
+    var elevated = Elevated.Is(me);
+    if (elevated ? !Elevated.MayOpen(db, "scheduler") : !Members.IsStaff(me))
+        return elevated ? ElevatedRefused() : Results.Json(new { error = "The Scheduler is for the GM and AGMs." }, statusCode: 403);
     if (string.IsNullOrWhiteSpace(franchise)) return Results.BadRequest(new { error = "Pick your franchise in Settings first." });
 
-    using var db = Open();
     long id;
     var kind = (body.Kind ?? "").Trim().ToLowerInvariant();
     if (body.Id is { } editing)
     {
+        if (elevated && !ElevatedMayChange(db, me, franchise, editing)) return ElevatedRefused(ElevatedHub.NotTheirs);
         if (Schedule.Find(db, franchise, editing) is not { } stored || stored.SessionGone != 0)
             return NotFound("That entry is no longer on the Scheduler.");
         // Someone else saved it after this page was sent it: theirs is not overwritten.
@@ -1588,6 +1764,10 @@ app.MapPost("/api/schedule", async (HttpContext http, ScheduleInput body, LiveUp
         {
             // A tryout added here is a Tryouts session too, ready for players: one list of tryouts.
             var tierId = Team.FranchiseTiers(db).FirstOrDefault(t => string.Equals(t.Name, ok.Tiers, StringComparison.OrdinalIgnoreCase))?.Id;
+            // It makes a session exactly as Tryouts does, so for an elevated scout the same
+            // holds as there: the Tryouts tab must be on, and the tier one they hold.
+            if (elevated && !(Elevated.MayOpen(db, "tryout") && Elevated.HoldsTier(db, me, tierId)))
+                return ElevatedRefused(ElevatedHub.NotTheirs);
             // Left unnamed, it is named after its tier and its own day (the hub would use today's).
             var name = ok.Title ?? $"{ok.Tiers} {DateOnly.ParseExact(ok.FirstDay, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture).ToString("d MMM", System.Globalization.CultureInfo.InvariantCulture)}";
             HubApi.Caller.Value = (me.DiscordId, me.DisplayName);
@@ -1610,8 +1790,11 @@ app.MapPost("/api/schedule/{id:long}/delete", (HttpContext http, long id, LiveUp
 {
     using var connection = Open();
     if (Caller(http, connection) is not { IsActive: true } me) return Results.Unauthorized();
-    if (me.Role == Members.Scout) return Results.Json(new { error = "The Scheduler is for the GM and AGMs." }, statusCode: 403);
     var franchise = SettingsRepository.Get(connection, Setup.FranchiseKey) ?? "";
+    var elevated = Elevated.Is(me);
+    if (elevated ? !Elevated.MayOpen(connection, "scheduler") : !Members.IsStaff(me))
+        return elevated ? ElevatedRefused() : Results.Json(new { error = "The Scheduler is for the GM and AGMs." }, statusCode: 403);
+    if (elevated && !ElevatedMayChange(connection, me, franchise, id)) return ElevatedRefused(ElevatedHub.NotTheirs);
     if (!Schedule.Exists(connection, franchise, id, deleted: false)) return NotFound("That entry is no longer on the Scheduler.");
     // A session holds its players and scores, so it is deleted in Tryouts, and leaves here with it.
     if (Schedule.LinkedSession(connection, franchise, id) is not null)
@@ -1625,8 +1808,11 @@ app.MapPost("/api/schedule/{id:long}/restore", (HttpContext http, long id, LiveU
 {
     using var connection = Open();
     if (Caller(http, connection) is not { IsActive: true } me) return Results.Unauthorized();
-    if (me.Role == Members.Scout) return Results.Json(new { error = "The Scheduler is for the GM and AGMs." }, statusCode: 403);
     var franchise = SettingsRepository.Get(connection, Setup.FranchiseKey) ?? "";
+    var elevated = Elevated.Is(me);
+    if (elevated ? !Elevated.MayOpen(connection, "scheduler") : !Members.IsStaff(me))
+        return elevated ? ElevatedRefused() : Results.Json(new { error = "The Scheduler is for the GM and AGMs." }, statusCode: 403);
+    if (elevated && !ElevatedMayChange(connection, me, franchise, id)) return ElevatedRefused(ElevatedHub.NotTheirs);
     if (!Schedule.Restore(connection, franchise, id)) return NotFound("There is nothing to bring back.");
     live.Publish("schedule.saved", new { });
     return Results.Ok(new { ok = true, @event = Schedule.Get(connection, franchise, id) });
@@ -1637,8 +1823,15 @@ app.MapPost("/api/schedule/tryout-time", (HttpContext http, TryoutTimeRequest bo
 {
     using var connection = Open();
     if (Caller(http, connection) is not { IsActive: true } me) return Results.Unauthorized();
-    if (me.Role == Members.Scout) return Results.Json(new { error = "The Scheduler is for the GM and AGMs." }, statusCode: 403);
     var franchise = SettingsRepository.Get(connection, Setup.FranchiseKey) ?? "";
+    // "Change" in Tryouts is this too, so for an elevated scout it goes by the Tryouts tab
+    // (not the Scheduler's), and the session must be of a tier they hold.
+    if (Elevated.Is(me))
+    {
+        if (!Elevated.MayOpen(connection, "tryout")) return ElevatedRefused();
+        if (!Elevated.HoldsSession(connection, me, franchise, body.SessionId)) return ElevatedRefused(ElevatedHub.NotTheirs);
+    }
+    else if (!Members.IsStaff(me)) return Results.Json(new { error = "The Scheduler is for the GM and AGMs." }, statusCode: 403);
     var (id, problem) = Schedule.SetTryoutTime(connection, franchise, body.SessionId, body.Date, body.Start, body.End, me);
     if (id is null) return Results.BadRequest(new { error = problem });
     live.Publish("schedule.saved", new { });
@@ -1654,22 +1847,27 @@ app.MapGet("/api/dnd", (HttpContext http) =>
 {
     using var connection = Open();
     if (Caller(http, connection) is not { IsActive: true } me) return Results.Unauthorized();
-    if (me.Role == Members.Scout) return Results.Json(new { error = "The DND list is for the GM and AGMs." }, statusCode: 403);
+    if (StaffOrElevated(connection, me, "The DND list is for the GM and AGMs.", "longlist") is { } refused) return refused;
     var franchise = SettingsRepository.Get(connection, Setup.FranchiseKey);
     if (string.IsNullOrWhiteSpace(franchise)) return Results.Ok(new { franchise = (string?)null, players = Array.Empty<object>() });
-    return Results.Ok(new { franchise, players = Dnd.List(connection, franchise).Select(DndView) });
+    return DndReply(connection, me, new { franchise, players = Dnd.List(connection, franchise).Select(DndView) });
 });
 
 app.MapPost("/api/dnd", (HttpContext http, DndRequest body, LiveUpdates live) =>
 {
     using var connection = Open();
     if (Caller(http, connection) is not { IsActive: true } me) return Results.Unauthorized();
-    if (me.Role == Members.Scout) return Results.Json(new { error = "The DND list is for the GM and AGMs." }, statusCode: 403);
+    var elevated = Elevated.Is(me);
+    if (StaffOrElevated(connection, me, "The DND list is for the GM and AGMs.", "longlist") is { } refused) return refused;
     var franchise = SettingsRepository.Get(connection, Setup.FranchiseKey);
     if (string.IsNullOrWhiteSpace(franchise)) return Results.BadRequest(new { error = "Pick your franchise in Settings first." });
 
     var rscId = string.IsNullOrWhiteSpace(body.RscId) ? null : body.RscId.Trim();
     var name = (body.Name ?? "").Trim();
+    // An elevated scout marks only a player of a tier they hold, found the way the list finds
+    // them: by RSC ID, or by a typed name that is one pool player's. Checked before anything
+    // is said about the name, so nothing tells them who else is in the pool.
+    if (elevated && !Elevated.HoldsPlayer(connection, me, rscId ?? Dnd.PoolId(connection, name))) return ElevatedRefused(ElevatedHub.NotTheirs);
     // A pool player is named as the pool names them, whatever was sent.
     if (rscId is not null)
     {
@@ -1691,28 +1889,32 @@ app.MapPost("/api/dnd", (HttpContext http, DndRequest body, LiveUpdates live) =>
     var id = Dnd.Mark(connection, franchise, rscId, name, reason, "dnd", null, me);
     live.Publish("dnd.saved", new { });
     live.Changed();
-    return Results.Ok(new { ok = true, player = DndView(Dnd.Get(connection, franchise, id)!) });
+    return DndReply(connection, me, new { ok = true, player = DndView(Dnd.Get(connection, franchise, id)!) });
 });
 
 app.MapPost("/api/dnd/{id:long}/reason", (HttpContext http, long id, DndReasonRequest body, LiveUpdates live) =>
 {
     using var connection = Open();
     if (Caller(http, connection) is not { IsActive: true } me) return Results.Unauthorized();
-    if (me.Role == Members.Scout) return Results.Json(new { error = "The DND list is for the GM and AGMs." }, statusCode: 403);
+    var elevated = Elevated.Is(me);
+    if (StaffOrElevated(connection, me, "The DND list is for the GM and AGMs.", "longlist") is { } refused) return refused;
     var franchise = SettingsRepository.Get(connection, Setup.FranchiseKey) ?? "";
+    if (elevated && !ElevatedHoldsDnd(connection, me, franchise, id)) return ElevatedRefused(ElevatedHub.NotTheirs);
     var (reason, problem) = Dnd.CheckReason(body.Reason);
     if (reason is null) return Results.BadRequest(new { error = problem });
     if (!Dnd.SetReason(connection, franchise, id, reason, me)) return NotFound("That player is no longer on the DND list.");
     live.Publish("dnd.saved", new { });
-    return Results.Ok(new { ok = true, player = DndView(Dnd.Get(connection, franchise, id)!) });
+    return DndReply(connection, me, new { ok = true, player = DndView(Dnd.Get(connection, franchise, id)!) });
 });
 
 app.MapPost("/api/dnd/{id:long}/remove", (HttpContext http, long id, LiveUpdates live) =>
 {
     using var connection = Open();
     if (Caller(http, connection) is not { IsActive: true } me) return Results.Unauthorized();
-    if (me.Role == Members.Scout) return Results.Json(new { error = "The DND list is for the GM and AGMs." }, statusCode: 403);
+    var elevated = Elevated.Is(me);
+    if (StaffOrElevated(connection, me, "The DND list is for the GM and AGMs.", "longlist") is { } refused) return refused;
     var franchise = SettingsRepository.Get(connection, Setup.FranchiseKey) ?? "";
+    if (elevated && !ElevatedHoldsDnd(connection, me, franchise, id)) return ElevatedRefused(ElevatedHub.NotTheirs);
     if (!Dnd.Remove(connection, franchise, id)) return NotFound("That player is no longer on the DND list.");
     live.Publish("dnd.saved", new { });
     live.Changed();
@@ -1723,12 +1925,14 @@ app.MapPost("/api/dnd/{id:long}/restore", (HttpContext http, long id, LiveUpdate
 {
     using var connection = Open();
     if (Caller(http, connection) is not { IsActive: true } me) return Results.Unauthorized();
-    if (me.Role == Members.Scout) return Results.Json(new { error = "The DND list is for the GM and AGMs." }, statusCode: 403);
+    var elevated = Elevated.Is(me);
+    if (StaffOrElevated(connection, me, "The DND list is for the GM and AGMs.", "longlist") is { } refused) return refused;
     var franchise = SettingsRepository.Get(connection, Setup.FranchiseKey) ?? "";
+    if (elevated && !ElevatedHoldsDnd(connection, me, franchise, id)) return ElevatedRefused(ElevatedHub.NotTheirs);
     if (!Dnd.Restore(connection, franchise, id)) return NotFound("There is nothing to put back.");
     live.Publish("dnd.saved", new { });
     live.Changed();
-    return Results.Ok(new { ok = true, player = DndView(Dnd.Get(connection, franchise, id)!) });
+    return DndReply(connection, me, new { ok = true, player = DndView(Dnd.Get(connection, franchise, id)!) });
 });
 
 // ---- every scout's rating of a longlist player ----
@@ -1741,19 +1945,24 @@ app.MapGet("/api/longlist/left-out", (HttpContext http) =>
 {
     using var connection = Open();
     if (Caller(http, connection) is not { IsActive: true } me) return Results.Unauthorized();
-    if (me.Role is not (Members.Gm or Members.Agm)) return RatingsRefused();
+    var elevated = Elevated.Is(me);
+    if (StaffOrElevated(connection, me, "Every scout's ratings are for the GM and AGMs.", "longlist") is { } refused) return refused;
     var franchise = SettingsRepository.Get(connection, Setup.FranchiseKey) ?? "";
-    return Results.Ok(LeftOutRatings.Counts(connection, franchise).ToDictionary(c => c.Key.ToString(), c => c.Value));
+    var counts = LeftOutRatings.Counts(connection, franchise);
+    // An elevated scout's longlist has only the cards of their tiers, so only those are counted for them.
+    return Results.Ok(counts.Where(c => !elevated || Elevated.HoldsCard(connection, me, franchise, c.Key)).ToDictionary(c => c.Key.ToString(), c => c.Value));
 });
 
 app.MapGet("/api/longlist/{entryId:long}/scouts", (HttpContext http, long entryId) =>
 {
     using var connection = Open();
     if (Caller(http, connection) is not { IsActive: true } me) return Results.Unauthorized();
-    if (me.Role is not (Members.Gm or Members.Agm)) return RatingsRefused();
+    var elevated = Elevated.Is(me);
+    if (StaffOrElevated(connection, me, "Every scout's ratings are for the GM and AGMs.", "longlist") is { } refused) return refused;
     var franchise = SettingsRepository.Get(connection, Setup.FranchiseKey) ?? "";
+    if (elevated && !Elevated.HoldsCard(connection, me, franchise, entryId)) return ElevatedRefused(ElevatedHub.NotTheirs);
     return LeftOutRatings.Card(connection, franchise, entryId) is { } card
-        ? Results.Ok(card)
+        ? CardReply(connection, me, entryId, card)
         : NotFound("That player is not on the longlist.");
 });
 
@@ -1763,8 +1972,10 @@ app.MapPost("/api/longlist/{entryId:long}/scouts/{key}/leave-out", (HttpContext 
 {
     using var connection = Open();
     if (Caller(http, connection) is not { IsActive: true } me) return Results.Unauthorized();
-    if (me.Role is not (Members.Gm or Members.Agm)) return RatingsRefused();
+    var elevated = Elevated.Is(me);
+    if (StaffOrElevated(connection, me, "Every scout's ratings are for the GM and AGMs.", "longlist") is { } refused) return refused;
     var franchise = SettingsRepository.Get(connection, Setup.FranchiseKey) ?? "";
+    if (elevated && !Elevated.HoldsCard(connection, me, franchise, entryId)) return ElevatedRefused(ElevatedHub.NotTheirs);
     var (reason, problem) = LeftOutRatings.CheckReason(body?.Reason);
     if (problem is not null) return Results.BadRequest(new { error = problem });
     if (!LeftOutRatings.OnLonglist(connection, franchise, entryId)) return NotFound("That player is not on the longlist.");
@@ -1772,7 +1983,7 @@ app.MapPost("/api/longlist/{entryId:long}/scouts/{key}/leave-out", (HttpContext 
 
     LeftOutRatings.LeaveOut(connection, rating, setReason: body?.Reason is not null, reason, me);
     PublishLeftOut(http, live, entryId);
-    return Results.Ok(LeftOutRatings.Card(connection, franchise, entryId));
+    return CardReply(connection, me, entryId, LeftOutRatings.Card(connection, franchise, entryId));
 });
 
 // Changes only the reason of a rating that is left out; never leaves one out. When it counts
@@ -1782,35 +1993,39 @@ app.MapPost("/api/longlist/{entryId:long}/scouts/{key}/reason", (HttpContext htt
 {
     using var connection = Open();
     if (Caller(http, connection) is not { IsActive: true } me) return Results.Unauthorized();
-    if (me.Role is not (Members.Gm or Members.Agm)) return RatingsRefused();
+    var elevated = Elevated.Is(me);
+    if (StaffOrElevated(connection, me, "Every scout's ratings are for the GM and AGMs.", "longlist") is { } refused) return refused;
     var franchise = SettingsRepository.Get(connection, Setup.FranchiseKey) ?? "";
+    if (elevated && !Elevated.HoldsCard(connection, me, franchise, entryId)) return ElevatedRefused(ElevatedHub.NotTheirs);
     var (reason, problem) = LeftOutRatings.CheckReason(body?.Reason);
     if (problem is not null) return Results.BadRequest(new { error = problem });
     if (!LeftOutRatings.OnLonglist(connection, franchise, entryId)) return NotFound("That player is not on the longlist.");
     if (LeftOutRatings.Find(connection, franchise, entryId, key) is not { } rating) return NotFound("That rating is not on this player any more.");
 
     if (!LeftOutRatings.SetReason(connection, entryId, rating.Scout, reason))
-        return Results.Json(new
+        return CardReply(connection, me, entryId, new
         {
             error = "That rating counts again (someone counted it again meanwhile), so the reason was not kept.",
             card = LeftOutRatings.Card(connection, franchise, entryId),
-        }, statusCode: 409);
+        }, 409);
     PublishLeftOut(http, live, entryId);
-    return Results.Ok(LeftOutRatings.Card(connection, franchise, entryId));
+    return CardReply(connection, me, entryId, LeftOutRatings.Card(connection, franchise, entryId));
 });
 
 app.MapPost("/api/longlist/{entryId:long}/scouts/{key}/count-again", (HttpContext http, long entryId, string key, LiveUpdates live) =>
 {
     using var connection = Open();
     if (Caller(http, connection) is not { IsActive: true } me) return Results.Unauthorized();
-    if (me.Role is not (Members.Gm or Members.Agm)) return RatingsRefused();
+    var elevated = Elevated.Is(me);
+    if (StaffOrElevated(connection, me, "Every scout's ratings are for the GM and AGMs.", "longlist") is { } refused) return refused;
     var franchise = SettingsRepository.Get(connection, Setup.FranchiseKey) ?? "";
+    if (elevated && !Elevated.HoldsCard(connection, me, franchise, entryId)) return ElevatedRefused(ElevatedHub.NotTheirs);
     if (!LeftOutRatings.OnLonglist(connection, franchise, entryId)) return NotFound("That player is not on the longlist.");
     if (LeftOutRatings.Find(connection, franchise, entryId, key) is not { } rating) return NotFound("That rating is not on this player any more.");
 
     LeftOutRatings.CountAgain(connection, entryId, rating.Scout);
     PublishLeftOut(http, live, entryId);
-    return Results.Ok(LeftOutRatings.Card(connection, franchise, entryId));
+    return CardReply(connection, me, entryId, LeftOutRatings.Card(connection, franchise, entryId));
 });
 
 // ---- assigning a longlist player to scouts ----
@@ -1825,14 +2040,23 @@ app.MapGet("/api/tryouts/upcoming", (HttpContext http, string? rscId, string? na
 {
     using var connection = Open();
     if (Caller(http, connection) is not { IsActive: true } me) return Results.Unauthorized();
-    if (me.Role is not (Members.Gm or Members.Agm)) return Results.Json(new { error = "Only the GM and AGMs run tryouts." }, statusCode: 403);
+    var elevated = Elevated.Is(me);
+    if (StaffOrElevated(connection, me, "Only the GM and AGMs run tryouts.", "tryout") is { } refused) return refused;
     var franchise = SettingsRepository.Get(connection, Setup.FranchiseKey) ?? "";
     var who = (name ?? "").Trim();
+    var sessions = TryoutInvites.Upcoming(connection, franchise, rscId, who);
+    if (elevated)
+    {
+        // The player must be one of theirs (found as inviting them finds them: by RSC ID, or by
+        // a name that is one pool player's), and the tryouts are the ones of the tiers they hold.
+        if (!Elevated.HoldsPlayer(connection, me, string.IsNullOrWhiteSpace(rscId) ? Dnd.PoolId(connection, who) : rscId.Trim()))
+            return ElevatedRefused(ElevatedHub.NotTheirs);
+        sessions = sessions.Where(s => Elevated.HoldsSession(connection, me, franchise, s.SessionId)).ToList();
+    }
     return Results.Ok(new
     {
         dnd = Dnd.IsDnd(connection, franchise, string.IsNullOrWhiteSpace(rscId) ? null : rscId.Trim(), who),
-        sessions = TryoutInvites.Upcoming(connection, franchise, rscId, who)
-            .Select(s => new { sessionId = s.SessionId, name = s.Name, tier = s.Tier, date = s.Date, start = s.Start, @in = s.In }),
+        sessions = sessions.Select(s => new { sessionId = s.SessionId, name = s.Name, tier = s.Tier, date = s.Date, start = s.Start, @in = s.In }),
     });
 });
 
@@ -1840,10 +2064,12 @@ app.MapGet("/api/longlist/{entryId:long}/assign", (HttpContext http, long entryI
 {
     using var connection = Open();
     if (Caller(http, connection) is not { IsActive: true } me) return Results.Unauthorized();
-    if (me.Role is not (Members.Gm or Members.Agm)) return AssignRefused();
+    var elevated = Elevated.Is(me);
+    if (StaffOrElevated(connection, me, "Assigning scouts is for the GM and AGMs.", "longlist") is { } refused) return refused;
     var franchise = SettingsRepository.Get(connection, Setup.FranchiseKey) ?? "";
+    if (elevated && !Elevated.HoldsCard(connection, me, franchise, entryId)) return ElevatedRefused(ElevatedHub.NotTheirs);
     return ScoutDash.Picker(connection, franchise, entryId) is { } picker
-        ? Results.Ok(AssignView(picker))
+        ? CardReply(connection, me, entryId, AssignView(picker))
         : NotFound("That player is not on the longlist.");
 });
 
@@ -1853,8 +2079,10 @@ app.MapPost("/api/longlist/{entryId:long}/assign/{key}", (HttpContext http, long
 {
     using var connection = Open();
     if (Caller(http, connection) is not { IsActive: true } me) return Results.Unauthorized();
-    if (me.Role is not (Members.Gm or Members.Agm)) return AssignRefused();
+    var elevated = Elevated.Is(me);
+    if (StaffOrElevated(connection, me, "Assigning scouts is for the GM and AGMs.", "longlist") is { } refused) return refused;
     var franchise = SettingsRepository.Get(connection, Setup.FranchiseKey) ?? "";
+    if (elevated && !Elevated.HoldsCard(connection, me, franchise, entryId)) return ElevatedRefused(ElevatedHub.NotTheirs);
     if (ScoutDash.Picker(connection, franchise, entryId) is not { } picker) return NotFound("That player is not on the longlist.");
     if (ScoutDash.Resolve(connection, entryId, key) is not { } scout) return NotFound("That person is not on the team any more.");
 
@@ -1864,11 +2092,13 @@ app.MapPost("/api/longlist/{entryId:long}/assign/{key}", (HttpContext http, long
         if (picker.Scouts.All(s => s.Key != key))
         {
             var isScout = scout is { IsActive: true, Role: Members.Scout };
+            // An elevated scout is told the player's tier their way (see Elevated.PlayerTier), here too.
+            var tierSaid = elevated ? connection.ExecuteScalar<string?>("SELECT name FROM tiers WHERE tier_id = @tier;", new { tier = Elevated.PlayerTier(connection, Dnd.Card(connection, franchise, entryId)?.RscId) }) ?? "that tier" : picker.Tier;
             var error = picker.Why is "nopool" ? $"{picker.Name} is not in the player pool, so no scout can be given them."
-                : picker.Why is "notier" ? $"Your franchise has no team in {picker.Tier}, so no scout covers it."
-                : isScout ? $"{scout.DisplayName} does not scout {picker.Tier} any more."
+                : picker.Why is "notier" ? $"Your franchise has no team in {tierSaid}, so no scout covers it."
+                : isScout ? $"{scout.DisplayName} does not scout {tierSaid} any more."
                 : $"{scout.DisplayName} is not a scout any more.";
-            return Results.Json(new { error, picker = AssignView(picker) }, statusCode: 409);
+            return CardReply(connection, me, entryId, new { error, picker = AssignView(picker) }, 409);
         }
         ScoutDash.Assign(connection, entryId, scout.DiscordId, me);
     }
@@ -1876,7 +2106,7 @@ app.MapPost("/api/longlist/{entryId:long}/assign/{key}", (HttpContext http, long
 
     live.Changed();   // the scout's own page: the player arrives, or stops being marked as assigned
     live.Publish("longlist.changed", new { entryId, change = LeftOutRatings.ChangeId(http.Request.Headers[LeftOutRatings.ChangeHeader].ToString()) });
-    return Results.Ok(AssignView(ScoutDash.Picker(connection, franchise, entryId)!));
+    return CardReply(connection, me, entryId, AssignView(ScoutDash.Picker(connection, franchise, entryId)!));
 });
 
 // The live word about a change to a player's left-out ratings. It names the change the way the
@@ -1897,8 +2127,21 @@ app.MapGet("/api/scout-criteria", (HttpContext http) =>
     if (Caller(http, connection) is not { IsActive: true } me) return Results.Unauthorized();
     // A scout is sent the names of the criteria in use with their own page, and nothing else:
     // not the removed ones, and not how many ratings anyone has made.
-    if (me.Role is not (Members.Gm or Members.Agm))
+    if (!Members.IsStaff(me) && !Elevated.Is(me))
         return Results.Json(new { error = "The scouting criteria are for the GM and AGMs." }, statusCode: 403);
+    // An elevated scout rates in the hub as an AGM does, so is told what there is to rate on:
+    // the criteria in use, in their order, and which version of the list that is. Not the
+    // rest of what Settings > Scouting shows the GM: how many ratings and scouts each has
+    // (counted across every tier), the removed ones, and who removed them.
+    if (Elevated.Is(me))
+    {
+        var inUse = ScoutCriteria.Active(connection);
+        return Results.Ok(new
+        {
+            criteria = inUse.Select(c => new { key = c.Key, label = c.Label, @short = c.Short }),
+            rev = ScoutCriteria.Rev(inUse),
+        });
+    }
     return Results.Ok(ScoutCriteria.State(connection));
 });
 
@@ -1971,7 +2214,7 @@ app.MapGet("/api/board/rounds", (HttpContext http) =>
 {
     using var connection = Open();
     if (Caller(http, connection) is not { IsActive: true } me) return Results.Unauthorized();
-    if (me.Role == Members.Scout) return Results.Json(new { error = "The Trade Board is for the GM and AGMs." }, statusCode: 403);
+    if (!Members.IsStaff(me)) return Results.Json(new { error = "The Trade Board is for the GM and AGMs." }, statusCode: 403);
     return Results.Ok(new { tiers = TradeRounds.Of(connection), futureDefault = TradeRounds.FutureDefault });
 });
 
@@ -2033,7 +2276,7 @@ app.MapPost("/api/prefs/{key}", async (HttpContext http, string key) =>
 app.MapGet("/api/whatsnew", async (HttpContext http, IReleaseNotes notes, CancellationToken ct) =>
 {
     using var connection = Open();
-    if (Caller(http, connection) is not { IsActive: true, Role: Members.Gm or Members.Agm } me)
+    if (Caller(http, connection) is not { } me || !Members.IsStaff(me))
         return Results.Json(new { error = "What's new is for the GM and AGMs." }, statusCode: 403);
     var current = ServerUpdater.CurrentVersion;
     var unseen = WhatsNew.SeenVersion(connection, me.DiscordId) != current;
@@ -2046,7 +2289,7 @@ app.MapGet("/api/whatsnew", async (HttpContext http, IReleaseNotes notes, Cancel
 app.MapGet("/api/whatsnew/notes", async (HttpContext http, IReleaseNotes notes, CancellationToken ct) =>
 {
     using var connection = Open();
-    if (Caller(http, connection) is not { IsActive: true, Role: Members.Gm or Members.Agm })
+    if (!Members.IsStaff(Caller(http, connection)))
         return Results.Json(new { error = "What's new is for the GM and AGMs." }, statusCode: 403);
     var current = ServerUpdater.CurrentVersion;
     var text = await WhatsNew.NotesAsync(connection, notes, current, ct);
@@ -2056,7 +2299,7 @@ app.MapGet("/api/whatsnew/notes", async (HttpContext http, IReleaseNotes notes, 
 app.MapPost("/api/whatsnew/seen", (HttpContext http) =>
 {
     using var connection = Open();
-    if (Caller(http, connection) is not { IsActive: true, Role: Members.Gm or Members.Agm } me)
+    if (Caller(http, connection) is not { } me || !Members.IsStaff(me))
         return Results.Json(new { error = "What's new is for the GM and AGMs." }, statusCode: 403);
     WhatsNew.MarkSeen(connection, me.DiscordId, ServerUpdater.CurrentVersion);
     return Results.Ok(new { ok = true });
@@ -2073,8 +2316,11 @@ app.MapGet("/api/tracker-links/{rscId}", (HttpContext http, string rscId) =>
 {
     using var connection = Open();
     if (Caller(http, connection) is not { IsActive: true } me) return Results.Unauthorized();
-    if (me.Role == Members.Scout) return Results.Json(new { error = "Tracker links are for the GM and AGMs." }, statusCode: 403);
+    var elevated = Elevated.Is(me);
+    if (StaffOrElevated(connection, me, "Tracker links are for the GM and AGMs.", "players") is { } refused) return refused;
 
+    // For an elevated scout, a player of a tier they hold: the links open from that player's profile.
+    if (elevated && !Elevated.HoldsPlayer(connection, me, rscId)) return ElevatedRefused(ElevatedHub.NotTheirs);
     var franchise = SettingsRepository.Get(connection, Setup.FranchiseKey) ?? "";
     var saved = TrackerLinks.Saved(connection, franchise, rscId);
     var savedProfile = TrackerLinks.Profile(saved);
@@ -2089,10 +2335,12 @@ app.MapPost("/api/tracker-link", (HttpContext http, TrackerLinkRequest body) =>
 {
     using var connection = Open();
     if (Caller(http, connection) is not { IsActive: true } me) return Results.Unauthorized();
-    if (me.Role == Members.Scout) return Results.Json(new { error = "Tracker links are for the GM and AGMs." }, statusCode: 403);
+    var elevated = Elevated.Is(me);
+    if (StaffOrElevated(connection, me, "Tracker links are for the GM and AGMs.", "players") is { } refused) return refused;
 
     var rscId = (body.RscId ?? "").Trim();
     if (rscId.Length == 0) return Results.BadRequest(new { error = "Which player is the link for?" });
+    if (elevated && !Elevated.HoldsPlayer(connection, me, rscId)) return ElevatedRefused(ElevatedHub.NotTheirs);
     var franchise = SettingsRepository.Get(connection, Setup.FranchiseKey);
     if (string.IsNullOrWhiteSpace(franchise)) return Results.BadRequest(new { error = "Pick your franchise in Settings first." });
 
@@ -2117,16 +2365,33 @@ app.MapGet("/api/note-locks", (HttpContext http, NoteLocks locks) =>
 {
     using var connection = Open();
     if (Caller(http, connection) is not { IsActive: true } me) return Results.Unauthorized();
-    if (me.Role == Members.Scout) return Results.Json(new { error = "Shared notes are for the GM and AGMs." }, statusCode: 403);
-    return Results.Ok(new { me = me.DiscordId, locks = locks.All().ToDictionary(h => h.Key, h => new { id = h.Value.Id, name = h.Value.Name }) });
+    var elevated = Elevated.Is(me);
+    if (StaffOrElevated(connection, me, "Shared notes are for the GM and AGMs.", "roster") is { } refused) return refused;
+    var held = locks.All();
+    if (elevated)
+    {
+        // Only the notes they could write in themselves, and never anyone else's Discord id:
+        // the page needs the id only to tell its own hold from another's.
+        var franchise = SettingsRepository.Get(connection, Setup.FranchiseKey) ?? "";
+        return Results.Ok(new
+        {
+            me = me.DiscordId,
+            locks = held.Where(h => Elevated.HoldsNote(connection, me, franchise, h.Key))
+                .ToDictionary(h => h.Key, h => new { id = h.Value.Id == me.DiscordId ? me.DiscordId : "", name = h.Value.Name }),
+        });
+    }
+    return Results.Ok(new { me = me.DiscordId, locks = held.ToDictionary(h => h.Key, h => new { id = h.Value.Id, name = h.Value.Name }) });
 });
 
 app.MapPost("/api/note-locks/hold", (HttpContext http, NoteLockRequest body, NoteLocks locks) =>
 {
     using var connection = Open();
     if (Caller(http, connection) is not { IsActive: true } me) return Results.Unauthorized();
-    if (me.Role == Members.Scout) return Results.Json(new { error = "Shared notes are for the GM and AGMs." }, statusCode: 403);
+    var elevated = Elevated.Is(me);
+    if (StaffOrElevated(connection, me, "Shared notes are for the GM and AGMs.", "roster") is { } refused) return refused;
     if (!NoteLocks.IsKey(body.Key)) return Results.BadRequest(new { error = "That is not a note." });
+    // An elevated scout writes only in the notes of a tier they hold: a shortlisted player's, never one of Current Rosters'.
+    if (elevated && !Elevated.HoldsNote(connection, me, SettingsRepository.Get(connection, Setup.FranchiseKey) ?? "", body.Key)) return ElevatedRefused(ElevatedHub.NotTheirs);
 
     var other = locks.Hold(body.Key!, me.DiscordId, me.DisplayName);
     return Results.Ok(new { held = other is null, by = other?.Name });
@@ -2292,18 +2557,63 @@ async Task<object?> AfterDraftPoll(object? polled, System.Text.Json.JsonElement 
     return reply;
 }
 
-// Settings > Source sheets: the hub's own list, with the Active Roster Status sheet added at
-// the end in the same shape, so the hub's page draws it and saves it like the rest.
-object? WithRosterStatusSheet(object? sheets)
+// Settings > Source sheets: the hub's own list, with the server's own sheets (the Active Roster
+// Status sheet and the Rolling Tier List) added at the end in the same shape, so the hub's page
+// draws them and saves them like the rest.
+object? WithServerSheets(object? sheets)
 {
     if (System.Text.Json.JsonSerializer.SerializeToNode(sheets, HubJson) is not System.Text.Json.Nodes.JsonObject reply
         || reply["sheets"] is not System.Text.Json.Nodes.JsonArray list)
         return sheets;
-    var link = SheetLinks.Find(RosterStatus.SheetKey)!;
     using var connection = Open();
-    list.Add(System.Text.Json.JsonSerializer.SerializeToNode(
-        new { key = link.Key, label = link.Label, hint = link.Hint, value = link.Value(connection) ?? "" }, HubJson));
+    foreach (var key in new[] { RosterStatus.SheetKey, RollingTiers.SheetKey })
+    {
+        var link = SheetLinks.Find(key)!;
+        list.Add(System.Text.Json.JsonSerializer.SerializeToNode(
+            new { key = link.Key, label = link.Label, hint = link.Hint, value = link.Value(connection) ?? "" }, HubJson));
+    }
     return reply;
+}
+
+// Saves the Rolling Tier List's sheet, the way the Active Roster Status sheet is saved below: a
+// Google link or bare id, opened with the server's key before it is accepted. Blank turns it off.
+//
+// Nothing but an elevated scout's tiers is drawn from the list, so blanking it drops what it
+// said at once: in the off season they are then shown no players, rather than tiers from a sheet
+// the GM has just said not to use. A new sheet in the off season starts a sync, which reads it;
+// until that has read it the last list is kept.
+async Task<IResult> SetRollingTiersSheet(string? pasted, IGoogleAccess google, SyncService sync)
+{
+    var text = (pasted ?? "").Trim();
+    if (text.Length == 0)
+    {
+        using var clearing = Open();
+        SettingsRepository.Set(clearing, RollingTiers.SheetKey, "");
+        RollingTiers.Forget(clearing);
+        return HubReply(new { ok = true });
+    }
+
+    var id = SheetLinks.ParseId(text);
+    if (id is null) return Results.BadRequest(new { error = "That doesn't look like a Google Sheets link." });
+    try
+    {
+        var (sheets, _) = google.Open(paths.GoogleKeyPath);
+        await sheets.GetTitleAsync(id);
+    }
+    catch (Exception)
+    {
+        return Results.BadRequest(new
+        {
+            error = $"The server can't open this. Share it with {GoogleAccount() ?? "the Google account from your key"} as a viewer, then try again.",
+        });
+    }
+
+    using var connection = Open();
+    var before = RollingTiers.SheetId(connection);
+    SettingsRepository.Set(connection, RollingTiers.SheetKey, id);
+    if (id != before && OffSeason.IsOn(connection) && Setup.IsComplete(connection, paths))
+        sync.StartAfresh("rolling tier list changed");
+    return HubReply(new { ok = true });
 }
 
 // Saves the Active Roster Status sheet: a Google link or bare id, opened with the server's key
@@ -2526,14 +2836,107 @@ object? Rescored(string method, object? result, Member me)
 
 IResult GmOnly() =>Results.Json(new { error = "Only the GM can do this." }, statusCode: 403);
 
+// What an elevated scout is told when they ask for something that is not open to them. Never
+// with "home" (see /api/rpc), and never saying whether the thing exists.
+IResult ElevatedRefused(string? why = null)
+    => Results.Json(new { error = why ?? "That is not open to elevated scouts." }, statusCode: 403);
+
+// Whether an elevated scout may change, delete or bring back a Scheduler entry. Anything but a
+// tryout, yes: they have the Scheduler as an AGM has it. A tryout is a Tryouts session, so it
+// is theirs only as that session is: the Tryouts tab on, and the session of a tier they hold.
+// (An old tryout entry with no session behind it has no tier to check, so it is nobody's.)
+// An entry that is not there is left for the endpoint to say so.
+bool ElevatedMayChange(SqliteConnection connection, Member me, string franchise, long eventId)
+{
+    if (Schedule.Get(connection, franchise, eventId) is not { } entry) return true;
+    if (entry.Kind != "tryout" && entry.TryoutSessionId is null) return true;
+    return entry.TryoutSessionId is { } session && Elevated.MayOpen(connection, "tryout")
+        && Elevated.HoldsSession(connection, me, franchise, session);
+}
+
+// One of the server's own endpoints that is for the GM and AGMs, and for an elevated scout
+// while the GM has one of these tabs on for them. Null when the caller may go on; otherwise
+// the refusal, which for anyone else says who it is for.
+IResult? StaffOrElevated(SqliteConnection connection, Member me, string forWhom, params string[] tabs)
+{
+    if (Members.IsStaff(me)) return null;
+    if (Elevated.Is(me)) return tabs.Any(tab => Elevated.MayOpen(connection, tab)) ? null : ElevatedRefused();
+    return Results.Json(new { error = forWhom }, statusCode: 403);
+}
+
+// Whether a DND list entry (on the list now, or just taken off) is of a player in a tier this
+// elevated scout holds. One that is not there is not theirs either: refused the same way.
+bool ElevatedHoldsDnd(SqliteConnection connection, Member me, string franchise, long dndId)
+    => Dnd.Get(connection, franchise, dndId) is { } entry && Elevated.HoldsPlayer(connection, me, entry.RscId);
+
+// The DND list's replies: as they are for the GM and AGMs, and for an elevated scout only the
+// players of their tiers, with no MMR while it is hidden from them (see ElevatedHub.DndList).
+IResult DndReply(SqliteConnection connection, Member me, object reply)
+    => Elevated.Is(me) ? Results.Json(ElevatedHub.DndList(connection, me, reply)) : Results.Ok(reply);
+
+// A reply about one longlist card (its scouts' ratings, its "Assign scout" picker), likewise.
+IResult CardReply(SqliteConnection connection, Member me, long entryId, object? reply, int statusCode = 200)
+    => Elevated.Is(me) ? Results.Json(ElevatedHub.AboutCard(connection, me, entryId, reply), statusCode: statusCode)
+        : Results.Json(reply, statusCode: statusCode);
+
+// What the hub's page asks for as it opens (Elevated.ShellMethods), answered for an elevated
+// scout. Each reply is built here from named fields, so nothing the hub adds to its own answer
+// later reaches them by default.
+async Task<IResult> ElevatedShell(Member me, string method, System.Text.Json.JsonElement args)
+{
+    System.Text.Json.Nodes.JsonNode? Field(object? result, string name)
+        => (System.Text.Json.JsonSerializer.SerializeToNode(result, HubJson) as System.Text.Json.Nodes.JsonObject)?[name]?.DeepClone();
+    var nothing = System.Text.Json.JsonSerializer.SerializeToElement(new { });
+
+    switch (method)
+    {
+        // The page's check that the server is there.
+        case "ping":
+            return HubReply(new { reply = "pong", servedAtUtc = DateTime.UtcNow.ToString("O"), version });
+
+        // Whether a sync is running and when the last ended: never what one said, and
+        // nothing about how syncing is set up.
+        case "sync.state":
+        {
+            var state = await hub.Router.InvokeAsync(method, nothing);
+            return HubReply(new { running = Field(state, "running"), lastSyncUtc = Field(state, "lastSyncUtc") });
+        }
+
+        // The tier their Team Builder opens on is their own, and always one they hold: the
+        // hub's is one setting for everybody, which would land them on someone else's tier
+        // and let them move everyone else's.
+        case "ui.getSelectedTier":
+        {
+            using var connection = Open();
+            return HubReply(new { tierId = Elevated.SelectedTier(connection, me) });
+        }
+        case "ui.setSelectedTier":
+        {
+            if (args.ValueKind != System.Text.Json.JsonValueKind.Object || !args.TryGetProperty("tierId", out var asked)
+                || asked.ValueKind != System.Text.Json.JsonValueKind.Number || !asked.TryGetInt64(out var tierId))
+                return Results.BadRequest(new { error = "Which tier?" });
+            using var connection = Open();
+            return Elevated.SetSelectedTier(connection, me, tierId)
+                ? HubReply(new { ok = true })
+                : ElevatedRefused("That tier is not one you have been given.");
+        }
+
+        // The Players page asks which season it is. The standings, the franchise's teams and
+        // everything else the Season page reads from the same request are not theirs.
+        case "season.get":
+        {
+            var season = await hub.Router.InvokeAsync(method, nothing);
+            return HubReply(new { currentSeason = Field(season, "currentSeason") });
+        }
+
+        default:
+            return ElevatedRefused();
+    }
+}
+
 // A rating sent for a scouting criterion that has since been removed.
 IResult CriteriaChanged() => Results.Json(new { error = new CriteriaChangedException().Message, criteriaChanged = true }, statusCode: 409);
 
-// Each scout's ratings, side by side, are the GM's and AGMs' alone; a GM viewing as a scout
-// is a scout here too.
-IResult RatingsRefused() => Results.Json(new { error = "Every scout's ratings are for the GM and AGMs." }, statusCode: 403);
-
-// Giving players to scouts is the GM's and AGMs'; a GM viewing as a scout is a scout here too.
 // Who scouts what has changed (a member removed, a role or a tier given or taken away), and
 // with it the scouts a longlist card names: the GM's and AGMs' open longlists read again. No
 // card is named, since any of them may have changed.
@@ -2542,8 +2945,6 @@ IResult ScoutsChanged(LiveUpdates live, IResult reply)
     live.Publish("longlist.changed", new { });
     return reply;
 }
-
-IResult AssignRefused() => Results.Json(new { error = "Assigning scouts is for the GM and AGMs." }, statusCode: 403);
 
 // "Assign scout" for one longlist card, for the GM's and AGMs' pages: names and per-card keys,
 // never Discord ids. "assigned" is what the card itself shows.
@@ -2626,6 +3027,7 @@ internal sealed record FranchiseRequest(string? Name);
 internal sealed record ViewAsRequest(string? Role);
 internal sealed record InviteRequest(string? Code);
 internal sealed record RoleRequest(string? Role);
+internal sealed record ElevatedRequest(bool? Enabled, Dictionary<string, bool>? Tabs);
 internal sealed record TierRequest(long TierId, bool On);
 internal sealed record RatingRequest(long EntryId, string? Category, long? Value);
 internal sealed record NoteRequest(long EntryId, string? Note);

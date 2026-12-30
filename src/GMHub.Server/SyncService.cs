@@ -124,7 +124,7 @@ public sealed class SyncService(ServerPaths paths, IGoogleAccess google, LiveUpd
             // the off season put back mid-sync and the one at the end use the same read: a read
             // taken in between would meet a pool the earlier one had already changed, and could
             // not put back a player that earlier read had taken off their team.
-            string? statusProblem = null, capsProblem = null;
+            string? statusProblem = null, capsProblem = null, rollingProblem = null;
             if (!options.TierMakerOutdated)
             {
                 // Reported as not yet begun (a fraction of 0): the page never lets its bar go
@@ -135,11 +135,18 @@ public sealed class SyncService(ServerPaths paths, IGoogleAccess google, LiveUpd
                 // Next season's roster caps, put over the Contracts sheet's with the rest of the off season.
                 capsProblem = await TierCaps.ReadAsync(sheets, paths.ConnectionString);
                 if (capsProblem is not null) logger.LogWarning("{Problem}", capsProblem);
+                // The Rolling Tier List: which tier each player is in, for elevated scouts (see
+                // RollingTiers). None of it goes into the pool, so the hub's sync is not affected.
+                // Read only while the elevated scout role is switched on: it does nothing, and
+                // says nothing, for a GM who does not use the role.
+                rollingProblem = await RollingTiers.ReadAsync(sheets, paths.ConnectionString);
+                if (rollingProblem is not null) logger.LogWarning("{Problem}", rollingProblem);
             }
             var result = await orchestrator.RunAsync(progress, CancellationToken.None);
             var warnings = result.Warnings.ToList();
             if (statusProblem is not null) warnings.Add(statusProblem);
             if (capsProblem is not null) warnings.Add(capsProblem);
+            if (rollingProblem is not null) warnings.Add(rollingProblem);
             var tierMakerRead = result.TabsSynced.Contains("Tier Maker");
             if (!options.TierMakerOutdated && !tierMakerRead && TierMakerKeptFrom() is { } keptFrom)
                 warnings.Add("Off season: the Tier Maker could not be read this time, so tiers, MMR and keeper rounds are "

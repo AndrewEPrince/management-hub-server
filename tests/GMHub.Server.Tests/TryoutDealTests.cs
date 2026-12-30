@@ -348,4 +348,51 @@ public sealed class TryoutDealTests
         Assert.DoesNotContain(gone, round1.Single(g => g.Lobby == 2).Blue.Concat(round1.Single(g => g.Lobby == 2).Orange));
         Assert.Equal(12, round1.SelectMany(Players).Distinct().Count());
     }
+
+    [Fact]
+    public void AGameSetByHand_IsKeptWhereverItFalls_AndTheRoundsAfterItAreDealtAroundIt()
+    {
+        var dealt = Apply([], Deal(Seats(8)));
+        // Round 6, by hand: the two who were to sit it out play, and two who were to play sit.
+        var was = dealt.Single(g => g.Round == 6);
+        var sat = Seats(8).Except(Players(was)).ToList();
+        var set = was with { Blue = [sat[0], was.Blue[1], was.Blue[2]], Orange = [sat[1], was.Orange[1], was.Orange[2]], ByHand = true };
+        var stored = dealt.Select(g => g.Round == 6 ? set : g).ToList();
+
+        var deal = Deal(Seats(8), stored);
+        var after = Apply(stored, deal);
+
+        Assert.Equal(set, after.Single(g => g.Round == 6));
+        Assert.Equal(10, deal.Rounds);
+        // Rounds before it are dealt exactly as they were; the bench of round 6 is who is not in it.
+        static string Text(IEnumerable<TryoutGame> games) => string.Join(" | ", games.Select(g => $"{g.Round}: {string.Join(",", g.Blue)} v {string.Join(",", g.Orange)}"));
+        Assert.Equal(Text(dealt.Where(g => g.Round < 6)), Text(after.Where(g => g.Round < 6)));
+        Assert.Equal(new[] { was.Blue[0], was.Orange[0] }.Order(), deal.Rewrite.Single(p => p.Round == 6).Bench.Order());
+        // It counts as a round played: the two who sat it out by hand play the round after.
+        var next = after.Single(g => g.Round == 7);
+        Assert.Contains(was.Blue[0], Players(next));
+        Assert.Contains(was.Orange[0], Players(next));
+
+        // With a score in a round before it, and with someone new, it is the same game still.
+        stored = after.Select(g => g.Round == 2 ? Scored(g, 3, 0) : g).ToList();
+        after = Apply(stored, Deal(Seats(9), stored));
+        Assert.Equal(set, after.Single(g => g.Round == 6));
+        Assert.Contains(after.Where(g => g.Round > 2 && g.Round != 6), g => Players(g).Contains(8));
+    }
+
+    [Fact]
+    public void ALastGameSetByHand_IsStillTheLastGame()
+    {
+        var first = Deal(Seats(7), null, 0);
+        var dealt = Apply([], first);
+        var last = dealt.Single(g => g.Round == first.FinalRound);
+        var set = last with { Blue = last.Orange, Orange = last.Blue, ByHand = true };
+        var stored = dealt.Select(g => g.Round == first.FinalRound ? set : g).ToList();
+
+        var deal = TryoutDeal.Deal(Seats(7), new HashSet<int> { 0 }, stored, NoBench, first.FinalRound);
+
+        Assert.Equal(first.FinalRound, deal.FinalRound);
+        Assert.Equal(first.Rounds, deal.Rounds);
+        Assert.Equal(set, Apply(stored, deal).Single(g => g.Round == first.FinalRound));
+    }
 }

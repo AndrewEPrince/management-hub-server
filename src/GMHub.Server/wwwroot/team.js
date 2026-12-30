@@ -17,7 +17,12 @@ import { tierColor } from "./tier-colors.js";
 // The franchise's logo and name at the start of the top line, once the GM has put a logo up.
 import { loadBrand, brandLine, refreshBrand } from "./brand.js";
 
-const ROLE = { gm: "GM", agm: "AGM", scout: "Scout" };
+const ROLE = { gm: "GM", agm: "AGM", elevated: "Elevated scout", scout: "Scout" };
+// As the end of a sentence: "… is now an AGM", "… the way a scout sees it".
+const A_ROLE = { agm: "an AGM", elevated: "an elevated scout", scout: "a scout" };
+// "View as": an elevated scout is offered only while the GM has that role switched on (Settings).
+const viewAsOptions = (me) => `<option value="">GM</option><option value="agm">AGM</option>${
+  me.elevatedScouts ? `<option value="elevated">Elevated scout</option>` : ""}<option value="scout">Scout</option>`;
 
 
 let timer = null;
@@ -93,12 +98,12 @@ export async function home({ app, esc, get, post, reload }) {
   const setViewAs = async (role) => { await post("/api/view-as", { role }); reload(); };
 
   const top = () => `
-    ${me.viewingAs ? `<div class="note viewas"><span>You are looking at this the way ${me.viewingAs === "agm" ? "an AGM" : "a scout"} sees it.</span>
+    ${me.viewingAs ? `<div class="note viewas"><span>You are looking at this the way ${A_ROLE[me.viewingAs] ?? "a scout"} sees it.</span>
         <button data-viewas="">Back to GM view</button></div>` : ""}
     <div class="who">${brandLine()}${me.status === "active" && me.role !== "scout" ? `<a class="hublink" href="/hub/">◂ GM Hub</a>` : ""}
       <span class="sp"></span>Signed in as ${esc(me.name)}
       ${me.canViewAs && !me.viewingAs ? `<label class="va">View as <select data-viewas-pick aria-label="View as">
-          <option value="">GM</option><option value="agm">AGM</option><option value="scout">Scout</option></select></label>` : ""}
+          ${viewAsOptions(me)}</select></label>` : ""}
       <button data-logout>log out</button></div>`;
 
   root.addEventListener("click", async (e) => {
@@ -117,8 +122,10 @@ export async function home({ app, esc, get, post, reload }) {
   if (me.role === "scout") return scout();
 
   // The GM and AGMs use the hub itself — the same screens as the desktop app, served by this
-  // server under /hub/. They come here only for the Team page, by its link in the hub.
-  if (!new URLSearchParams(window.location.search).has("team")) { window.location.replace("/hub/"); return; }
+  // server under /hub/. They come here only for the Team page, by its link in the hub. An
+  // elevated scout uses the hub too (the pages the GM has left on for them), and the Team
+  // page is not theirs, so they are sent to the hub whatever the address asked for.
+  if (me.role === "elevated" || !new URLSearchParams(window.location.search).has("team")) { window.location.replace("/hub/"); return; }
   return team();
 
   // ---- waiting to be accepted ----
@@ -198,20 +205,23 @@ export async function home({ app, esc, get, post, reload }) {
           ${m.role === "gm" || !data.canManage ? "" : `
             <select data-role="${esc(m.id)}" aria-label="Role for ${esc(m.name)}">
               <option value="agm" ${m.role === "agm" ? "selected" : ""}>AGM</option>
+              ${data.elevatedScouts ? `<option value="elevated" ${m.role === "elevated" ? "selected" : ""}>Elevated scout</option>` : ""}
               <option value="scout" ${m.role === "scout" ? "selected" : ""}>Scout</option>
             </select>
             <button class="no" data-remove="${esc(m.id)}">${armed === m.id ? "Really remove?" : "Remove"}</button>`}
-          ${m.role !== "scout" ? "" : `
-            <div class="tiers"><span class="meta tl">Scouts</span>
+          ${m.role !== "scout" && m.role !== "elevated" ? "" : `
+            <div class="tiers"><span class="meta tl">${m.role === "elevated" ? "Tiers" : "Scouts"}</span>
               ${data.tiers.map((t) => { const on = m.tiers.includes(t.id); const color = tierColor(t.name); return `<button class="tier ${on ? "on" : ""}"
                   ${color ? `style="--tierc:${color}"` : ""} data-tier="${t.id}" data-who="${esc(m.id)}" data-on="${on ? "" : "1"}" aria-pressed="${on}"
-                  title="${on ? "Stop" : "Let"} ${esc(m.name)} scout${on ? "ing" : ""} ${esc(t.name)}">${esc(t.name)}</button>`; }).join("")}
+                  title="${m.role === "elevated" ? `${on ? "Take" : "Give"} ${esc(m.name)} ${esc(t.name)}${on ? " away" : ""}`
+                    : `${on ? "Stop" : "Let"} ${esc(m.name)} scout${on ? "ing" : ""} ${esc(t.name)}`}">${esc(t.name)}</button>`; }).join("")}
               ${data.tiers.length ? "" : `<span class="warn">Your franchise's tiers have not been read yet. Run a sync first.</span>`}
               ${data.tiers.length && !m.tiers.some((id) => data.tiers.some((t) => t.id === id))
-                ? `<span class="warn">No tiers assigned — ${esc(m.name)} sees a blank page.</span>` : ""}
+                ? `<span class="warn">No tiers assigned — ${esc(m.name)} sees ${m.role === "elevated" ? "empty pages" : "a blank page"}.</span>` : ""}
             </div>`}
         </div>`).join("")}</div>
-        ${foot("A scout can only find, add and be assigned players in the tiers lit up beside their name. Their page starts empty: they search for players to add, and you give them players with Assign scout on the longlist. AGMs and the GM see every tier.")}</div>`,
+        ${foot(`A scout can only find, add and be assigned players in the tiers lit up beside their name. Their page starts empty: they search for players to add, and you give them players with Assign scout on the longlist. ${
+          data.elevatedScouts ? "An elevated scout uses the hub's own pages (the ones switched on in Settings), cut down to the tiers lit up beside their name, and is shown no MMR while Off season is checked. " : ""}AGMs and the GM see every tier.`)}</div>`,
 
       // On a phone this is only drawn inside the box for whoever is waiting, which says what
       // it is; the footnote is left to the desktop tab.
@@ -284,7 +294,7 @@ export async function home({ app, esc, get, post, reload }) {
           ${data.canManage ? fold("links", `Unused links <span class="meta">${data.invites.length}</span>`, VIEWS.invites(true)) : ""}
           ${fold("server", `Server <span class="meta">${esc(synced)} · v${esc(data.server.version)}</span>`, `${VIEWS.server(true)}
             ${me.canViewAs && !me.viewingAs ? `<label class="va-phone">View as <select data-viewas-pick aria-label="View as">
-              <option value="">GM</option><option value="agm">AGM</option><option value="scout">Scout</option></select></label>` : ""}`)}
+              ${viewAsOptions(me)}</select></label>` : ""}`)}
         </div>
         <p class="flash ${bad ? "bad" : ""}" role="status">${esc(flash)}</p>`;
     }
@@ -352,6 +362,7 @@ export async function home({ app, esc, get, post, reload }) {
         const m = member(d.who);
         act(() => post(`/api/team/members/${d.who}/tiers`, { tierId: Number(d.tier), on: d.on === "1" }), (res) => {
           const names = data.tiers.filter((t) => res.tiers.includes(t.id)).map((t) => t.name);
+          if (m.role === "elevated") return names.length ? `${m.name} has ${names.join(", ")}.` : `${m.name} has no tiers and will see empty pages.`;
           return names.length ? `${m.name} scouts ${names.join(", ")}.` : `${m.name} has no tiers and will see a blank page.`;
         });
       }
@@ -385,7 +396,7 @@ export async function home({ app, esc, get, post, reload }) {
       const m = data.members.find((x) => x.id === s.dataset.role);
       const role = s.value;
       s.blur();
-      act(() => post(`/api/team/members/${s.dataset.role}/role`, { role }), `${m.name} is now ${role === "agm" ? "an AGM" : "a scout"}.`);
+      act(() => post(`/api/team/members/${s.dataset.role}/role`, { role }), `${m.name} is now ${A_ROLE[role] ?? "a scout"}.`);
     });
 
     try { await refresh(true); } catch (err) {

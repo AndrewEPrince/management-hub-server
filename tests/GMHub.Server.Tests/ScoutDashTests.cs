@@ -497,7 +497,9 @@ public sealed class ScoutDashTests : IDisposable
         Assert.All(picker.GetProperty("scouts").EnumerateArray(), s => Assert.False(s.GetProperty("assigned").GetBoolean()));
         Assert.Equal(0, picker.GetProperty("stale").GetArrayLength());
         Assert.Empty(Strings(picker.GetProperty("assigned")));
-        foreach (var id in new[] { "111", "222", "333", "444", "555", "666" }) Assert.DoesNotContain(id, raw);
+        // As a whole value, not as three digits in a row: the reply holds random keys, and now and then one has "111" in it.
+        foreach (var id in new[] { "111", "222", "333", "444", "555", "666" })
+            Assert.DoesNotMatch($"(?<![0-9A-Za-z_-]){id}(?![0-9A-Za-z_-])", raw);
 
         // A scout's key is good for one card only: the same scout goes by another on the next.
         Assert.NotEqual(KeyOf(picker, "Dace"), KeyOf(await Picker(_gm, _halcyard), "Dace"));

@@ -97,6 +97,13 @@ if (nav && content && !document.getElementById("view-scheduler")) {
   // Scouts never see the hub's pages, but if one ever did, this is not theirs either.
   fetch("/api/me").then((r) => (r.ok ? r.json() : null)).then((me) => {
     if (me?.role === "scout") { S.scout = true; tab?.remove(); section?.remove(); }
+    // An elevated scout sees the whole calendar, but a tryout is theirs to make only for a
+    // tier they hold, and only with the Tryouts page: the form offers just those (the server
+    // refuses the rest in any case).
+    if (me?.role === "elevated") {
+      S.held = { tiers: (me.tiers ?? []).map((t) => t.name), tryouts: (me.tabs ?? []).includes("tryout") };
+      if (S.form) render();
+    }
   }).catch(() => {});
 }
 
@@ -115,6 +122,7 @@ const S = {
   error: null,
   loadedAt: 0,                   // when the server was last asked, to ask again when it is old
   seq: 0,
+  held: null,                    // for an elevated scout: { tiers, tryouts }, what they may make a tryout for
   stale: false,                  // something changed while the screen was not showing
   pending: false,                // something changed while a form was open
   prefsTried: false,
@@ -942,11 +950,11 @@ function formHtml() {
   } else {
     const lockKind = F.linked || (F.id && d.kind === "tryout");
     const kindChips = ["tryout", "combine", "other"].map((k) => {
-      const off = lockKind ? k !== d.kind : (F.id && k === "tryout");
+      const off = lockKind ? k !== d.kind : ((F.id && k === "tryout") || (k === "tryout" && S.held && (!S.held.tryouts || !S.held.tiers.length)));
       return `<button type="button" class="chip ${KIND_CLS[k]}${d.kind === k ? " on" : ""}" data-act="kindset" data-k="${k}"${off ? " disabled" : ""}>${KIND_NAME[k]}</button>`;
     }).join("");
     const forPills = tryout
-      ? tiers.map((t) => `<button type="button" class="sch-tp${sameTier(d.tiers[0], t.name) ? " on" : ""}" style="--tc:${tc(t.name)}" data-act="for" data-t="${val(t.name)}"${F.linked ? " disabled" : ""}>${esc(t.name)}</button>`).join("")
+      ? tiers.filter((t) => !S.held || F.linked || S.held.tiers.some((n) => sameTier(n, t.name))).map((t) => `<button type="button" class="sch-tp${sameTier(d.tiers[0], t.name) ? " on" : ""}" style="--tc:${tc(t.name)}" data-act="for" data-t="${val(t.name)}"${F.linked ? " disabled" : ""}>${esc(t.name)}</button>`).join("")
       : [
         `<button type="button" class="sch-tp all${d.audience === "all" ? " on" : ""}" data-act="for" data-t="all">All tiers</button>`,
         `<button type="button" class="sch-tp${d.audience === "staff" ? " on" : ""}" style="--tc:${STAFF}" data-act="for" data-t="staff">Staff</button>`,
@@ -1430,7 +1438,9 @@ function wire(el) {
         const d = F.d;
         d.kind = a.dataset.k;
         if (d.kind === "tryout") {
-          const first = d.tiers[0] || (isTierFilter() ? S.team : null);
+          let first = d.tiers[0] || (isTierFilter() ? S.team : null);
+          // An elevated scout can only make a tryout for a tier they hold; with one tier, it is that one.
+          if (S.held && !S.held.tiers.some((n) => sameTier(n, first))) first = S.held.tiers.length === 1 ? S.held.tiers[0] : null;
           d.audience = "tiers"; d.tiers = first ? [first] : [];
           d.lastDay = d.firstDay; d.allDay = false;
         } else if (!F.id && d.audience === "tiers" && !d.tiers.length) d.audience = "all";

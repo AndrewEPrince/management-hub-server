@@ -4,6 +4,8 @@
 // app those talk to the window the pages sit in. Here they talk to the GM Hub Server, and
 // the pages themselves are the desktop app's own, unchanged. The server serves this file in
 // place of the hub's scripts/bridge.js.
+// Who the page is for, first of all: an elevated scout has only some of the hub (hub-access.js).
+import { ELEVATED, notTheirs, prune } from "./web-access.js";
 // The one screen the browser version adds. Imported here, first, so its tab is in the top
 // row before the hub's own code wires that row up.
 import "./web-rosters.js";
@@ -38,6 +40,8 @@ import "./web-tradekind.js";
 // The "What's new" card a GM or AGM sees once, the first time they open the server after it
 // has moved to a new release (see hub-whatsnew.js).
 import { mountWhatsNewSetting } from "./web-whatsnew.js";
+// Settings > Elevated scouts: the role's switch and the tabs it has (see hub-elevated.js).
+import { mountElevatedSettings } from "./web-elevated.js";
 // Each person's light or dark theme and the franchise's backdrop (see appearance.js, served
 // here as web-appearance.js): the switch in the top bar and Settings > Appearance.
 import { themeToggle, mountAppearanceSettings, refreshBackdrop } from "./web-appearance.js";
@@ -52,6 +56,9 @@ setTimeout(() => import("./tryout.js")
   .then((m) => m.setTryoutCard?.({ rounds: false, verdicts: ["dnd"], list: "longlist" }))
   .catch(() => {}), 0);
 
+// Every script above has put its own item into the sidebar by now, and the hub has not yet
+// wired the sidebar up: the items an elevated scout has no page for are taken out here.
+prune();
 
 const listeners = new Map();
 let source = null;
@@ -90,6 +97,12 @@ function listen() {
   // The hub's own events: a sync starting, moving along, finishing.
   mine.addEventListener("hub", (e) => {
     const { event: name, payload } = JSON.parse(e.data);
+    // An elevated scout is sent only that a sync started or finished, with nothing about it.
+    // The hub expects a little more than that, so it is told the plainest thing that is true:
+    // a sync that ran, with nothing to report. How far along one is, is not said at all.
+    if (ELEVATED && name === "sync.progress") return;
+    if (ELEVATED && name === "sync.started") { tell(name, { trigger: "manual" }); return; }
+    if (ELEVATED && name === "sync.finished") { tell(name, { ran: true, tabsSynced: [], warnings: [], errors: [] }); return; }
     tell(name, payload);
   });
 }
@@ -117,6 +130,14 @@ export function openTryoutSession(sessionId) {
 const dndNames = new Map();
 
 export async function call(method, params = {}) {
+  // A request for a page this person does not have is never answered, so it is not asked.
+  // (The hub opens Team Builder by itself before any other page, whoever is looking.)
+  if (notTheirs(method)) return new Promise(() => {});
+  // Reading the draft off the league's sheets is a sync, and a sync is never an elevated
+  // scout's to run: the server refuses both of these. The Draft page's "Refresh" and "Watch
+  // draft" ask for one and then read the board again, so for them it is answered here, as
+  // done, and the board is read again from what the server already has.
+  if (ELEVATED && (method === "invites.poll" || method === "invites.pullBoard")) return { ok: true };
   // Marking someone DND (on the longlist or at a tryout) asks why first, and the reason goes
   // with the request: the server puts them on the DND list with it. Cancelling changes
   // nothing, and the page simply draws itself as it was.
@@ -222,7 +243,7 @@ export async function call(method, params = {}) {
 // A way to the Team page, which lives on the server rather than in the hub. It is a link,
 // not one of the hub's own tabs, so the hub's navigation code leaves it alone.
 const nav = document.getElementById("main-nav");
-if (nav && !nav.querySelector(".web-team")) {
+if (nav && !ELEVATED && !nav.querySelector(".web-team")) {
   const style = document.createElement("style");
   style.textContent = `#main-nav a.web-team { color: var(--dim); padding: 9px 15px; font-size: .88rem; text-decoration: none; }
     #main-nav a.web-team:hover { color: var(--text); }`;
@@ -252,6 +273,9 @@ async function viewAs(role) {
 
 fetch("/api/me").then((res) => (res.ok ? res.json() : null)).then((me) => {
   if (!me) return;
+  // An elevated scout has no Settings page, so none of its sections are built; only the
+  // "View as" bar further down is theirs, when it is the GM looking.
+  const staff = me.role === "gm" || me.role === "agm";
 
   // Settings that belong to whoever runs the server. An AGM is not shown them (and the
   // server refuses them from an AGM in any case). The key-file picker opens a file dialog on
@@ -266,7 +290,7 @@ fetch("/api/me").then((res) => (res.ok ? res.json() : null)).then((me) => {
   // Two Settings sections the browser version adds: Players, where each person chooses the
   // columns of their own Players spreadsheet, and Player profiles, where they choose what a
   // profile shows.
-  if (me.role !== "scout" && !document.getElementById("web-set-players")) {
+  if (staff && !document.getElementById("web-set-players")) {
     const section = (id, title, hint, empty) => {
       const block = document.createElement("div");
       block.className = "set-block";
@@ -297,6 +321,13 @@ fetch("/api/me").then((res) => (res.ok ? res.json() : null)).then((me) => {
         "What your scouts rate each player on. Everyone who scouts sees the same list, in this order.", null);
       added.push(scouting);
       mountCriteriaSettings(scouting.lastElementChild);
+
+      // Elevated scouts: whether the role exists, and which tabs it has. The GM's alone.
+      // Drawn and run by web-elevated.js.
+      const elevated = section("web-set-elevated", "Elevated scouts",
+        "A scout you trust with more of the hub. An elevated scout uses these pages in place of the scouts' page, sees only the tiers you give them on the Team page, and is shown no MMR while Off season is checked.", null);
+      added.push(elevated);
+      mountElevatedSettings(elevated.lastElementChild);
     }
 
     // Players: which columns your own Players spreadsheet shows. Drawn and run by
@@ -341,12 +372,13 @@ fetch("/api/me").then((res) => (res.ok ? res.json() : null)).then((me) => {
       : block.id === "web-set-profiles" ? "profiles"
       : block.id === "web-set-brand" ? "brand"
       : block.id === "web-set-scouting" ? "scouting"
+      : block.id === "web-set-elevated" ? "elevated"
       : block.id === "web-set-theme" || block.id === "web-set-backdrop" ? "appearance"
       : "general";
     const blocks = [...settings.querySelectorAll(".set-block")];
     blocks.forEach((b) => { b.dataset.tab = tabOf(b); });
 
-    const names = [["general", "General"], ["appearance", "Appearance"], ["brand", "Franchise logo"], ["scouting", "Scouting"], ["players", "Players"], ["profiles", "Player profiles"], ["sheets", "Source sheets"]]
+    const names = [["general", "General"], ["appearance", "Appearance"], ["brand", "Franchise logo"], ["scouting", "Scouting"], ["elevated", "Elevated scouts"],["players", "Players"], ["profiles", "Player profiles"], ["sheets", "Source sheets"]]
       .filter(([key]) => blocks.some((b) => b.dataset.tab === key));
     const bar = document.createElement("nav");
     bar.className = "web-settabs";
@@ -385,7 +417,7 @@ fetch("/api/me").then((res) => (res.ok ? res.json() : null)).then((me) => {
   } else {
     mountUpdateSetting().catch(() => {});
   }
-  if (me.role !== "scout") {
+  if (staff) {
     // After the GM's updates section has been built, so this one sits under it.
     fetch("/api/whatsnew/notes").then((r) => (r.ok ? r.json() : null))
       .then((state) => { if (state) mountWhatsNewSetting(state.version); }).catch(() => {});
@@ -406,7 +438,7 @@ fetch("/api/me").then((res) => (res.ok ? res.json() : null)).then((me) => {
     const bar = document.createElement("div");
     bar.className = "web-viewing";
     const said = document.createElement("span");
-    said.textContent = `You are looking at this the way ${me.viewingAs === "agm" ? "an AGM" : "a scout"} sees it.`;
+    said.textContent = `You are looking at this the way ${me.viewingAs === "agm" ? "an AGM" : me.viewingAs === "elevated" ? "an elevated scout" : "a scout"} sees it.`;
     const back = document.createElement("button");
     back.textContent = "Back to GM view";
     back.addEventListener("click", () => viewAs(null));
@@ -422,7 +454,9 @@ fetch("/api/me").then((res) => (res.ok ? res.json() : null)).then((me) => {
   label.append("View as ");
   const pick = document.createElement("select");
   pick.setAttribute("aria-label", "View as");
-  for (const [value, text] of [["", "GM"], ["agm", "AGM"], ["scout", "Scout"]]) pick.add(new Option(text, value));
+  // An elevated scout is offered only while the GM has the role switched on.
+  const roles = [["", "GM"], ["agm", "AGM"], ...(me.elevatedScouts ? [["elevated", "Elevated scout"]] : []), ["scout", "Scout"]];
+  for (const [value, text] of roles) pick.add(new Option(text, value));
   pick.addEventListener("change", () => { if (pick.value) viewAs(pick.value); });
   label.append(pick);
   // In the topbar (hub-page.html), else beside the sign-in on the status line.

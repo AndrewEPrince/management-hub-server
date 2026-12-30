@@ -4,7 +4,14 @@
 // choose (Settings > Scouting), so their names come with the shortlist (data.criteria), in the
 // order of each player's scores, and are escaped as the typed text they are. Everything else
 // is the hub's, unchanged. (And the open team is read again when the GM changes the criteria.)
+//
+// For an elevated scout (see hub-access.js) there is one more difference. While the "Off
+// season" box is checked they are sent no MMR, keeper round or cap, so a row has no figure
+// for them and the header has no used-over-cap sum, with nothing standing in its place. In
+// season they are shown what an AGM is.
 import { call, on } from "./bridge.js";
+import { ELEVATED, hidesMmr } from "./web-access.js";
+import { whenQuiet } from "./web-drafts.js";
 import { fmt, escapeHtml, capState, refreshRailCounts, PLANNED_SLOTS } from "./roster.js";
 import { openScouting } from "./scouting.js";
 
@@ -142,9 +149,9 @@ function playerFacts(entry) {
 
   return `
     ${name}
-    <span class="pl-tier">${escapeHtml(entry.tier ?? "unrostered")}</span>
-    <span class="pl-mmr">${fmt(entry.currentMmr)}</span>
-    ${keeper}
+    <span class="pl-tier">${escapeHtml(entry.tier ?? (ELEVATED ? "no tier" : "unrostered"))}</span>
+    ${hidesMmr() ? "" : `<span class="pl-mmr">${fmt(entry.currentMmr)}</span>
+    ${keeper}`}
     ${sbv}
     ${prior}
     <span class="pl-status">${escapeHtml(entry.contractStatus ?? entry.franchiseName ?? "unsigned")}</span>`;
@@ -302,10 +309,10 @@ function render() {
         <h2>${escapeHtml(data.tierName)}</h2>
         <span class="ph-team">${escapeHtml(signedTier?.teamName ?? "")}</span>
       </div>
-      <div class="ph-cap ${state}">
+      ${hidesMmr() ? "" : `<div class="ph-cap ${state}">
         <span class="pc-used">${fmt(plannedMmr)}</span><span class="pc-sl">/</span><span class="pc-cap">${cap ? fmt(cap) : "—"}</span>
         ${cap ? `<span class="pc-left ${state}">${left < 0 ? `${fmt(-left)} over` : state === "full" ? "at cap" : `${fmt(left)} left`}</span>` : ""}
-      </div>
+      </div>`}
     </header>
 
     ${picksLine()}
@@ -313,7 +320,7 @@ function render() {
     <section class="plan">
       <h3 class="sec-h">Plan <span class="sec-n">what you're trying to do with this team</span></h3>
       <textarea id="plan-notes" rows="3"
-        placeholder="e.g. keep Andrew (R1), let Czelco go, chase a 1400+ from Rival with the 1430 of room…">${escapeHtml(data.plan ?? "")}</textarea>
+        placeholder="${hidesMmr() ? "e.g. keep Andrew, let Czelco go, look for a third who plays back…" : "e.g. keep Andrew (R1), let Czelco go, chase a 1400+ from Rival with the 1430 of room…"}">${escapeHtml(data.plan ?? "")}</textarea>
     </section>
 
     <div class="pane-search">
@@ -480,14 +487,14 @@ function wire() {
     results.innerHTML =
       `<div class="pl-legend">
          <span class="h-name">player</span><span class="h-tier">tier</span>
-         <span class="h-mmr">mmr</span><span class="h-sbv">sbv${sbvSeason ? ` ${escapeHtml(sbvSeason)}` : ""}</span>
+         ${hidesMmr() ? "" : `<span class="h-mmr">mmr</span>`}<span class="h-sbv">sbv${sbvSeason ? ` ${escapeHtml(sbvSeason)}` : ""}</span>
          <span class="h-where">franchise</span>
        </div>` +
       found.map((p) => `
         <button class="pl-hit" data-rsc="${escapeHtml(p.rscId)}" data-name="${escapeHtml(p.playerName)}">
           <span class="h-name">${escapeHtml(p.playerName)}</span>
           <span class="h-tier">${escapeHtml(p.tier ?? "—")}</span>
-          <span class="h-mmr">${fmt(p.currentMmr)}</span>
+          ${hidesMmr() ? "" : `<span class="h-mmr">${fmt(p.currentMmr)}</span>`}
           <span class="h-sbv">${fmt(p.sbv, 1)}</span>
           <span class="h-where">${escapeHtml(p.franchiseName ?? p.contractStatus ?? "Free Agent")}</span>
         </button>`).join("");
@@ -526,4 +533,14 @@ async function afterChange() {
 setTimeout(() => on("criteria.saved", () => {
   const shown = document.getElementById("view-roster")?.classList.contains("active");
   if (host?.isConnected && tierId != null && shown && !window.matchMedia("(max-width: 760px)").matches) refresh();
+}), 0);
+
+// An elevated scout is told that a note was saved somewhere, and not which or what it says
+// (it may be another tier's). So the open team is read again, once nobody here is typing.
+if (ELEVATED) setTimeout(() => on("note.saved", ({ key } = {}) => {
+  if (key !== undefined) return;
+  whenQuiet("teampane", () => {
+    const shown = document.getElementById("view-roster")?.classList.contains("active");
+    if (host?.isConnected && tierId != null && shown && !window.matchMedia("(max-width: 760px)").matches) refresh();
+  });
 }), 0);

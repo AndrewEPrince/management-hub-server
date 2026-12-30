@@ -933,6 +933,98 @@ button.ty-pin:disabled { opacity: .4; }
   color: var(--accent-soft); background: var(--accent-bg); border: 1px solid var(--accent-ln); border-radius: 99px; white-space: nowrap;
 }
 
+/* Card settings (hub-tryout.js): each person's choice of what a card's record shows. The
+   button sits beside Longlist and looks like it; its list opens under it. */
+.ty-set { position: relative; display: flex; }
+button.ty-setbtn {
+  flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 10px; font-size: .78rem; font-weight: 600; font-family: inherit;
+  border-radius: 9px; background: rgba(var(--tint), .04); border: 1px solid var(--line-strong); color: var(--text-2); white-space: nowrap;
+}
+button.ty-setbtn:hover, button.ty-setbtn.on { color: var(--accent-soft); border-color: var(--accent-ln); background: var(--accent-bg); }
+.ty-setbtn .cv { font-size: .62rem; color: var(--faint); }
+.ty-setpanel {
+  position: absolute; right: 0; top: 100%; margin-top: 4px; z-index: 6; width: 270px; max-width: calc(100vw - 28px); padding: 4px 4px 8px;
+  background: var(--raised); border: 1px solid var(--line-strong); border-radius: 10px; box-shadow: var(--shadow-pop);
+}
+.ty-setrow { display: flex; align-items: center; gap: 9px; min-height: 32px; padding: 0 10px; border-radius: 7px; font-size: .8rem; color: var(--text-2); cursor: pointer; }
+.ty-setrow:hover { background: var(--hover); color: var(--text); }
+.ty-setrow input { flex: none; width: 15px; height: 15px; margin: 0; accent-color: var(--accent); }
+.ty-setnote { margin: 6px 10px 0; font-size: .7rem; line-height: 1.4; color: var(--faint); }
+
+/* The record under the name, when it is more than the points alone: each figure says what it is. */
+.ty-rec { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; margin-top: 6px; font-size: .8rem; font-variant-numeric: tabular-nums; color: var(--text); }
+.ty-rec[hidden], .ty-w[hidden] { display: none; }
+.ty-fig { display: inline-flex; align-items: baseline; gap: 5px; white-space: nowrap; }
+.ty-fig b { font-weight: 700; }
+.ty-fl { font-size: .6rem; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--faint); }
+.ty-fig.ty-gs { flex-wrap: wrap; white-space: normal; gap: 4px 5px; }
+.ty-g { display: inline-flex; align-items: baseline; gap: 3px; padding: 0 5px; border-radius: 5px; font-size: .72rem; font-weight: 600; white-space: nowrap; border: 1px solid var(--line); color: var(--dim); }
+.ty-g i { font-style: normal; font-weight: 750; font-size: .62rem; }
+.ty-g.w { color: var(--ok); border-color: var(--ok-ln); background: var(--ok-bg); }
+.ty-g.l { color: var(--crit); border-color: var(--crit-ln); background: var(--crit-bg); }
+
+/* A linked player's name opens their profile; so does the rest of the card's top row. */
+.ty-ctop.opens { cursor: pointer; }
+button.ty-nm.ty-open { font-family: var(--sans); font-size: .95rem; font-weight: 650; letter-spacing: -.02em; color: var(--text); text-align: left;
+  background: none; border: 0; border-radius: 4px; padding: 0; margin: 0; cursor: pointer; }
+.ty-ctop.opens:hover button.ty-open, button.ty-nm.ty-open:focus-visible { color: var(--accent-soft); text-decoration: underline; text-underline-offset: 3px; }
+.ty-card.out button.ty-nm.ty-open { color: var(--dim); }
+/* The ✕ Tryouts gives the profile pop-up when there is no profile in it (a refusal, or nobody). */
+.pc-panel > button.pc-close.ty-pcx { float: right; margin: -4px -4px 0 12px; }
+
+/* A game's lineup changed by hand (hub-tryout.js): Edit on each game, the players become
+   buttons, and under them who can take the picked player's place. */
+.ty-lhead { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; min-height: 24px; }
+.ty-lhead .ty-lname { margin-bottom: 0; }
+.ty-hand {
+  display: inline-flex; align-items: center; height: 18px; padding: 0 7px; font-size: .6rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase;
+  color: var(--warn); background: var(--warn-bg, rgba(var(--tint), .04)); border: 1px solid var(--warn-ln); border-radius: 99px; white-space: nowrap;
+}
+button.ty-editbtn, button.ty-again, button.ty-ecancel {
+  display: inline-flex; align-items: center; height: 24px; padding: 0 10px; font-size: .7rem; font-weight: 650; font-family: inherit;
+  border-radius: 7px; background: rgba(var(--tint), .03); border: 1px solid var(--line); color: var(--dim); white-space: nowrap;
+}
+button.ty-editbtn:hover, button.ty-again:hover:not(:disabled), button.ty-ecancel:hover { color: var(--text); border-color: var(--line-strong); background: rgba(var(--tint), .07); }
+button.ty-editbtn.on { color: var(--accent-soft); border-color: var(--accent-ln); background: var(--accent-bg); }
+button.ty-again:disabled { opacity: .5; }
+.ty-lobby.editing { border-color: var(--accent-ln); }
+button.ty-p.ty-pk {
+  display: block; width: 100%; text-align: left; font-family: inherit; font-size: .84rem; color: var(--text-2);
+  margin: 0 0 4px; padding: 4px 8px; border-radius: 7px; background: rgba(var(--tint), .03); border: 1px solid var(--line);
+}
+button.ty-p.ty-pk:hover { color: var(--text); border-color: var(--line-strong); background: rgba(var(--tint), .07); }
+button.ty-p.ty-pk.on { color: var(--accent-soft); border-color: var(--accent-ln); background: var(--accent-bg); font-weight: 650; }
+.ty-edit { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 9px; align-items: flex-start; }
+.ty-edit p { margin: 0; }
+.ty-ehint { font-size: .82rem; color: var(--text-2); }
+.ty-ehint b, .ty-esit b { color: var(--text); font-weight: 650; }
+.ty-esit { font-size: .76rem; color: var(--warn); }
+.ty-esit b { color: inherit; }
+.ty-enote { font-size: .72rem; color: var(--faint); }
+.ty-egrp { display: flex; flex-direction: column; gap: 5px; align-self: stretch; }
+.ty-elbl { font-size: .6rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); }
+.ty-echs { display: flex; flex-wrap: wrap; gap: 5px; }
+.ty-enone { font-size: .76rem; color: var(--faint); }
+button.ty-ech {
+  display: inline-flex; align-items: center; min-height: 28px; max-width: 100%; padding: 0 10px; font-size: .78rem; font-weight: 600; font-family: inherit;
+  border-radius: 8px; background: rgba(var(--tint), .04); border: 1px solid var(--line-strong); color: var(--text-2);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+button.ty-ech:hover:not(:disabled) { color: var(--accent-soft); border-color: var(--accent-ln); background: var(--accent-bg); }
+button.ty-ech:disabled { opacity: .5; }
+@media (max-width: 760px) {
+  /* A finger's worth of height on everything pressed while a lineup is changed, and on the settings. */
+  button.ty-setbtn { min-height: 40px; padding: 0 12px; font-size: .82rem; }
+  .ty-setrow { min-height: 44px; font-size: .9rem; }
+  .ty-setrow input { width: 20px; height: 20px; }
+  .ty-rec { font-size: .86rem; }
+  button.ty-editbtn, button.ty-again, button.ty-ecancel { height: 36px; padding: 0 14px; font-size: .78rem; }
+  button.ty-p.ty-pk, #view-tryout[data-phone] button.ty-p.ty-pk { min-height: 40px; margin-bottom: 6px; padding: 4px 10px; font-size: .92rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  button.ty-ech { min-height: 40px; padding: 0 14px; font-size: .86rem; }
+  .ty-echs { gap: 7px; }
+  button.ty-nm.ty-open { min-height: 32px; }
+}
+
 /* ---- light theme ----
    The few colours above that no token covers are tuned for the dark page; these put them
    right on a white one. Pale pink text and a lighter cyan on hover vanish on white, the

@@ -40,6 +40,8 @@ public static partial class SheetLinks
         new("sheet_futures", "Future Draft Picks Sheet", "Next season's future-pick trades", false, false),
         new(RosterStatus.SheetKey, "Active Roster Status", "Each player's roster status. Read only while Off season is checked", false, false,
             RosterStatus.LeagueSheet),
+        new(RollingTiers.SheetKey, "Rolling Tier List", "The tier each player is heading for, for elevated scouts. Read only while Off season is checked", false, false,
+            RollingTiers.LeagueSheet),
     ];
 
     public static SheetLink? Find(string key) => All.FirstOrDefault(s => s.Key == key);

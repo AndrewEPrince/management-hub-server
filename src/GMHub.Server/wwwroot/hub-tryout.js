@@ -2,6 +2,10 @@ import { call } from "./bridge.js";
 import { fmt, escapeHtml } from "./roster.js";
 // The session and round that are open are kept through a reload (see hub-stay.js).
 import { keep, kept } from "./web-stay.js";
+// In the off season an elevated scout is sent no MMR or keeper round (see hub-access.js), so
+// for them a card and a search result then carry neither, and a player counts as in the pool
+// by their id alone.
+import { hidesMmr } from "./web-access.js";
 
 /**
  * Tryout Hub — one screen, two halves. (The server's copy of the hub's scripts/tryout.js,
@@ -24,6 +28,17 @@ import { keep, kept } from "./web-stay.js";
  * INVITE TO NEXT marks its player for the next tryout, which puts them at the top of that list
  * (see TryoutInvites.cs); someone who has not played a scored game here is taken off this
  * session by it, someone who has keeps their card.
+ *
+ * CARD SETTINGS, beside the search box, is each person's own choice of what a card's record
+ * shows: points for and against (all a card showed before), games won and lost, each game's
+ * score, the points difference. It changes nothing about how the teams are dealt. A linked
+ * player's name opens their profile, in front of the page.
+ *
+ * EDIT on a game changes one of its players for another by hand: someone sitting the round out,
+ * someone on the other team, or someone in another lobby. A game set by hand is kept by the
+ * server, as a game with a score is, and so is the rest of its round (see Tryouts.Swap); DEAL
+ * AGAIN hands the round back. A game with a score can be put right the same way: the score
+ * stays, and each record follows the lineup.
  *
  * App-local throughout. A tryout is the GM's own scouting log, so no sync ever touches it.
  */
@@ -52,6 +67,9 @@ let lookedBefore = false;
 export async function loadTryoutView() {
   host = document.getElementById("tryout-content");
   if (!host) return;
+  // What this person has their cards show, asked for once and waited for, so the cards are
+  // not drawn one way and then another.
+  await (shownAsked ??= readShown());
   if (!lookedBefore) {
     lookedBefore = true;
     const was = kept("tryout");
@@ -117,7 +135,185 @@ function isAlways(seat) {
 
 /** What the runner shows of a round, to tell when the server has dealt it differently. */
 function lineup(n) {
-  return JSON.stringify((data.rotations ?? []).filter((r) => r.rotationNumber === n).map((r) => [r.lobby, r.blue, r.orange]));
+  return JSON.stringify((data.rotations ?? []).filter((r) => r.rotationNumber === n)
+    .map((r) => [r.lobby, r.blue, r.orange, Boolean(r.byHand)]));
+}
+
+// ---- what a card's record shows ----
+
+// Each person's own choice, kept with their login (/api/prefs/tryout-cards) and so the same on
+// their computer and their phone. Only what is shown: the teams are dealt from the scores, the
+// same way whatever is chosen here. Points alone is all a card showed before there was a choice.
+const SHOWN = [
+  ["points", "Points for – against", "Everything their teams scored, against everything their opponents scored"],
+  ["games", "Games won – lost", "How many of their games their team won and lost. A level score counts for neither"],
+  ["scores", "Each game's score", "Every game they have a score in, in round order: their team's score first"],
+  ["diff", "Points difference", "Points for, less points against"],
+];
+let shown = { points: true, games: false, scores: false, diff: false };
+let shownAsked = null;
+let choosing = false;   // the Card settings list is open
+
+async function readShown() {
+  try {
+    const res = await fetch("/api/prefs/tryout-cards", { headers: { "X-GMHub-Request": "1" } });
+    const saved = res.ok ? (await res.json()).value : null;
+    if (saved && typeof saved === "object") for (const [key] of SHOWN) if (typeof saved[key] === "boolean") shown[key] = saved[key];
+  } catch { /* as it comes: points only */ }
+}
+
+function saveShown() {
+  fetch("/api/prefs/tryout-cards", {
+    method: "POST", headers: { "X-GMHub-Request": "1", "Content-Type": "application/json" }, body: JSON.stringify(shown),
+  }).catch(() => { /* kept for this visit all the same */ });
+}
+
+/** Points alone: the card is drawn as it always was, the two numbers beside the name. */
+const pointsOnly = () => shown.points && !shown.games && !shown.scores && !shown.diff;
+
+/** A player's games with a score, in round order: their team's score and the other's. */
+function gamesOf(seat) {
+  return (data.rotations ?? [])
+    .filter((r) => r.played && (r.blue.includes(seat) || r.orange.includes(seat)))
+    .sort((a, b) => a.rotationNumber - b.rotationNumber || a.lobby - b.lobby)
+    .map((r) => {
+      const blue = r.blue.includes(seat);
+      return { round: r.rotationNumber, mine: (blue ? r.blueWins : r.orangeWins) ?? 0, theirs: (blue ? r.orangeWins : r.blueWins) ?? 0 };
+    });
+}
+
+/** Beside the name: the points, when they are all that is shown. */
+function recordTop(p) {
+  return pointsOnly() ? `${p.wins}<span class="ty-l">–${p.losses}</span>` : "";
+}
+
+/** Under the name: each figure that is shown, saying what it is. Nothing when it is points alone, or nothing at all. */
+function recordRow(p) {
+  if (pointsOnly()) return "";
+  const games = gamesOf(p.seat);
+  const made = games.reduce((n, g) => n + g.mine, 0);
+  const against = games.reduce((n, g) => n + g.theirs, 0);
+  const figure = (label, value, title) => `<span class="ty-fig" title="${title}"><span class="ty-fl">${label}</span>${value}</span>`;
+  const parts = [];
+  if (shown.points) parts.push(figure("Points", `<b>${made}</b><span class="ty-l">–${against}</span>`, "Points for – against"));
+  if (shown.games) {
+    const won = games.filter((g) => g.mine > g.theirs).length;
+    const lost = games.filter((g) => g.mine < g.theirs).length;
+    const level = games.length - won - lost;
+    parts.push(figure("Games", `<b>${won}</b><span class="ty-l">–${lost}</span>`,
+      `Games won – lost${level ? `, and ${level} level` : ""}`));
+  }
+  if (shown.diff) {
+    const by = made - against;
+    parts.push(figure("Diff", `<b>${by > 0 ? "+" : by < 0 ? "−" : ""}${Math.abs(by)}</b>`, "Points for, less points against"));
+  }
+  if (shown.scores) {
+    // W, L or D in words as well as in colour.
+    const each = games.map((g) => {
+      const how = g.mine > g.theirs ? ["w", "W", "won"] : g.mine < g.theirs ? ["l", "L", "lost"] : ["d", "D", "level"];
+      return `<span class="ty-g ${how[0]}" title="Round ${g.round}: ${how[2]} ${g.mine}–${g.theirs}"><i>${how[1]}</i>${g.mine}–${g.theirs}</span>`;
+    }).join("");
+    parts.push(`<span class="ty-fig ty-gs" title="Each game's score, their team's first"><span class="ty-fl">Scores</span>${each || `<span class="ty-l">none yet</span>`}</span>`);
+  }
+  return parts.join("");
+}
+
+/** A card's record, brought up to date where it is: the card is not drawn again. */
+function paintRecord(card, p) {
+  const top = card?.querySelector(".ty-w");
+  if (top) { top.innerHTML = recordTop(p); top.hidden = !pointsOnly(); }
+  const row = card?.querySelector(".ty-rec");
+  if (row) { const html = recordRow(p); row.innerHTML = html; row.hidden = !html; }
+}
+
+function cardOf(seat) {
+  return host.querySelector(`.ty-card[data-card="${seat}"]`);
+}
+
+function setButton() {
+  return `<div class="ty-set">
+    <button class="ty-setbtn${choosing ? " on" : ""}" id="ty-set" aria-haspopup="true" aria-expanded="${choosing ? "true" : "false"}"
+            title="Choose what each card's record shows">Card settings<span class="cv" aria-hidden="true">▾</span></button>
+    ${choosing ? setPanel() : ""}
+  </div>`;
+}
+
+function setPanel() {
+  return `<div class="ty-setpanel" id="ty-setpanel" role="group" aria-label="What each card shows">
+    <div class="ty-pickhead">Each card shows</div>
+    ${SHOWN.map(([key, label, hint]) => `
+      <label class="ty-setrow" title="${hint}">
+        <input type="checkbox" data-show="${key}" ${shown[key] ? "checked" : ""} />
+        <span>${label}</span>
+      </label>`).join("")}
+    <p class="ty-setnote">Only how your cards look. Teams are dealt the same way whatever is shown.</p>
+  </div>`;
+}
+
+/** The Card settings button and its list, opened or closed where they are: no card is drawn again. */
+function repaintSet() {
+  const box = host?.querySelector(".ty-set");
+  if (!box) return;
+  const button = box.querySelector("#ty-set");
+  button?.classList.toggle("on", choosing);
+  button?.setAttribute("aria-expanded", choosing ? "true" : "false");
+  box.querySelector("#ty-setpanel")?.remove();
+  if (!choosing) return;
+  box.insertAdjacentHTML("beforeend", setPanel());
+  wireSetPanel(box.querySelector("#ty-setpanel"));
+}
+
+function wireSetPanel(panel) {
+  panel?.addEventListener("change", (e) => {
+    const key = e.target.dataset?.show;
+    if (!key) return;
+    shown[key] = e.target.checked;
+    // Every card's record, where it is: nobody's note box or score box is drawn again.
+    data.participants.forEach((p) => paintRecord(cardOf(p.seat), p));
+    saveShown();
+  });
+  panel?.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape") return;
+    e.preventDefault();
+    choosing = false;
+    repaintSet();
+    host.querySelector("#ty-set")?.focus();
+  });
+}
+
+function wireSet() {
+  host.querySelector("#ty-set")?.addEventListener("click", () => {
+    choosing = !choosing;
+    if (choosing && picking) closePick();
+    repaintSet();
+  });
+  wireSetPanel(host.querySelector("#ty-setpanel"));
+}
+
+/** A linked player's profile, in front of the page (the hub's own pop-up). */
+async function openProfile(rscId) {
+  // A refusal (an elevated scout, and a player outside their tiers) is said in the pop-up itself.
+  try { await (await import("./playercard.js")).openPlayerCard(rscId); } catch { return; }
+  // The pop-up has its ✕ only on a profile. With a refusal in it, or "no profile", it fills a
+  // phone's screen with no way out but Escape, so it is given one.
+  const panel = document.querySelector(".pc-scrim:not([hidden]) > .pc-panel");
+  if (!panel || panel.querySelector(".pc-close")) return;
+  const close = document.createElement("button");
+  close.type = "button";
+  close.className = "pc-close ty-pcx";
+  close.title = "Close (Esc)";
+  close.textContent = "✕";
+  close.addEventListener("click", () => { const scrim = panel.parentElement; scrim.hidden = true; scrim.innerHTML = ""; });
+  panel.prepend(close);
+  close.focus();
+}
+
+/** A card's top row: the name, which opens the profile of a player who has one. */
+function nameOf(p) {
+  const name = escapeHtml(p.playerName);
+  return p.rscId
+    ? `<button type="button" class="ty-nm ty-open" data-profile="${escapeHtml(String(p.rscId))}" title="Open ${name}'s profile">${name}</button>`
+    : `<span class="ty-nm">${name}</span>`;
 }
 
 // ---- render ----
@@ -211,7 +407,9 @@ function runner() {
   }
 
   const lobbies = thisRound();
-  const benched = (data.bench?.[round] ?? []).map(seatName);
+  // A game being edited that is no longer on screen (another round, or dealt away) is let go.
+  if (editing && !lobbies.some(isEditing)) editing = null;
+  const benched =(data.bench?.[round] ?? []).map(seatName);
   const final = data.finalRound === round;
 
   return `
@@ -246,13 +444,35 @@ function dots() {
   }).join("");
 }
 
+// The game whose lineup is being changed by hand: { rotation, lobby, seat, busy }. `seat` is
+// the player picked to come out, once one is.
+let editing = null;
+
+const isEditing = (r) => Boolean(editing) && editing.rotation === r.rotationNumber && editing.lobby === r.lobby;
+
 function lobbyCard(r) {
+  const mine = isEditing(r);
+  // Picked, and then dealt out of this game by someone else: nobody is picked.
+  if (mine && editing.seat != null && !r.blue.includes(editing.seat) && !r.orange.includes(editing.seat)) editing.seat = null;
   // An always-in player is marked in the lineup, so who is beside them is plain to see.
-  const person = (seat) => `<div class="ty-p${isAlways(seat) ? " a" : ""}"${isAlways(seat) ? ` title="Always in"` : ""}>${escapeHtml(seatName(seat))}</div>`;
+  const person = (seat) => mine
+    ? `<button type="button" class="ty-p ty-pk${isAlways(seat) ? " a" : ""}${editing.seat === seat ? " on" : ""}" data-out="${seat}"
+              aria-pressed="${editing.seat === seat ? "true" : "false"}" title="Change ${escapeHtml(seatName(seat))} for someone else">${escapeHtml(seatName(seat))}</button>`
+    : `<div class="ty-p${isAlways(seat) ? " a" : ""}"${isAlways(seat) ? ` title="Always in"` : ""}>${escapeHtml(seatName(seat))}</div>`;
+  const games = thisRound();
+  // Dealing again only does anything while the round has no score: with one, its games stand.
+  const again = r.byHand && !r.played && !games.some((x) => x.played);
   return `
-    <div class="ty-lobby">
-      ${(data.rotations.filter((x) => x.rotationNumber === round).length > 1)
-        ? `<div class="ty-lname">Lobby ${r.lobby}</div>` : ""}
+    <div class="ty-lobby${mine ? " editing" : ""}${r.byHand ? " hand" : ""}">
+      <div class="ty-lhead">
+        ${games.length > 1 ? `<div class="ty-lname">Lobby ${r.lobby}</div>` : ""}
+        ${r.byHand ? `<span class="ty-hand" title="This round was set by hand, so the server keeps it as it is">Set by hand</span>` : ""}
+        <span class="ty-sp"></span>
+        ${again && !mine ? `<button type="button" class="ty-again" data-again="${r.rotationNumber}"
+              title="Hand this round back to the server, to deal like any other">Deal again</button>` : ""}
+        <button type="button" class="ty-editbtn${mine ? " on" : ""}" data-edit="${r.lobby}" aria-pressed="${mine ? "true" : "false"}"
+              title="${mine ? "Finish changing this lineup" : "Change a player in this game for someone else"}">${mine ? "Done" : "Edit"}</button>
+      </div>
       <div class="ty-vs">
         <div class="ty-side b">
           <span class="ty-slbl">Blue</span>
@@ -273,7 +493,78 @@ function lobbyCard(r) {
           ${r.orange.map(person).join("")}
         </div>
       </div>
+      ${mine ? editPanel(r) : ""}
     </div>`;
+}
+
+/** Everyone in the tryout who is in no game of the round on screen. */
+function sittingOut() {
+  const on = new Set(thisRound().flatMap((r) => [...r.blue, ...r.orange]));
+  return [...data.participants].sort((a, b) => a.seat - b.seat).filter((p) => !on.has(p.seat));
+}
+
+/**
+ * Under a game being edited: first who is sitting the round out, and once a player is picked,
+ * everyone they can be changed for. One press on a name there makes the change.
+ */
+function editPanel(r) {
+  const sitting = sittingOut().filter((p) => !p.leftOut);
+  const kept = r.played ? `<p class="ty-enote">This game has a score. The score stays, and each player's record follows the lineup.</p>` : "";
+  if (editing.seat == null) {
+    return `<div class="ty-edit" role="group" aria-label="Change this lineup">
+      <p class="ty-ehint">Pick the player to change.</p>
+      <p class="ty-esit">${sitting.length
+        ? `Sitting out this round: <b>${escapeHtml(sitting.map((p) => p.playerName).join(", "))}</b>`
+        : "Nobody is sitting out this round."}</p>
+      ${kept}
+    </div>`;
+  }
+
+  const out = editing.seat;
+  const choice = (seat) => `<button type="button" class="ty-ech" data-with="${seat}" ${editing.busy ? "disabled" : ""}>${escapeHtml(seatName(seat))}</button>`;
+  const group = (label, seats, none = "") => seats.length || none
+    ? `<div class="ty-egrp"><span class="ty-elbl">${label}</span><div class="ty-echs">${seats.length ? seats.map(choice).join("") : `<span class="ty-enone">${none}</span>`}</div></div>`
+    : "";
+  const blue = r.blue.includes(out);
+  // Someone left out is not in the games still to come, so only a game with a score takes them,
+  // and they go into no other game that has none.
+  const outLeft = data.participants.some((p) => p.seat === out && p.leftOut);
+  const others = thisRound().filter((x) => x.lobby !== r.lobby && !(outLeft && !x.played));
+  return `<div class="ty-edit" role="group" aria-label="Change this lineup">
+    <p class="ty-ehint">Change <b>${escapeHtml(seatName(out))}</b> for:</p>
+    ${group("Sitting out this round", sitting.map((p) => p.seat), "nobody")}
+    ${group(blue ? "Orange, in this game" : "Blue, in this game", blue ? r.orange : r.blue)}
+    ${others.map((x) => group(`Lobby ${x.lobby}`, [...x.blue, ...x.orange])).join("")}
+    ${r.played ? group("Left out", sittingOut().filter((p) => p.leftOut).map((p) => p.seat)) : ""}
+    ${kept}
+    <button type="button" class="ty-ecancel">Pick someone else</button>
+  </div>`;
+}
+
+/** Changes the picked player for another, and shows the round as the server has it now. */
+async function swapFor(withSeat) {
+  const now = editing;
+  if (!now || now.seat == null || now.busy) return;
+  now.busy = true;
+  let refused = null;
+  try {
+    await call("tryout.swap", { sessionId: data.sessionId, rotation: now.rotation, lobby: now.lobby, seat: now.seat, with: withSeat });
+  } catch (err) { refused = err.message; }
+  now.busy = false;
+  now.seat = null;
+  await refreshTallies({ force: true });
+  host.querySelector(".ty-lobby.editing .ty-editbtn")?.focus({ preventScroll: true });
+  if (refused) window.alert(refused);
+}
+
+/** "Deal again": the round goes back to the server. */
+async function dealAgain(rotation, button) {
+  button.disabled = true;
+  let refused = null;
+  try { await call("tryout.dealAgain", { sessionId: data.sessionId, rotation }); }
+  catch (err) { refused = err.message; }
+  await refreshTallies({ force: true });
+  if (refused) window.alert(refused);
 }
 
 /**
@@ -313,6 +604,7 @@ function roster() {
         <h2>Players<span class="ty-of"> ${people.length}${out.length ? ` · ${out.length} left out` : ""}</span></h2>
         <span class="ty-hint">the runner deals its rotations from this list</span>
         <span class="ty-sp"></span>
+        ${setButton()}
         <div class="ty-add">
           ${pickButton()}
           <input type="text" id="ty-q" class="ty-qin" placeholder="add a player…"
@@ -322,8 +614,10 @@ function roster() {
       </div>
 
       ${everyone.length === 0
-        ? `<p class="hint quiet">Nobody yet. Search above — a name that matches the pool brings its
-           MMR and keeper round with it.</p>`
+        ? (hidesMmr()
+          ? `<p class="hint quiet">Nobody yet. Search above for a player in your tiers, or type a name and press Enter.</p>`
+          : `<p class="hint quiet">Nobody yet. Search above — a name that matches the pool brings its
+           MMR and keeper round with it.</p>`)
         : people.length === 0
           ? `<p class="hint quiet">Everyone is left out. Bring someone back below.</p>`
           : `<div class="ty-cards">${people.map(card).join("")}</div>`}
@@ -352,13 +646,14 @@ function playButtons(p, inline = false) {
 /** A left-out player: who they are, their record, and the way back. */
 function outCard(p) {
   return `
-    <div class="ty-card out">
-      <div class="ty-ctop">
-        <span class="ty-nm">${escapeHtml(p.playerName)}</span>
+    <div class="ty-card out" data-card="${p.seat}">
+      <div class="ty-ctop${p.rscId ? " opens" : ""}">
+        ${nameOf(p)}
         <span class="ty-sp"></span>
-        <span class="ty-w">${p.wins}<span class="ty-l">–${p.losses}</span></span>
+        <span class="ty-w"${pointsOnly() ? "" : " hidden"}>${recordTop(p)}</span>
         ${p.hasPlayed ? "" : `<button class="ty-x" data-remove="${p.seat}" title="Remove from the session">×</button>`}
       </div>
+      ${recordLine(p)}
       <div class="ty-meta">${p.alwaysIn ? "always in once back" : "left out"}<span class="ty-played">${playedLabel(p.played)}</span></div>
       <div class="ty-play">${playButtons(p, true)}<span class="ty-sp"></span>${inviteButton(p)}</div>
     </div>`;
@@ -437,7 +732,7 @@ function pickRow(r) {
       <button class="ty-result" data-pick="${r.entryId}" ${pickBusy.has(r.entryId) ? "disabled" : ""}
               title="Add ${name} to this tryout">
         <span class="nm"><span class="pn">${name}</span>${r.invited ? `<span class="tg">invited</span>` : ""}</span>
-        <span class="mm">${r.mmr == null ? "" : fmt(r.mmr, 0)}</span>
+        ${hidesMmr() ? "" : `<span class="mm">${r.mmr == null ? "" : fmt(r.mmr, 0)}</span>`}
         <span class="tr">${escapeHtml(r.tier ?? "—")}</span>
         <span class="tn${r.tryouts ? "" : " new"}">${been}</span>
       </button>
@@ -452,7 +747,7 @@ function searchPanel() {
     ${searchResults.map((r) => `
       <button class="ty-result" data-rsc="${escapeHtml(r.rscId)}" data-name="${escapeHtml(r.playerName)}">
         <span class="nm">${escapeHtml(r.playerName)}</span>
-        <span class="mm">${fmt(r.mmr, 0)}</span>
+        ${hidesMmr() ? "" : `<span class="mm">${fmt(r.mmr, 0)}</span>`}
         <span class="tr">${escapeHtml(r.tier ?? "—")}</span>
         <span class="st">${escapeHtml(r.contractStatus ?? "")}</span>
       </button>`).join("")}
@@ -469,21 +764,29 @@ function overpay(p) {
   return p.targetRound != null && p.keeperRound != null && p.keeperRound < p.targetRound;
 }
 
+/** The row under the name for the figures that say what they are (see recordRow). */
+function recordLine(p) {
+  const row = recordRow(p);
+  return `<div class="ty-rec"${row ? "" : " hidden"}>${row}</div>`;
+}
+
 function playedLabel(played) {
   return played ? ` · ${played} rotation${played === 1 ? "" : "s"}` : "";
 }
 
 function card(p) {
-  const linked = p.mmr != null || p.poolTier;
+  const linked = p.mmr != null || p.poolTier || (hidesMmr() && p.rscId);
   return `
-    <div class="ty-card">
-      <div class="ty-ctop">
-        <span class="ty-nm">${escapeHtml(p.playerName)}</span>
-        ${linked ? `<span class="ty-mm">${fmt(p.mmr, 0)}</span>` : `<span class="ty-unl" title="No pool match — MMR and keeper round unknown">unlinked</span>`}
+    <div class="ty-card" data-card="${p.seat}">
+      <div class="ty-ctop${p.rscId ? " opens" : ""}">
+        ${nameOf(p)}
+        ${linked ? (hidesMmr() ? "" : `<span class="ty-mm">${fmt(p.mmr, 0)}</span>`)
+          : `<span class="ty-unl" title="${hidesMmr() ? "A typed name that matches nobody in the player pool" : "No pool match — MMR and keeper round unknown"}">unlinked</span>`}
         <span class="ty-sp"></span>
-        <span class="ty-w">${p.wins}<span class="ty-l">–${p.losses}</span></span>
+        <span class="ty-w"${pointsOnly() ? "" : " hidden"}>${recordTop(p)}</span>
         ${p.hasPlayed ? "" : `<button class="ty-x" data-remove="${p.seat}" title="Remove from the session">×</button>`}
       </div>
+      ${recordLine(p)}
       <div class="ty-meta">
         ${linked ? `${escapeHtml(p.poolTier ?? "—")}${p.keeperRound ? ` · R${p.keeperRound} keeper` : ""}${
           p.contractStatus ? ` · ${escapeHtml(p.contractStatus)}` : ""}` : "not in the player pool"}
@@ -534,6 +837,7 @@ function wire() {
     b.addEventListener("click", () => {
       round = 1;
       renaming = false;
+      editing = null;
       load({ sessionId: Number(b.dataset.session) });
     }));
 
@@ -585,11 +889,46 @@ function wire() {
 function wireRunner() {
   const runnerNow = host.querySelector(".ty-runner");
   if (!runnerNow) return;
-  runnerNow.querySelector("#ty-prev")?.addEventListener("click", () => { round = clampRound(round - 1); render(); });
-  runnerNow.querySelector("#ty-next")?.addEventListener("click", () => { round = clampRound(round + 1); render(); });
+  runnerNow.querySelector("#ty-prev")?.addEventListener("click", () => { round = clampRound(round - 1); editing = null; render(); });
+  runnerNow.querySelector("#ty-next")?.addEventListener("click", () => { round = clampRound(round + 1); editing = null; render(); });
 
   runnerNow.querySelectorAll(".ty-dot").forEach((b) =>
-    b.addEventListener("click", () => { round = Number(b.dataset.round); render(); }));
+    b.addEventListener("click", () => { round = Number(b.dataset.round); editing = null; render(); }));
+
+  // Changing a lineup by hand. One listener for the runner: its games are drawn again at each step.
+  const redraw = (focus) => { redrawRunner(true); host.querySelector(focus)?.focus({ preventScroll: true }); };
+  runnerNow.addEventListener("click", (e) => {
+    if (!(e.target instanceof Element)) return;
+    const edit = e.target.closest("[data-edit]");
+    if (edit) {
+      const lobby = Number(edit.dataset.edit);
+      const open = editing && editing.rotation === round && editing.lobby === lobby;
+      editing = open ? null : { rotation: round, lobby, seat: null, busy: false };
+      redraw(open ? `.ty-editbtn[data-edit="${lobby}"]` : ".ty-lobby.editing .ty-pk");
+      return;
+    }
+    const again = e.target.closest("[data-again]");
+    if (again) { dealAgain(Number(again.dataset.again), again); return; }
+    if (!editing || editing.busy) return;
+    const out = e.target.closest("[data-out]");
+    if (out) {
+      const seat = Number(out.dataset.out);
+      editing.seat = editing.seat === seat ? null : seat;
+      redraw(editing.seat == null ? `.ty-pk[data-out="${seat}"]` : ".ty-edit .ty-ech, .ty-edit .ty-ecancel");
+      return;
+    }
+    if (e.target.closest(".ty-ecancel")) { const was = editing.seat; editing.seat = null; redraw(`.ty-pk[data-out="${was}"]`); return; }
+    const other = e.target.closest("[data-with]");
+    if (other) swapFor(Number(other.dataset.with));
+  });
+  // Escape steps back: from the pick, then out of editing.
+  runnerNow.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || !editing || editing.busy || e.target.matches?.(".ty-in")) return;
+    e.preventDefault();
+    const lobby = editing.lobby;
+    if (editing.seat != null) { const was = editing.seat; editing.seat = null; redraw(`.ty-pk[data-out="${was}"]`); }
+    else { editing = null; redraw(`.ty-editbtn[data-edit="${lobby}"]`); }
+  });
 
   // Scores save on blur rather than per keystroke: typing "10" would otherwise store a 1 first.
   runnerNow.querySelectorAll(".ty-in").forEach((el) =>
@@ -614,6 +953,15 @@ function wireRunner() {
 }
 
 function wireRoster() {
+  wireSet();
+  // A linked player's name, or anywhere on their card's top row but its ×, opens their profile.
+  host.querySelector(".ty-roster")?.addEventListener("click", (e) => {
+    if (!(e.target instanceof Element)) return;
+    const top = e.target.closest(".ty-ctop.opens");
+    if (!top || e.target.closest("button:not(.ty-open)")) return;
+    const rscId = top.querySelector(".ty-open")?.dataset.profile;
+    if (rscId) openProfile(rscId);
+  });
   host.querySelectorAll("[data-remove]").forEach((b) =>
     b.addEventListener("click", async () => {
       // Refused once they have played a scored game (another page may have scored one since
@@ -924,7 +1272,9 @@ async function uninvite(entryId, button) {
 // Pressing anywhere else closes the list. Listened for once, not once a drawing.
 if (typeof document !== "undefined") {
   document.addEventListener("click", (e) => {
-    if (!picking || !host?.isConnected) return;
+    if (!host?.isConnected) return;
+    if (choosing && !(e.target instanceof Element && e.target.closest(".ty-set"))) { choosing = false; repaintSet(); }
+    if (!picking) return;
     if (e.target instanceof Element && e.target.closest(".ty-add")) return;
     closePick();
   });
@@ -935,8 +1285,8 @@ if (typeof document !== "undefined") {
  * dots. The score inputs and the note boxes keep their DOM, so whatever is half-typed in one
  * of them survives.
  */
-async function refreshTallies() {
-  const shown = lineup(round);
+async function refreshTallies({ force = false } = {}) {
+  const drawn = lineup(round);
   const removable = cardsState();
   try {
     data = await call("tryout.get", { sessionId: data.sessionId });
@@ -947,7 +1297,8 @@ async function refreshTallies() {
   // A score deals the games still to come again (the server balances teams by results). The
   // round on screen only changes when its score was cleared, or the tryout got shorter than it;
   // then the runner is drawn afresh. Otherwise only its round count, dots and last-game label.
-  if (lineup(round) !== shown || clampRound(round) !== round || runnerStale) redrawRunner();
+  // (After a change made by hand in the runner itself, it is drawn again whatever has the cursor.)
+  if (force || lineup(round) !== drawn || clampRound(round) !== round || runnerStale) redrawRunner(force);
   else refreshRunnerBits();
 
   // Whether a card has its ×, or which list it is in, can change too (a score cleared gives the
@@ -964,9 +1315,8 @@ async function refreshTallies() {
   // Only the summary lines change; the textarea is left in place so a part-written note
   // is not thrown away by someone entering a score.
   data.participants.forEach((p) => {
-    const card = host.querySelector(`.ty-leave[data-leftout="${p.seat}"]`)?.closest(".ty-card");
-    const w = card?.querySelector(".ty-w");
-    if (w) w.innerHTML = `${p.wins}<span class="ty-l">–${p.losses}</span>`;
+    const card = cardOf(p.seat);
+    paintRecord(card, p);
     const played = card?.querySelector(".ty-played");
     if (played) played.textContent = playedLabel(p.played);
     if (p.hasPlayed) card?.querySelector(".ty-x")?.remove();
@@ -988,12 +1338,13 @@ function cardsState() {
 // the box away mid-typing): it is marked out of date, and drawn once they leave it.
 let runnerStale = false;
 
-function redrawRunner() {
+function redrawRunner(force = false) {
   round = clampRound(round);
   remember();
   const runnerNow = host.querySelector(".ty-runner");
   if (!runnerNow) return;
-  if (runnerNow.contains(document.activeElement)) {
+  // Never under a score being typed, even when asked to: the box would go with what is in it.
+  if (runnerNow.contains(document.activeElement) && !(force && !document.activeElement.matches(".ty-in"))) {
     refreshRunnerBits();
     if (!runnerStale) {
       runnerStale = true;
@@ -1019,6 +1370,8 @@ function refreshRunnerBits() {
   if (of) of.textContent = ` of ${max}`;
   const next = runnerNow.querySelector("#ty-next");
   if (next) next.disabled = round >= max;
+  // With a score in the round its games stand, so there is nothing to deal again.
+  if (thisRound().some((x) => x.played)) runnerNow.querySelectorAll(".ty-again").forEach((b) => b.remove());
   const tag = runnerNow.querySelector(".ty-final");
   if (data.finalRound === round && !tag) runnerNow.querySelector(".ty-rhead h2")?.insertAdjacentHTML("afterend", FINAL_TAG);
   else if (data.finalRound !== round) tag?.remove();
@@ -1026,7 +1379,7 @@ function refreshRunnerBits() {
   if (row) {
     row.innerHTML = dots();
     row.querySelectorAll(".ty-dot").forEach((b) =>
-      b.addEventListener("click", () => { round = Number(b.dataset.round); render(); }));
+      b.addEventListener("click", () => { round = Number(b.dataset.round); editing = null; render(); }));
   }
 }
 

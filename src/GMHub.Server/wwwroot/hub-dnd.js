@@ -16,13 +16,16 @@
 
 import { call, on } from "./bridge.js";
 import { tierColor } from "./tier-colors.js";
+// In the off season an elevated scout is sent no MMR, so their list then has no MMR order
+// (see hub-access.js).
+import { hidesMmr, mayOpen } from "./web-access.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) =>
   ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const PHONE = window.matchMedia("(max-width: 760px)");
 
 /** The list's orders, the same on a computer and a phone. */
-export const DND_SORTS = [["new", "Newest first"], ["tier", "Tier"], ["mmr", "MMR"]];
+export const DND_SORTS = [["new", "Newest first"], ["tier", "Tier"], ...(hidesMmr() ? [] : [["mmr", "MMR"]])];
 
 // ---- the reason, asked when someone is marked DND ----
 
@@ -112,6 +115,8 @@ export function onDndChange(fn) { watchers.add(fn); return () => watchers.delete
  * `fresh`: the caller's own page already shows the longlist as it now is.
  */
 export function refreshDnd({ fresh = false } = {}) {
+  // Someone without the Longlist has no DND list either: the server would only refuse.
+  if (!mayOpen("longlist")) { refused = true; return Promise.resolve(); }
   if (fresh) wallFresh = true;
   if (loading) { again = true; return loading; }
   loading = (async () => {

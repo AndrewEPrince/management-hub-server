@@ -15,18 +15,19 @@
 // the middle, greyed, so that "not rated" does not look like a 5.
 
 const css = `
-  rating-slider { display: block; position: relative; height: 36px; --rs-pad: 14px; --rs-at: .5;
+  rating-slider { display: block; position: relative; height: 44px; --rs-pad: 16px; --rs-at: .5;
     -webkit-tap-highlight-color: transparent; }
   rating-slider .rs-track { position: absolute; left: var(--rs-pad); right: var(--rs-pad); top: 50%; height: 4px; margin-top: -2px;
     border-radius: 99px; background: rgba(var(--tint), .12); overflow: hidden; }
   rating-slider .rs-fill { display: block; height: 100%; width: calc(var(--rs-at) * 100%); background: var(--accent); opacity: .5; }
-  /* The part that is pressed: a 44px square around the 28px circle, so a finger that is a
+  /* The part that is pressed: 60px wide and 48px high around the 30px circle (no higher, or
+     it would lie over the undo button of its own row), so a finger that is a
      little off the circle still has it. Only here is the browser told to leave the touch to
      the page; everywhere else on the slider a finger scrolls as usual. */
   rating-slider .rs-thumb { position: absolute; top: 50%; left: calc(var(--rs-pad) + var(--rs-at) * (100% - 2 * var(--rs-pad)));
-    width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%; cursor: grab; outline: 0;
+    width: 60px; height: 48px; margin: -24px 0 0 -30px; border-radius: 14px; cursor: grab; outline: 0;
     touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
-  rating-slider .rs-thumb::before { content: ""; position: absolute; inset: 8px; box-sizing: border-box; border-radius: 50%;
+  rating-slider .rs-thumb::before { content: ""; position: absolute; inset: 9px 15px; box-sizing: border-box; border-radius: 50%;
     background: var(--accent-soft); border: 3px solid var(--bg); box-shadow: var(--glow); transition: transform .12s ease; }
   rating-slider .rs-thumb.drag { cursor: grabbing; }
   rating-slider .rs-thumb.drag::before { transform: scale(1.18); }
@@ -36,7 +37,8 @@ const css = `
   rating-slider.unset .rs-thumb::before { background: var(--faint); box-shadow: none; }
   @media (prefers-reduced-motion: reduce) { rating-slider .rs-thumb::before { transition: none; } }`;
 
-const DRAG_FROM = 6;     // px sideways before the circle follows the finger
+const DRAG_FROM = 4;     // px sideways before the circle follows the finger
+const SWIPE_AT = 22;     // px up or down, before any drag, that make the touch a swipe and not a rating
 const TAP_WITHIN = 10;   // px a finger may wander and still have tapped
 
 const clamp =(v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -136,19 +138,25 @@ export class RatingSlider extends HTMLElement {
   _move(e) {
     const d = this._drag;
     if (!d || e.pointerId !== d.id) return;
-    // The circle is not moved until the finger has gone sideways a little, and more sideways
-    // than up or down. A tap that wobbles is still a tap, and a swipe up or down that happens
-    // to begin on the circle (meant to scroll the page) is not a drag.
+    // The circle is not moved until the finger has gone sideways a little, so a tap that
+    // wobbles is still a tap. After that it follows the finger whatever else the finger does.
     const dx = e.clientX - d.x, dy = e.clientY - d.y;
     d.far = Math.max(d.far, Math.hypot(dx, dy));
     if (!d.following) {
-      if (Math.abs(dx) < DRAG_FROM || Math.abs(dx) <= Math.abs(dy)) return;
+      // A finger that set off up or down was scrolling and happened to land on a circle: it
+      // rates nothing, however it wanders afterwards. Anything else sideways is a drag at once.
+      if (d.swipe) return;
+      if (Math.abs(dy) >= SWIPE_AT && Math.abs(dy) > 2 * Math.abs(dx)) { d.swipe = true; return; }
+      if (Math.abs(dx) < DRAG_FROM || Math.abs(dy) > 2 * Math.abs(dx)) return;
       d.following = true;
     }
     const line = this._track.getBoundingClientRect();
     if (!line.width) return;
     const ratio = clamp((e.clientX - d.grab - line.left) / line.width, 0, 1);
     this._set(this.min + Math.round(ratio * (this.max - this.min)));
+    // The circle stays under the finger between whole numbers, and settles on its number
+    // when the finger lifts: jumping from one number to the next, it felt as if it had slipped.
+    this.style.setProperty("--rs-at", String(ratio));
   }
 
   /** The finger lifted (kept), or the browser took the touch away (put back as it was). */
@@ -162,6 +170,7 @@ export class RatingSlider extends HTMLElement {
     try { t.releasePointerCapture(d.id); } catch { /* never captured, or already let go */ }
     t.classList.remove("drag");
     RatingSlider.dragging = Math.max(0, RatingSlider.dragging - 1);
+    this._show();   // the circle settles on its number
     if (!kept) {
       if (this._value !== d.start) { this.value = d.start; this._send("input"); }
       return;
@@ -170,6 +179,9 @@ export class RatingSlider extends HTMLElement {
     // otherwise the middle rating could only be given by dragging away and back. Only a tap
     // does: a finger that travelled without ever dragging the circle was a swipe, and rates nothing.
     if (!d.following && d.far > TAP_WITHIN) return;
+    // A finger that barely moved tapped, even if the circle crept after it: the rating is as
+    // it was, or the resting one where there was none.
+    if (d.following && d.far <= TAP_WITHIN) this._set(d.start ?? this.resting);
     if (this._value == null) this._set(this.resting);
     if (this._value !== d.start) this._send("change");
   }

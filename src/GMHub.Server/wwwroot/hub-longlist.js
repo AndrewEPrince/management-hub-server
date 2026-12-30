@@ -2,6 +2,10 @@ import { call, on } from "./bridge.js";
 import { fmt, escapeHtml } from "./roster.js";
 // The Show choices and the order are kept through a reload (see hub-stay.js).
 import { keep, kept } from "./web-stay.js";
+// In the off season an elevated scout is sent no MMR (see hub-access.js): for them there is
+// then no MMR order in the rail and no figure in the add box's results. Cards already leave
+// it out when there is none.
+import { hidesMmr } from "./web-access.js";
 
 // The server's own copy of the hub's Longlist page (served in place of scripts/longlist.js;
 // the desktop hub's code is left as it is). What it adds, all of it in the rail:
@@ -51,7 +55,7 @@ const SORTS = [
   ["Highest overall", (a, b) => (overallOf(b) ?? -Infinity) - (overallOf(a) ?? -Infinity)],
   ["Lowest overall", (a, b) => (overallOf(a) ?? Infinity) - (overallOf(b) ?? Infinity)],
   ["Unscouted first", (a, b) => a.scoutCount - b.scoutCount],
-  ["MMR", (a, b) => (b.mmr ?? 0) - (a.mmr ?? 0)],
+  ...(hidesMmr() ? [] : [["MMR", (a, b) => (b.mmr ?? 0) - (a.mmr ?? 0)]]),
 ];
 
 // Scores are shown adjusted for each scout's habits unless switched to what was typed. The
@@ -416,7 +420,7 @@ function wireSearch() {
     panel.innerHTML = searchResults.map((r) => `
       <button class="ll-result" data-rsc="${escapeHtml(r.rscId)}" data-name="${escapeHtml(r.playerName)}">
         <span class="nm">${escapeHtml(r.playerName)}</span>
-        <span class="mm">${fmt(r.mmr, 0)}</span>
+        ${hidesMmr() ? "" : `<span class="mm">${fmt(r.mmr, 0)}</span>`}
         <span class="tr">${escapeHtml(r.tier ?? "—")}</span>
       </button>`).join("");
     panel.querySelectorAll(".ll-result").forEach((b) =>

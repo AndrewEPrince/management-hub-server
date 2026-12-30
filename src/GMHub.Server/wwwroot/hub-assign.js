@@ -149,7 +149,8 @@ export function mountPicker(box, entryId, { onChange, closeButton = false } = {}
 setTimeout(() => {
   on("longlist.changed", ({ entryId, change } = {}) => {
     if (ownChange(change)) return;
-    for (const m of mounted) if (m.entryId === entryId) m.reload();
+    // Sent without a card to an elevated scout (it may be another tier's): every open picker reads again.
+    for (const m of mounted) if (entryId === undefined || m.entryId === entryId) m.reload();
   });
 }, 0);
 

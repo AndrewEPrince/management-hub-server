@@ -15,6 +15,9 @@ import { keep, kept } from "./web-stay.js";
 import { RatingSlider } from "./web-slider.js";
 // A sheet's grab bar pulls it down to close it (the same for every sheet, so it lives apart).
 import { pullToClose } from "./web-sheets.js";
+// In the off season an elevated scout is shown no MMR and no cap, and nothing in their place
+// (see hub-access.js).
+import { ELEVATED, hidesMmr } from "./web-access.js";
 
 const PHONE = window.matchMedia("(max-width: 760px)");
 const SLOTS = 4;   // the hub's PLANNED_SLOTS
@@ -151,12 +154,21 @@ function scoutSheet(e, { criteria, say, done, typed, said }) {
       <output data-out="${esc(key)}" class="${v == null ? "unset" : ""}">${v ?? "–"}</output></div>
     <rating-slider min="1" max="10" value="${v ?? ""}" data-slide="${esc(key)}" label="${esc(label)}, 1 to 10"></rating-slider>
     <div class="ph-ticks"><span>1</span><span>10</span></div></div>`; }).join("");
+  // The ratings scroll in a part of their own, between the name and the notes: the notes box
+  // and Done stay on screen however many criteria there are and however short the phone is.
+  // (As one long sheet they were under the fold on a small phone, and the only way to them
+  // was to scroll past every slider.)
   sheet(`<div class="ph-row"><span class="ph-nm big">Scout ${esc(e.playerName)}</span></div>
-    <p class="ph-dim">Your own ratings, 1 to 10.</p>
-    <div id="ph-rates">${rows}</div>
+    <div id="ph-rates" tabindex="-1"><p class="ph-dim">Your own ratings, 1 to 10.</p>${rows}</div>
     <textarea id="ph-mynote" data-entry="${e.entryId}" rows="3" maxlength="4000" placeholder="your notes…" aria-label="Your notes on ${esc(e.playerName)}">${esc(typed ?? e.myNote ?? "")}</textarea>
     <p class="ph-hint ph-said" role="status">${esc(said ?? "")}</p>
     <button class="ph-act go" data-a="done">Done</button>`, (panel, close, whenClosed) => {
+    panel.classList.add("ph-scout");
+    // Ratings under the fold are shown to be there by a fade at the foot of the list.
+    const rates = panel.querySelector("#ph-rates");
+    const more = () => rates.classList.toggle("more", rates.scrollHeight - rates.scrollTop - rates.clientHeight > 4);
+    rates.addEventListener("scroll", more, { passive: true });
+    new ResizeObserver(more).observe(rates);
     const at = (key) => cats.findIndex((c) => c.key === key);
     const by = (attr, key) => [...panel.querySelectorAll(`[${attr}]`)].find((x) => x.getAttribute(attr) === key);
     // A refusal is said in the sheet, where it is seen, and to the page behind it.
@@ -289,7 +301,7 @@ function planner() {
     try {
       const { view } = await call("roster.get");
       tiers = view?.tiers ?? [];
-      if (!tiers.length) { root.innerHTML = `<p class="ph-empty">Run a sync, and set your franchise in Settings, to plan a roster.</p>`; return; }
+      if (!tiers.length) { root.innerHTML = `<p class="ph-empty">${ELEVATED ? "You have not been given a team to build yet. Your GM or an AGM gives you a tier on the Team page." : "Run a sync, and set your franchise in Settings, to plan a roster."}</p>`; return; }
       if (!tiers.some((t) => t.tierId === tierId)) {
         let remembered = null;
         try { ({ tierId: remembered } = await call("ui.getSelectedTier")); } catch { /* first tier */ }
@@ -392,8 +404,8 @@ function planner() {
         <div class="ph-row"><button class="ph-dd" id="ph-tier"><span class="ph-tier">${esc(data.tierName)}</span><span class="ph-nm">${esc(t?.teamName ?? "")}</span><span class="ph-sp"></span><span class="ph-dim">⌄</span></button>
           <button class="ph-icon" id="ph-search" aria-label="Add a player to the shortlist">⌕</button></div>
         ${cap ? `<div class="ph-capbar ${state}"><i style="width:${Math.min(100, (100 * used) / cap).toFixed(1)}%"></i></div>` : ""}
-        <div class="ph-row ph-capline"><span><b>${num(used)}</b>/${cap ? num(cap) : "—"}</span><span class="ph-sp"></span>
-          ${cap ? `<span class="ph-left ${state}">${left < 0 ? `${num(-left)} over` : `${num(left)} left`}</span>` : ""}</div>
+        ${hidesMmr() ? "" : `<div class="ph-row ph-capline"><span><b>${num(used)}</b>/${cap ? num(cap) : "—"}</span><span class="ph-sp"></span>
+          ${cap ? `<span class="ph-left ${state}">${left < 0 ? `${num(-left)} over` : `${num(left)} left`}</span>` : ""}</div>`}
         <div class="ph-row ph-picks"><span class="ph-dim">Picks</span>${picks}<span class="ph-sp"></span>
           ${need.length ? `<span class="ph-need">need ${need.map(([r, n]) => `${n}× R${r}`).join(", ")}</span>` : ""}</div>
         <div class="ph-seg">
@@ -418,7 +430,7 @@ function planner() {
     const left = (data.cap ?? 0) - used;
     sheet(`
       <div class="ph-row"><span class="ph-nm big">${esc(e.playerName)}</span>${keeper(e)}<span class="ph-sp"></span><span class="ph-mmr">${num(e.currentMmr)} MMR</span></div>
-      <p class="ph-dim">${[e.tier ?? "unrostered", e.sbv == null ? null : `${fmt(e.sbv, 1)} SBV`, e.contractStatus ?? e.franchiseName, rank ? `${rank} on the shortlist` : "not placed"].filter(Boolean).map(esc).join(" · ")}</p>
+      <p class="ph-dim">${[e.tier ?? (ELEVATED ? "no tier" : "unrostered"), e.sbv == null ? null : `${fmt(e.sbv, 1)} SBV`, e.contractStatus ?? e.franchiseName, rank ? `${rank} on the shortlist` : "not placed"].filter(Boolean).map(esc).join(" · ")}</p>
       <textarea class="pl-notes" data-entry="${e.entryId}" rows="2" placeholder="your note on ${esc(e.playerName)}…">${esc(e.notes ?? "")}</textarea>
       ${e.rosterSlot
         ? `<button class="ph-act" data-a="unplace">Take out of the roster</button>`
@@ -454,7 +466,7 @@ function planner() {
     sheet(`<p class="ph-lbl">Your teams</p>${tiers.map((t) => {
       const used = t.roster.reduce((n, p) => n + (p.mmr ?? 0), 0), left = (t.cap ?? 0) - used;
       return `<button class="ph-act ${t.tierId === tierId ? "on" : ""}" data-tier="${t.tierId}"><span><span class="ph-tier">${esc(t.tier)}</span> ${esc(t.teamName ?? "unassigned")}</span>
-        <small>${t.cap ? `${num(left)} left` : ""}${t.shortlistCount ? ` · ${t.shortlistCount} shortlisted` : ""}</small></button>`;
+        <small>${[!hidesMmr() && t.cap ? `${num(left)} left` : null, t.shortlistCount ? `${t.shortlistCount} shortlisted` : null].filter(Boolean).join(" · ")}</small></button>`;
     }).join("")}`, (panel, close) => panel.addEventListener("click", async (ev) => {
       const b = ev.target.closest("button[data-tier]");
       if (!b) return;
@@ -482,7 +494,7 @@ function planner() {
             const { results } = await call("shortlist.search", { query: text, tierId });
             if (q.value.trim() !== text) return;
             out.innerHTML = results.length ? results.map((p) => `<button class="ph-act" data-rsc="${esc(p.rscId)}" data-name="${esc(p.playerName)}">
-              <span>${esc(p.playerName)}</span><small>${esc(p.tier ?? "—")} · ${num(p.currentMmr)}</small></button>`).join("")
+              <span>${esc(p.playerName)}</span><small>${esc(p.tier ?? "—")}${hidesMmr() ? "" : ` · ${num(p.currentMmr)}`}</small></button>`).join("")
               : `<p class="ph-dim">No player by that name.</p>`;
           } catch { /* the next keystroke tries again */ }
         }, 220);
@@ -636,7 +648,7 @@ function longlist() {
     ["Highest overall", (a, b) => (b.adjustedOverall ?? -Infinity) - (a.adjustedOverall ?? -Infinity)],
     ["Lowest overall", (a, b) => (a.adjustedOverall ?? Infinity) - (b.adjustedOverall ?? Infinity)],
     ["Unscouted first", (a, b) => a.scoutCount - b.scoutCount],
-    ["MMR", (a, b) => (b.mmr ?? 0) - (a.mmr ?? 0)],
+    ...(hidesMmr() ? [] : [["MMR", (a, b) => (b.mmr ?? 0) - (a.mmr ?? 0)]]),
   ];
   if (Number.isInteger(before?.sort) && before.sort >= 0 && before.sort < SORTS.length) sort = before.sort;
   const FILTERS = [["", "All"], ["fa", "Free agents"], ["de", "Draft eligible"], ["mine", "Not scouted by me"], ["undecided", "Undecided"]];
@@ -835,7 +847,7 @@ function longlist() {
             const exact = (results ?? []).some((p) => p.playerName.toLowerCase() === text.toLowerCase());
             // Someone not in the pool yet can be added by the name typed.
             out.innerHTML = (results ?? []).map((p) => `<button class="ph-act" data-rsc="${esc(p.rscId)}" data-name="${esc(p.playerName)}" ${on.has(p.rscId) ? "disabled" : ""}>
-              <span>${esc(p.playerName)}</span><small>${on.has(p.rscId) ? "on the list" : `${esc(p.tier ?? "—")} · ${num(p.mmr)}`}</small></button>`).join("")
+              <span>${esc(p.playerName)}</span><small>${on.has(p.rscId) ? "on the list" : `${esc(p.tier ?? "—")}${hidesMmr() ? "" : ` · ${num(p.mmr)}`}`}</small></button>`).join("")
               + (exact ? "" : `<button class="ph-act" data-rsc="" data-name="${esc(text)}"><span>Add “${esc(text)}” by name</span><small>not in the pool</small></button>`);
           } catch { /* the next keystroke tries again */ }
         }, 220);
@@ -895,7 +907,7 @@ function longlist() {
             const { results } = await call("tryout.search", { query: text });
             if (q.value.trim() !== text) return;
             out.innerHTML = (results ?? []).length ? results.map((p) => `<button class="ph-act" data-rsc="${esc(p.rscId)}" data-name="${esc(p.playerName)}">
-              <span>${esc(p.playerName)}</span><small>${esc(p.tier ?? "—")} · ${num(p.mmr)}</small></button>`).join("")
+              <span>${esc(p.playerName)}</span><small>${esc(p.tier ?? "—")}${hidesMmr() ? "" : ` · ${num(p.mmr)}`}</small></button>`).join("")
               : `<p class="ph-dim">No player by that name.</p>`;
           } catch { /* the next keystroke tries again */ }
         }, 220);
@@ -1118,6 +1130,15 @@ style.textContent = `
      box of the scouting sheet was the one part that could shrink, and on a short phone it shrank to a sliver. */
   .ph-sheet > * { flex-shrink: 0; }
   #ph-mynote { min-height: 84px; }
+  /* The scouting sheet does not scroll as a whole: its ratings do, and the notes and Done keep their place under them. */
+  .ph-sheet.ph-scout { overflow: hidden; }
+  .ph-sheet.ph-scout > #ph-rates { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+    display: flex; flex-direction: column; gap: 6px; margin: 0 -20px; padding: 0 20px 4px; outline: 0; }
+  .ph-sheet.ph-scout > #ph-rates > * { flex-shrink: 0; }
+  .ph-sheet.ph-scout > #ph-rates > .ph-dim { margin: 0; }
+  .ph-sheet.ph-scout > #ph-rates.more { -webkit-mask-image: linear-gradient(#000 calc(100% - 28px), transparent); mask-image: linear-gradient(#000 calc(100% - 28px), transparent); }
+  .ph-sheet.ph-scout > #ph-mynote { min-height: 68px; height: 68px; }
+  .ph-sheet.ph-scout .ph-ticks { display: none; }
   .ph-said:empty { display: none; }
   .ph-said { color: var(--warn); }
   .ph-sheet > .ph-dim { margin-top: -6px; }

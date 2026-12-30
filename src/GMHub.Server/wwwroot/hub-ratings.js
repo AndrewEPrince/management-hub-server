@@ -580,7 +580,8 @@ setTimeout(() => {
   on("ratings.leftout", ({ entryId, change } = {}) => {
     // Word of this page's own change, already acted on when its answer came back.
     if (change && ownChanges.delete(change)) return;
-    if (open && open.entryId === entryId) reread();
+    // An elevated scout is not told which card (it may be another tier's), so an open one is read again.
+    if (open && (entryId === undefined || open.entryId === entryId)) reread();
     if (PHONE.matches) { window.dispatchEvent(new CustomEvent("gmhub:ratings", { detail: { entryId } })); return; }
     if (!longlistShown() || dndShown() || editingWall()) { wallStale = true; return; }
     refreshWall();

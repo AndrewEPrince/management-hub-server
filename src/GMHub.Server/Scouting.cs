@@ -64,16 +64,27 @@ public sealed class PoolHit
 /// </summary>
 public static class Scouting
 {
-    /// <summary>The tiers this person scouts.</summary>
+    /// <summary>The tiers this person scouts. An elevated scout has only the tiers they hold,
+    /// here as in the hub: this page is open to every member, so it must not be a way round
+    /// their tiers.</summary>
     public static IReadOnlyList<TierChoice> TiersOf(SqliteConnection connection, Member member)
-        => member.Role == Members.Scout && !member.IsViewingAs
-            ? Team.TiersFor(connection, member.DiscordId)
+        => Elevated.Is(member) ? Elevated.TiersOf(connection, member)
+            : member.Role == Members.Scout && !member.IsViewingAs ? Team.TiersFor(connection, member.DiscordId)
             : Team.FranchiseTiers(connection);
 
-    private const string PlayerColumns =
+    /// <summary>
+    /// The tier a pool player (aliased pp) is in for this person, in SQL. For everyone but an
+    /// elevated scout it is the pool's. For an elevated scout it is whatever
+    /// <see cref="Elevated.PlayerTier"/> says: in the off season the Rolling Tier List's, so this
+    /// page cannot show them a player their hub would not.
+    /// </summary>
+    private static string TierOf(SqliteConnection connection, Member member)
+        => Elevated.Is(member) ? Elevated.PlayerTierSql(connection, "pp.rsc_id", "pp.tier_id") : "pp.tier_id";
+
+    private static string PlayerColumns(string tier) =>
         $"""
         le.entry_id AS EntryId, le.rsc_id AS RscId, le.player_name AS PlayerName,
-        pp.tier_id AS TierId, t.name AS Tier, pp.current_mmr AS Mmr, sr.note AS Note,
+        {tier} AS TierId, t.name AS Tier, pp.current_mmr AS Mmr, sr.note AS Note,
         EXISTS (SELECT 1 FROM server_scout_players sp
                 WHERE sp.entry_id = le.entry_id AND sp.discord_id = @scout AND sp.how = 'assigned') AS Assigned,
         EXISTS (SELECT 1 FROM server_scout_players sp
@@ -85,13 +96,13 @@ public static class Scouting
     // in by hand who is not in the pool has no tier, so no scout is shown them. Nor is anyone
     // on the DND list (see Dnd): to every scout they are outside their tiers. Inside the
     // tiers, only the players on this person's own list (see ScoutDash).
-    private const string PlayerFrom =
+    private static string PlayerFrom(string tier) =>
         $"""
         FROM longlist_entries le
         JOIN player_pool pp ON pp.rsc_id = le.rsc_id
-        JOIN tiers t ON t.tier_id = pp.tier_id
+        JOIN tiers t ON t.tier_id = {tier}
         LEFT JOIN scout_ratings sr ON sr.entry_id = le.entry_id AND sr.scout = @scout
-        WHERE le.franchise_name = @franchise COLLATE NOCASE AND pp.tier_id IN @tiers
+        WHERE le.franchise_name = @franchise COLLATE NOCASE AND {tier} IN @tiers
           AND NOT {Dnd.OnList}
           AND {ScoutDash.OnDash}
         """;
@@ -100,8 +111,9 @@ public static class Scouting
     {
         var tiers = TiersOf(connection, member).Select(t => t.Id).ToArray();
         if (tiers.Length == 0) return [];
+        var tier = TierOf(connection, member);
         return WithRatings(connection, member, connection.Query<ScoutPlayer>(
-            $"SELECT {PlayerColumns} {PlayerFrom} ORDER BY le.player_name COLLATE NOCASE;",
+            $"SELECT {PlayerColumns(tier)} {PlayerFrom(tier)} ORDER BY le.player_name COLLATE NOCASE;",
             new { scout = member.DiscordId, franchise = Franchise(connection), tiers }).ToList());
     }
 
@@ -122,8 +134,9 @@ public static class Scouting
     {
         var tiers = TiersOf(connection, member).Select(t => t.Id).ToArray();
         if (tiers.Length == 0) return null;
+        var tier = TierOf(connection, member);
         var player = connection.QuerySingleOrDefault<ScoutPlayer>(
-            $"SELECT {PlayerColumns} {PlayerFrom} AND le.entry_id = @entryId;",
+            $"SELECT {PlayerColumns(tier)} {PlayerFrom(tier)} AND le.entry_id = @entryId;",
             new { scout = member.DiscordId, franchise = Franchise(connection), tiers, entryId });
         return player is null ? null : WithRatings(connection, member, [player])[0];
     }
@@ -177,7 +190,7 @@ public static class Scouting
                            WHERE le.franchise_name = @franchise COLLATE NOCASE AND le.rsc_id = pp.rsc_id
                              AND {ScoutDash.OnDash}) AS Mine
             FROM player_pool pp
-            WHERE pp.tier_id IN @tiers AND NOT {Dnd.PoolPlayerOnList}
+            WHERE {TierOf(connection, member)} IN @tiers AND NOT {Dnd.PoolPlayerOnList}
               AND (lower(trim(pp.player_name)) = lower(@text)
                    OR (@wholeNameOnly = 0 AND instr(lower(pp.player_name), lower(@text)) > 0))
             ORDER BY lower(trim(pp.player_name)) = lower(@text) DESC,
@@ -204,7 +217,7 @@ public static class Scouting
     {
         var mine = TiersOf(connection, member).Select(t => t.Id).ToHashSet();
         var player = connection.QuerySingleOrDefault<PoolHit>(
-            "SELECT rsc_id AS RscId, player_name AS PlayerName, tier_id AS TierId FROM player_pool WHERE rsc_id = @rscId;",
+            $"SELECT pp.rsc_id AS RscId, pp.player_name AS PlayerName, {TierOf(connection, member)} AS TierId FROM player_pool pp WHERE pp.rsc_id = @rscId;",
             new { rscId });
         if (player?.TierId is not { } tier || !mine.Contains(tier)) return (AddResult.NotYours, null, false);
         // DND: refused exactly as a player outside their tiers is.

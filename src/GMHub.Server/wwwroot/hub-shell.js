@@ -13,6 +13,7 @@
 // sidebar becomes on a phone.
 
 import { onBrand } from "./web-brand.js";
+import { homeView } from "./web-access.js";
 
 const DRAWER = window.matchMedia("(max-width: 1100px)");   // hub-shell.css section 6
 
@@ -189,8 +190,16 @@ function brandWords() {
 }
 
 document.getElementById("brand")?.addEventListener("click", () => {
-  // Teams is the hub's home. Its tab in the hub's own (hidden) row still opens it.
-  (document.querySelector('#main-nav button[data-view="roster"]') ?? document.querySelector('#sub-nav button[data-view="roster"]'))?.click();
+  // Teams is the hub's home. Its tab in the hub's own (hidden) row still opens it. Someone
+  // who has no Team Builder (an elevated scout not given it) goes to their first page.
+  const home = homeView() ?? "roster";
+  (document.querySelector(`#main-nav button[data-view="${home}"]`) ?? document.querySelector(`#sub-nav button[data-view="${home}"]`))?.click();
+});
+// Once every script has loaded, so the sidebar holds exactly this person's pages.
+queueMicrotask(() => {
+  const home = homeView();
+  const brand = document.getElementById("brand");
+  if (brand && home && home !== "roster") brand.title = `Go to ${TITLES[home] ?? "your first page"}`;
 });
 
 // The franchise's name comes with the logo (web-brand.js) or, without one, from who is
@@ -208,12 +217,13 @@ fetch("/api/me").then((res) => (res.ok ? res.json() : null)).then((me) => {
   const role = document.getElementById("profile-role");
   if (role) {
     role.textContent = "";
-    const label = me.role === "gm" ? "GM" : me.role === "agm" ? "AGM" : me.role === "scout" ? "Scout" : "";
+    const label = me.role === "gm" ? "GM" : me.role === "agm" ? "AGM" : me.role === "elevated" ? "Elevated scout" : me.role === "scout" ? "Scout" : "";
     if (label) {
       const badge = document.createElement("span");
       badge.className = `badge role sm ${me.role}`;
       badge.textContent = label;
-      role.append(badge, " Discord");
+      // "Elevated scout" fills the line by itself.
+      role.append(badge, me.role === "elevated" ? "" : " Discord");
     }
   }
 }).catch(() => {});

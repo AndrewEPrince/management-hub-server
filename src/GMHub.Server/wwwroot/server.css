@@ -335,6 +335,8 @@ label.field > .meta.bad { color: var(--crit); }
 .tag.gm { color: var(--accent-soft); border-color: var(--accent-ln); background: var(--accent-bg); }
 .tag.agm { color: var(--info-tx); border-color: var(--info-ln); background: var(--info-bg); }
 .tag.scout { color: var(--ok); border-color: var(--ok-ln); background: var(--ok-bg); }
+/* An elevated scout: a scout with some of the hub (Settings > Elevated scouts). */
+.tag.elevated { color: var(--warn); border-color: var(--warn-ln); background: var(--warn-bg); white-space: nowrap; }
 .empty { color: var(--faint); font-size: .78rem; padding: 22px 0; }
 .code { font-family: var(--mono); font-size: .78rem; color: var(--text-2); overflow-wrap: anywhere; min-width: 0; user-select: all; }
 /* An invite link's note takes the free space and wraps inside itself, so Delete stays at the
@@ -492,7 +494,15 @@ input[type=range].unset::-webkit-slider-thumb { background: var(--faint); box-sh
 @media (max-width: 760px) {
   .pane { gap: 8px; padding: 10px 16px 14px; }
   .pane h2 { font-size: 1.15rem; }
-  .slide rating-slider + .ticks { margin-top: -9px; }
+  /* The number beside each name says where the circle is, so the 1 and 10 under the line are
+     left off and five sliders take less of the screen. */
+  .slide rating-slider + .ticks { display: none; }
+  /* The notes box keeps to the foot of the screen while the sliders above it scroll, and comes
+     to rest in its own place once the page is scrolled that far: it used to be under the fold,
+     past every slider. (clip, not hidden: a hidden box would be what it sticks to.) */
+  .scoutapp { overflow: clip; }
+  .scoutapp textarea#note { position: sticky; bottom: calc(8px + env(safe-area-inset-bottom, 0px)); z-index: 3; min-height: 64px; height: 64px; flex: none;
+    background-color: rgb(var(--surface-rgb)); box-shadow: 0 -10px 18px 4px rgb(var(--surface-rgb)), var(--shadow-pop, 0 6px 18px rgba(0, 0, 0, .35)); }
 }
 /* On a phone the finds are part of the page, under the box, pushing the list down. Floating over the list they
    were cut off at the foot of the card, which is only as tall as the list: a scout with one player saw one find

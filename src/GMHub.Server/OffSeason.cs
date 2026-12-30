@@ -108,6 +108,8 @@ public static class OffSeason
             connection.Execute("DELETE FROM server_offseason_baseline;", transaction: tx);
             RosterStatus.Forget(connection, tx);
             TierCaps.Forget(connection, tx);
+            // In season an elevated scout's tiers are the pool's again (see Elevated.PlayerTier).
+            RollingTiers.Forget(connection, tx);
             TierMakerKept.Forget(connection, tx);
             tx.Commit();
             return null;

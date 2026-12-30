@@ -153,7 +153,7 @@ function start() {
     // "View as" is on the Team page, under Server, on a phone.
 
     const who = el("div", "mh-who");
-    who.append(el("span", null, me.name ?? ""), el("span", "mh-role", me.role === "gm" ? "GM" : me.role === "agm" ? "AGM" : ""));
+    who.append(el("span", null, me.name ?? ""), el("span", "mh-role", me.role === "gm" ? "GM" : me.role === "agm" ? "AGM" : me.role === "elevated" ? "Elevated scout" : ""));
     const out = el("button", "mh-out", "Log out");
     out.addEventListener("click", async () => {
       await post("/api/rpc", { method: "auth.logout", params: {} }).catch(() => {});

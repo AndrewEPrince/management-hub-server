@@ -188,7 +188,9 @@ public static class ScoutDash
 
     private static List<MemberRow> Everyone(SqliteConnection connection)
         => connection.Query<MemberRow>(
-            "SELECT discord_id AS DiscordId, display_name AS DisplayName, role AS Role, status AS Status FROM server_members;").ToList();
+            // The role as it counts now: an elevated scout is not a scout here, so is not
+            // listed by "Assign scout" and is not named on a card.
+            $"SELECT discord_id AS DiscordId, display_name AS DisplayName, {Members.RoleSql()} AS Role, status AS Status FROM server_members;").ToList();
 
     /// <summary>The picker for one card, or null when it is not on this franchise's longlist
     /// (a DND player's card is kept out of sight, so it is not).</summary>

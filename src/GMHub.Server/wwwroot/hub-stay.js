@@ -23,6 +23,9 @@
 // Also here: keep() and kept(), for the pages to remember small things about themselves
 // through a reload (which tryout session, which tab on a phone). Those stay in this tab only.
 
+// The page someone without Team Builder opens on (an elevated scout the GM has not given it).
+import { homeView } from "./web-access.js";
+
 const KEY = "gmhub.view";    // the open page's name, for arriving without one in the address
 const SUB = "gmhub.stay";    // what the pages keep about themselves, as one JSON object
 const DEFAULT = "roster";    // the page app.js opens by itself
@@ -45,7 +48,10 @@ let last = null;        // the page last written down
 function wanted() {
   let view = fromHash();
   if (!view) { try { view = sessionStorage.getItem(KEY); } catch { /* private mode */ } }
-  return view && /^[a-z]+$/.test(view) && tab(view) ? view : null;
+  if (view && /^[a-z]+$/.test(view) && tab(view)) return view;
+  // Nothing asked for, or nothing of theirs. The hub has opened Team Builder; someone who has
+  // no Team Builder is taken to the first page they do have instead.
+  return tab(DEFAULT) ? null : homeView();
 }
 
 function go(view) { if (view && view !== active()) tab(view)?.click(); }
@@ -65,7 +71,9 @@ function restore(tries = 0) {
 function record(replace = false) {
   if (restoring) return;
   const view = active();
-  if (!view || (view === last && !replace)) return;
+  // A page this person has no button for is never written down (only someone with no pages
+  // at all is ever left on one).
+  if (!view || !tab(view) || (view === last && !replace)) return;
   last = view;
   try { sessionStorage.setItem(KEY, view); } catch { /* private mode */ }
   if (fromHash() === view) return;
@@ -85,7 +93,7 @@ if (content) {
   window.addEventListener("popstate", () => {
     if (restoring) return;
     // No name at all is the hub's front door, which is the default page.
-    const view = window.location.hash.length > 1 ? fromHash() : DEFAULT;
+    const view = window.location.hash.length > 1 ? fromHash() : homeView();
     if (!view || !tab(view)) {
       // A name that is no page of this person's: the page stays, and the address is put back
       // to say where they really are, so a refresh does not act on the wrong name.

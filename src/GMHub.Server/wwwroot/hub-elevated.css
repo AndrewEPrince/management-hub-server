@@ -1,0 +1,76 @@
+/* An elevated scout's hub — linked only on the page the server writes for one (Program.cs).
+
+   What is theirs whenever they look is under html[data-role="elevated"], which only that page
+   carries: the pruned sidebar, the line above the page that says why a page is empty, the
+   role's name in the corner.
+
+   While the "Off season" box is checked they are sent no MMR, keeper round or cap, and the
+   scripts do not draw those (hub-access.js, hidesMmr). The layout that follows from that, rows
+   whose columns were sized with an MMR in them, is under html[data-nommr], which the page
+   carries only then. In season none of those rules apply and the rows are an AGM's. */
+
+/* The sidebar is not shown until the pages that are not theirs have been taken out of it
+   (hub-access.js), so none of them is seen on the way. */
+html[data-role="elevated"] #main-nav:not([data-pruned]) { visibility: hidden; }
+
+/* Why a page is empty, above the page like the "View as" bar. */
+#app-main > .web-elevated-note {
+  flex: none; padding: 9px 34px; font-size: .8rem; line-height: 1.45;
+  color: var(--info-tx); background: var(--info-bg); border-bottom: 1px solid var(--info-ln);
+}
+#app-main > .web-elevated-note[hidden] { display: none; }
+@media (max-width: 760px) { #app-main > .web-elevated-note { padding: 8px 14px; font-size: .76rem; } }
+
+/* ---- Team Builder, while no MMR is shown ---- */
+
+/* A player's row without the MMR and keeper-round tracks. */
+html[data-nommr] .pl-line {
+  grid-template-columns: minmax(120px, 1.4fr) 76px minmax(0, 92px) minmax(0, 130px) minmax(84px, 1fr);
+}
+@container pl-body (max-width: 600px) {
+  html[data-nommr] .pl-row:not(.undecided) .pl-line {
+    grid-template-columns: minmax(min(88px, 28%), 1fr) 76px minmax(0, 124px);
+    grid-template-areas: "name tier sbv" "status status prior";
+  }
+}
+/* The search results line up with the rows, as they do for everyone. */
+html[data-nommr] .pl-legend, html[data-nommr] .pl-hit {
+  grid-template-columns: minmax(150px, 2fr) 96px 84px minmax(120px, 1.5fr);
+}
+
+/* ---- Draft, while no MMR is shown ---- */
+
+html[data-nommr] .df-row {
+  grid-template-columns: 34px minmax(0, 1.2fr) minmax(0, 0.9fr) 52px 96px minmax(0, 1fr);
+}
+
+/* ---- Tryouts, while no MMR is shown ---- */
+
+/* The search's results and the longlist's list, without the MMR track. */
+html[data-nommr] button.ty-result { grid-template-columns: minmax(0, 1fr) 68px 78px; }
+html[data-nommr] .ty-pickrow > button.ty-result { grid-template-columns: minmax(0, 1fr) 68px 62px; }
+/* On a phone the search's results have tracks of their own (hub-phone-offseason.js), so theirs
+   is taken out there too. The longlist's list has none for an MMR on a phone as it is. */
+html[data-nommr] #view-tryout[data-phone] button.ty-result:not([data-pick]) { grid-template-columns: minmax(0, 1fr) 60px 70px; }
+
+/* ---- the shell ---- */
+
+/* "Elevated scout" is longer than the other roles' names, so "log out" keeps to the name's
+   line and the role has the whole of the one under it. */
+html[data-role="elevated"] button.auth-link { grid-row: 1; }
+html[data-role="elevated"] .profile-role { grid-column: 2 / -1; }
+
+/* ---- Players ---- */
+
+/* Presets of columns are made in Settings, which is not theirs, so there is none to pick. */
+html[data-role="elevated"] .wc-pick { display: none !important; }
+
+/* On a phone, while no MMR is shown: none beside a name, and the rows laid out without it. */
+html[data-nommr] .ph-mmr { display: none; }
+html[data-nommr] .ph-longlist .ph-card > .ph-row:first-child { grid-template-columns: minmax(0, 1fr); grid-template-areas: "nm" "facts"; }
+@media (max-width: 760px) {
+  html[data-nommr] #view-draft[data-phone] .df-row { grid-template-columns: 24px minmax(0, 1fr) auto; grid-template-areas: "rank name name" "rank where pick" "rank note note"; }
+}
+
+/* No page is open to them: only the bar that says so. */
+html[data-nopages] #content, html[data-nopages] #crumbs > :not(#crumb-franchise) { display: none; }

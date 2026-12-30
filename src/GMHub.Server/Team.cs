@@ -114,17 +114,19 @@ public static class Team
 
     // ---- members ----
 
-    /// <summary>Everyone, with when each was last seen. GM first, then AGMs, then scouts; inside
-    /// a role, in the order they joined, so changing one person's role moves only them.</summary>
+    /// <summary>Everyone, with when each was last seen. GM first, then AGMs, then elevated
+    /// scouts, then scouts; inside a role, in the order they joined, so changing one person's
+    /// role moves only them.</summary>
     public static IReadOnlyList<TeamMember> Everyone(SqliteConnection connection)
         => connection.Query<TeamMember>(
-            """
-            SELECT m.discord_id AS DiscordId, m.display_name AS DisplayName, m.role AS Role, m.status AS Status,
-                   m.created_at AS CreatedAt,
-                   (SELECT MAX(s.last_used_at) FROM server_sessions s WHERE s.discord_id = m.discord_id) AS LastSeen
-            FROM server_members m
-            ORDER BY CASE m.role WHEN 'gm' THEN 0 WHEN 'agm' THEN 1 ELSE 2 END,
-                     COALESCE(m.accepted_at, m.created_at), m.discord_id;
+            $"""
+            SELECT DiscordId, DisplayName, Role, Status, CreatedAt, LastSeen
+            FROM (SELECT m.discord_id AS DiscordId, m.display_name AS DisplayName, {Members.RoleSql("m.")} AS Role,
+                         m.status AS Status, m.created_at AS CreatedAt, m.accepted_at AS AcceptedAt,
+                         (SELECT MAX(s.last_used_at) FROM server_sessions s WHERE s.discord_id = m.discord_id) AS LastSeen
+                  FROM server_members m)
+            ORDER BY CASE Role WHEN 'gm' THEN 0 WHEN 'agm' THEN 1 WHEN '{Members.Elevated}' THEN 2 ELSE 3 END,
+                     COALESCE(AcceptedAt, CreatedAt), DiscordId;
             """).ToList();
 
     /// <summary>Lets a waiting person in. They join as a scout with no tiers.</summary>
@@ -149,12 +151,31 @@ public static class Team
         return removed;
     }
 
-    /// <summary>Makes an active member an AGM or a scout. Never touches the GM, and never
-    /// makes one. Their tiers are left alone either way.</summary>
+    /// <summary>
+    /// Makes an active member an AGM, a scout or an elevated scout. Never touches the GM, and
+    /// never makes one. Their tiers are left alone whichever it is.
+    ///
+    /// An elevated scout is stored as a scout with a mark (see <see cref="Members.RoleSql"/>),
+    /// and can be made only while the GM has the role switched on. Nobody assigns players to
+    /// one: they work the longlist in the hub, not a list on the scouts' page. So the players
+    /// they had been assigned are taken back as they are made one, rather than left as
+    /// assignments to someone "Assign scout" no longer lists.
+    /// </summary>
     public static bool SetRole(SqliteConnection connection, string discordId, string role)
-        => role is Members.Agm or Members.Scout && connection.Execute(
-            "UPDATE server_members SET role = @role WHERE discord_id = @discordId AND role <> 'gm' AND status = 'active';",
-            new { discordId, role }) > 0;
+    {
+        var elevated = role == Members.Elevated;
+        if (!(role is Members.Agm or Members.Scout || (elevated && Elevated.IsOn(connection)))) return false;
+
+        using var tx = connection.BeginTransaction();
+        var changed = connection.Execute(
+            "UPDATE server_members SET role = @stored, elevated = @mark WHERE discord_id = @discordId AND role <> 'gm' AND status = 'active';",
+            new { discordId, stored = elevated ? Members.Scout : role, mark = elevated ? 1 : 0 }, tx) > 0;
+        if (changed && elevated)
+            connection.Execute(
+                "DELETE FROM server_scout_players WHERE discord_id = @discordId AND how = 'assigned';", new { discordId }, tx);
+        tx.Commit();
+        return changed;
+    }
 
     // ---- tiers ----
 
