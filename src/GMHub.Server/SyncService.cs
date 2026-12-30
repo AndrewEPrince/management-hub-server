@@ -1,3 +1,4 @@
+using Dapper;
 using GMHub.Data.Repositories;
 using GMHub.Sync;
 using Microsoft.Data.Sqlite;
@@ -110,7 +111,10 @@ public sealed class SyncService(ServerPaths paths, IGoogleAccess google, LiveUpd
                 // until the sync says Contracts was read.
                 if (p.Label is "Discord IDs" or "Draft picks" && p.SubTotal == 0 && !options.TierMakerOutdated)
                 {
-                    try { OffSeason.Apply(paths.ConnectionString, tierMakerOutdated: false, contractsJustRead: false); }
+                    // "Draft picks" starting means the Tier Maker's turn is over. If it could not be read,
+                    // its last good read is put back here rather than at the end of the sync.
+                    bool? tierMaker = p.Label == "Draft picks" ? TierMakerWasRead() : null;
+                    try { OffSeason.Apply(paths.ConnectionString, tierMakerOutdated: false, contractsJustRead: false, tierMakerRead: tierMaker); }
                     catch (Exception ex) { logger.LogWarning(ex, "Off season could not be applied mid-sync"); }
                 }
                 lock (_gate) { _label = p.Label; _fraction = p.Fraction; }
@@ -136,7 +140,11 @@ public sealed class SyncService(ServerPaths paths, IGoogleAccess google, LiveUpd
             var warnings = result.Warnings.ToList();
             if (statusProblem is not null) warnings.Add(statusProblem);
             if (capsProblem is not null) warnings.Add(capsProblem);
-            if (OffSeason.Apply(paths.ConnectionString, options.TierMakerOutdated, result.TabsSynced.Contains("Contracts")) is { } offSeasonProblem)
+            var tierMakerRead = result.TabsSynced.Contains("Tier Maker");
+            if (!options.TierMakerOutdated && !tierMakerRead && TierMakerKeptFrom() is { } keptFrom)
+                warnings.Add("Off season: the Tier Maker could not be read this time, so tiers, MMR and keeper rounds are "
+                    + $"from its last good read ({keptFrom:yyyy-MM-dd HH:mm} UTC).");
+            if (OffSeason.Apply(paths.ConnectionString, options.TierMakerOutdated, result.TabsSynced.Contains("Contracts"), tierMakerRead) is { } offSeasonProblem)
                 warnings.Add(offSeasonProblem);
             // Anyone the draft page filed as a pick while the pool briefly showed them signed.
             using (var connection = new SqliteConnection(paths.ConnectionString))
@@ -198,6 +206,22 @@ public sealed class SyncService(ServerPaths paths, IGoogleAccess google, LiveUpd
             logger.LogWarning(ex, "Could not read RSC's tracker links sheet");
             return $"Tracker links could not be read from RSC's tracker links sheet: {ex.Message}";
         }
+    }
+
+    /// <summary>Whether the pool has the Tier Maker on it: the Contracts sheet gives nobody an
+    /// effective MMR, so after the pool is rebuilt any there is the Tier Maker's.</summary>
+    private bool TierMakerWasRead()
+    {
+        using var connection = new SqliteConnection(paths.ConnectionString);
+        connection.Open();
+        return connection.ExecuteScalar<long>("SELECT COUNT(*) FROM player_pool WHERE effective_mmr IS NOT NULL;") > 0;
+    }
+
+    private DateTime? TierMakerKeptFrom()
+    {
+        using var connection = new SqliteConnection(paths.ConnectionString);
+        connection.Open();
+        return TierMakerKept.ReadAt(connection);
     }
 
     private sealed class ProgressTo(Action<SyncProgress> report) : IProgress<SyncProgress>

@@ -92,8 +92,11 @@ public static class OffSeason
     /// <param name="tierMakerOutdated">The Off season box unchecked.</param>
     /// <param name="contractsJustRead">This sync has just read the Contracts sheet into the pool,
     /// so the pool is the sheet as it is — the only time a baseline may be taken from it.</param>
+    /// <param name="tierMakerRead">True when this sync has just read the Tier Maker onto the pool,
+    /// false when its turn has passed without that, null when it is not known (part-way through a
+    /// sync, or outside one). See <see cref="TierMakerKept"/>.</param>
     /// <returns>Something to add to the sync's warnings, or null.</returns>
-    public static string? Apply(string connectionString, bool tierMakerOutdated, bool contractsJustRead)
+    public static string? Apply(string connectionString, bool tierMakerOutdated, bool contractsJustRead, bool? tierMakerRead = null)
     {
         using var connection = new SqliteConnection(connectionString);
         connection.Open();
@@ -105,6 +108,7 @@ public static class OffSeason
             connection.Execute("DELETE FROM server_offseason_baseline;", transaction: tx);
             RosterStatus.Forget(connection, tx);
             TierCaps.Forget(connection, tx);
+            TierMakerKept.Forget(connection, tx);
             tx.Commit();
             return null;
         }
@@ -112,6 +116,11 @@ public static class OffSeason
         // Next season's caps, from the Tier Maker (see TierCaps). Whatever else is done below:
         // the caps do not wait on the contracts' baseline.
         TierCaps.ApplyTo(connection, tx);
+
+        // The Tier Maker itself: kept after a good read, and put back when this sync could not
+        // read it, so the pool is never left as the Contracts sheet's last season.
+        if (tierMakerRead == true) TierMakerKept.Keep(connection, tx);
+        else if (tierMakerRead == false) TierMakerKept.PutBack(connection, tx);
 
         var season = AppConfig.SeasonOn(connection);
         var baseline = BaselineSeason(connection, tx);
@@ -218,6 +227,8 @@ public static class OffSeason
 
         using var connection = new SqliteConnection(connectionString);
         connection.Open();
+        // That read also wrote the Contracts sheet's tier, last season's, over the Tier Maker's.
+        if (IsOn(connection)) TierMakerKept.PutTiersBack(connection);
         var notPicks = Expiring(connection, franchise).Players
             .Select(p => p.RscId)
             .Where(id => !trackedBefore.Contains(id))
