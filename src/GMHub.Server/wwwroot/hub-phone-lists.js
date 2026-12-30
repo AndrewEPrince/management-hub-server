@@ -689,11 +689,13 @@ function longlist() {
         <button class="ph-fl ${e.priority ? "pri" : ""}" data-flag="priority" data-entry="${e.entryId}" aria-pressed="${Boolean(e.priority)}" ${e.designation === "dnd" ? "disabled" : ""}>Priority</button>
       </div>
       ${ratings(e.adjustedScores, state.criteria)}${comments(e.notes)}
-      <span class="ph-dim">${e.scoutCount ? `${e.adjustedOverall == null ? "" : `${fmt(e.adjustedOverall, 1)} overall · `}${e.scoutCount} scout${e.scoutCount === 1 ? "" : "s"}${out ? ` · <span class="ph-amb">${out} left out</span>` : ""}` : "not scouted yet"}</span>
+      <span class="ph-dim">${e.scoutCount ? `${e.adjustedOverall == null ? "" : `${fmt(e.adjustedOverall, 1)} overall · `}${e.scoutCount} scout${e.scoutCount === 1 ? "" : "s"}${out ? ` · <span class="ph-amb">${out} left out</span>` : ""}` : "not scouted yet"}${e.tryouts == null ? "" : ` · ${e.tryouts ? `${e.tryouts} tryout${e.tryouts === 1 ? "" : "s"} with you` : "no tryouts with you yet"}`}</span>
       ${assign ? `<div class="ph-row ph-asg"><span class="ph-dim">${esc(assign.assignedLine(e.assigned))}</span><span class="ph-sp"></span>
         <button class="ph-btn" data-do="assign" data-entry="${e.entryId}">Assign scout</button></div>` : ""}
       <div class="ph-row ph-foot">
-        <button class="ph-link" data-do="scout" data-entry="${e.entryId}">${e.myRatings.some((r) => r != null) ? "Edit my scouting ›" : "Scout ›"}</button><span class="ph-sp"></span>
+        <button class="ph-link" data-do="scout" data-entry="${e.entryId}">${e.myRatings.some((r) => r != null) ? "Edit my scouting ›" : "Scout ›"}</button>
+        <span class="wp-ty-menu"><button class="wp-trk-open wp-ty-pick" data-ty="${esc(e.rscId ?? "")}" data-name="${esc(e.playerName)}" aria-haspopup="true" aria-expanded="false">Invite to tryout ▾</button><span class="wp-ty-list" role="menu" hidden></span></span>
+        <span class="ph-sp"></span>
         ${e.onShortlist ? `<span class="ph-btn done">on shortlist ✓</span>` : `<button class="ph-btn go" data-do="shortlist" data-entry="${e.entryId}">+ shortlist</button>`}</div>
     </div>`;
   }

@@ -1377,6 +1377,8 @@ app.MapPost("/api/rpc", async (HttpContext http, RpcRequest body, LiveUpdates li
         {
             using var assigning = Open();
             result = ScoutDash.OnLonglistReply(assigning, SettingsRepository.Get(assigning, Setup.FranchiseKey) ?? "", result, HubJson);
+            // ...and how many of the franchise's tryouts the player has been to (see TryoutInvites).
+            result = TryoutInvites.OnLonglistReply(assigning, SettingsRepository.Get(assigning, Setup.FranchiseKey) ?? "", result, HubJson);
         }
         if (method.StartsWith("tryout.", StringComparison.Ordinal))
         {
@@ -1816,6 +1818,23 @@ app.MapPost("/api/longlist/{entryId:long}/scouts/{key}/count-again", (HttpContex
 // "Assign scout" on a longlist card: the GM and AGMs give a player to scouts who cover that
 // player's tier, and the player then shows on those scouts' own lists, marked as assigned. A
 // scout never sees who else was given a player, or who gave them. See ScoutDash.
+
+// The tryouts still to come, for a player's profile on the Players page: the GM or an AGM
+// picks one to invite them to, which adds them to that session (the hub's tryout.addPlayer).
+app.MapGet("/api/tryouts/upcoming", (HttpContext http, string? rscId, string? name) =>
+{
+    using var connection = Open();
+    if (Caller(http, connection) is not { IsActive: true } me) return Results.Unauthorized();
+    if (me.Role is not (Members.Gm or Members.Agm)) return Results.Json(new { error = "Only the GM and AGMs run tryouts." }, statusCode: 403);
+    var franchise = SettingsRepository.Get(connection, Setup.FranchiseKey) ?? "";
+    var who = (name ?? "").Trim();
+    return Results.Ok(new
+    {
+        dnd = Dnd.IsDnd(connection, franchise, string.IsNullOrWhiteSpace(rscId) ? null : rscId.Trim(), who),
+        sessions = TryoutInvites.Upcoming(connection, franchise, rscId, who)
+            .Select(s => new { sessionId = s.SessionId, name = s.Name, tier = s.Tier, date = s.Date, start = s.Start, @in = s.In }),
+    });
+});
 
 app.MapGet("/api/longlist/{entryId:long}/assign", (HttpContext http, long entryId) =>
 {

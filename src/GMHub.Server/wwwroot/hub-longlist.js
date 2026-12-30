@@ -208,10 +208,17 @@ function render() {
   wire();
 }
 
+// How many of the franchise's own tryouts the player has been to. The server counts them as the
+// Tryouts page does: a tryout they played a scored game in.
+const tryoutsBeen = (e) => (e.tryouts
+  ? `<span title="Tryouts of yours they have played in">${e.tryouts} tryout${e.tryouts === 1 ? "" : "s"}</span>`
+  : `<span title="They have not played in a tryout of yours">0 tryouts</span>`);
+
 function facts(e) {
-  if (!e.rscId) return "not in the player pool";
-  return [e.tier ?? "—", e.keeperRound ? `R${e.keeperRound} keeper` : null, e.contractStatus]
-    .filter(Boolean).map(escapeHtml).join(" · ");
+  const been = e.tryouts == null ? [] : [tryoutsBeen(e)];
+  if (!e.rscId) return ["not in the player pool", ...been].join(" · ");
+  return [...[e.tier ?? "—", e.keeperRound ? `R${e.keeperRound} keeper` : null, e.contractStatus]
+    .filter(Boolean).map(escapeHtml), ...been].join(" · ");
 }
 
 // Who the player is assigned to ("Assign scout"): scouts' names, typed by them, so escaped.
@@ -265,6 +272,12 @@ function card(e) {
       </div>
       <div class="ll-row">
         <button class="ll-scout" data-scout="${e.entryId}">${mine ? "Edit my scouting" : "Scout"}</button>
+        ${/* The tryouts still to come, to add them to one: drawn and run by hub-profiles.js, as on a profile. */""}
+        <span class="wp-ty-menu">
+          <button class="wp-trk-open wp-ty-pick" data-ty="${escapeHtml(e.rscId ?? "")}" data-name="${escapeHtml(e.playerName)}" aria-haspopup="true" aria-expanded="false"
+                  title="Add them to one of your tryouts still to come">Invite to tryout ▾</button>
+          <span class="wp-ty-list" role="menu" hidden></span>
+        </span>
         <span class="ll-sp"></span>
         ${e.onShortlist
           ? `<span class="ll-on" title="Already on a shortlist in the Team Builder">on shortlist ✓</span>`

@@ -211,6 +211,62 @@ public sealed class TryoutInvitesTests : IDisposable
     }
 
     [Fact]
+    public async Task ALonglistCard_SaysHowManyTryoutsThePlayerHasBeenTo()
+    {
+        await PlayedSession();
+
+        async Task<int> OnTheCard(string player)
+            => (await Rpc("longlist.get", new { })).GetProperty("entries").EnumerateArray()
+                .Single(e => Name(e) == player).GetProperty("tryouts").GetInt32();
+
+        // Kestrel played a scored game; Wren was added and never played; Avocet was not there.
+        Assert.Equal(1, await OnTheCard("Kestrel"));
+        Assert.Equal(0, await OnTheCard("Wren"));
+        Assert.Equal(0, await OnTheCard("Avocet"));
+
+        // A second tryout played in makes two, with no session left out of the count.
+        var second = await Session("Second tryout", "Kestrel", "Guest 1", "Guest 2", "Guest 3", "Guest 4", "Guest 5");
+        await Rpc("tryout.setResult", new { sessionId = second, rotation = 1, lobby = 1, blue = 3, orange = 1 });
+        Assert.Equal(2, await OnTheCard("Kestrel"));
+
+        // Seated in a tryout nobody has played yet is not having been to it.
+        await Session("Not played yet", "Avocet");
+        Assert.Equal(0, await OnTheCard("Avocet"));
+    }
+
+    [Fact]
+    public async Task APlayersProfile_ListsTheTryoutsStillToCome_AndSaysWhichTheyAreIn()
+    {
+        await Session("No day yet", "Kestrel");   // no day on the Scheduler: not something to invite anyone to
+        var soon = DateTime.UtcNow.AddDays(10).ToString("yyyy-MM-dd");
+        var later = DateTime.UtcNow.AddDays(30).ToString("yyyy-MM-dd");
+        var second = (await Rpc("tryout.createSession", new { tierId = Elite, name = "Later tryout", date = later, start = "20:00", end = "22:00" })).GetProperty("sessionId").GetInt64();
+        var first = (await Rpc("tryout.createSession", new { tierId = Elite, name = "Sooner tryout", date = soon, start = "19:30", end = "21:00" })).GetProperty("sessionId").GetInt64();
+        var gone = (await Rpc("tryout.createSession", new { tierId = Elite, name = "Past tryout", date = soon, start = "19:00", end = "21:00" })).GetProperty("sessionId").GetInt64();
+        using (var db = Db())
+            db.Execute("UPDATE server_schedule_events SET first_day = '2026-01-05', last_day = '2026-01-05' WHERE tryout_session_id = @gone;", new { gone });
+
+        async Task<JsonElement> Coming(HttpClient who) => await Json(await who.GetAsync("/api/tryouts/upcoming?rscId=R1&name=Kestrel"));
+        var list = (await Coming(_gm)).GetProperty("sessions").EnumerateArray().ToArray();
+        Assert.Equal(new[] { first, second }, list.Select(s => s.GetProperty("sessionId").GetInt64()));   // soonest first; no undated, no past
+        Assert.Equal(soon, list[0].GetProperty("date").GetString());
+        Assert.Equal("19:30", list[0].GetProperty("start").GetString());
+        Assert.All(list, s => Assert.False(s.GetProperty("in").GetBoolean()));
+
+        // Invited: added to that session, and the list then says so.
+        await Rpc("tryout.addPlayer", new { sessionId = first, name = "Kestrel", rscId = "R1" });
+        list = (await Coming(_gm)).GetProperty("sessions").EnumerateArray().ToArray();
+        Assert.True(list[0].GetProperty("in").GetBoolean());
+        Assert.False(list[1].GetProperty("in").GetBoolean());
+
+        // An AGM can; a scout cannot.
+        var agm = await Joined(Marlow, "agm");
+        Assert.Equal(HttpStatusCode.OK, (await agm.GetAsync("/api/tryouts/upcoming?rscId=R1&name=Kestrel")).StatusCode);
+        var scout = await Joined(Dace);
+        Assert.Equal(HttpStatusCode.Forbidden, (await scout.GetAsync("/api/tryouts/upcoming?rscId=R1&name=Kestrel")).StatusCode);
+    }
+
+    [Fact]
     public async Task ASessionWithNoScores_CountsEveryoneOnIt_UnlessItIsOnADayStillToCome()
     {
         var open = await Session("Open tryout");

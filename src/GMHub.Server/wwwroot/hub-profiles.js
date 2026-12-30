@@ -59,7 +59,7 @@ async function start() {
   takeExpiring(ending);
   bridge.on?.("sync.finished", () => json("/api/expiring-contracts").then((d) => { if (d) { takeExpiring(d); apply(); } }));
 
-  hub.setProfileHeaderExtra((p) => expiringPart(p) + trackerPart(p));
+  hub.setProfileHeaderExtra((p) => expiringPart(p) + trackerPart(p) + tryoutPart(p));
   apply();
   draw();
 
@@ -229,6 +229,106 @@ document.addEventListener("keydown", (e) => {
   e.preventDefault();
   e.stopImmediatePropagation();
   closeTrackerMenus(null);
+}, true);
+
+// ---- inviting a player to a tryout still to come, from a profile's header ----
+//
+// A list of the franchise's tryouts that are on the Scheduler for today or later. Choosing one
+// adds the player to that session, as adding them on the Tryouts page would. The list is asked
+// for each time it is opened, so it is never out of date.
+
+function tryoutPart(p) {
+  if (!p?.rscId) return "";
+  return `<span class="wp-ty-menu">
+      <button class="wp-trk-open wp-ty-pick" data-ty="${esc(p.rscId)}" data-name="${esc(p.playerName)}" aria-haspopup="true" aria-expanded="false"
+              title="Add them to one of your tryouts still to come">Invite to tryout ▾</button>
+      <span class="wp-ty-list" role="menu" hidden></span>
+    </span>`;
+}
+
+const dayOf = (date) => {
+  const d = new Date(`${date}T12:00:00`);
+  return isNaN(d) ? date : d.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
+};
+const hourOf = (time) => {
+  const m = /^(\d{1,2}):(\d{2})/.exec(time ?? "");
+  if (!m) return "";
+  const h = Number(m[1]);
+  return ` · ${h % 12 || 12}${m[2] === "00" ? "" : `:${m[2]}`} ${h < 12 ? "AM" : "PM"} ET`;
+};
+
+function closeTryoutMenus(except) {
+  document.querySelectorAll(".wp-ty-menu").forEach((m) => {
+    if (m === except) return;
+    m.querySelector(".wp-ty-list").hidden = true;
+    m.querySelector(".wp-ty-pick").setAttribute("aria-expanded", "false");
+  });
+}
+
+// Opened near the right edge of the page (the profile's header), the list hangs from the button's
+// right side, so none of it is off the screen.
+function placeTryouts(list) {
+  list.classList.remove("wp-ty-end");
+  if (list.getBoundingClientRect().right > window.innerWidth - 8) list.classList.add("wp-ty-end");
+}
+
+async function fillTryouts(pick, list) {
+  await readTryouts(pick, list);
+  if (!list.hidden) placeTryouts(list);
+}
+
+async function readTryouts(pick, list) {
+  list.innerHTML = `<button class="wp-ty-say" disabled>loading…</button>`;
+  placeTryouts(list);
+  const d = await json(`/api/tryouts/upcoming?rscId=${encodeURIComponent(pick.dataset.ty ?? "")}&name=${encodeURIComponent(pick.dataset.name ?? "")}`);
+  if (list.hidden) return;
+  if (!d) { list.innerHTML = `<button class="wp-ty-say" disabled>The tryouts could not be read. Try again.</button>`; return; }
+  if (d.dnd) { list.innerHTML = `<button class="wp-ty-say" disabled>${esc(pick.dataset.name)} is on the DND list.</button>`; return; }
+  if (!d.sessions.length) {
+    list.innerHTML = `<button class="wp-ty-say" disabled>No tryouts coming up. Start one with a day in Tryouts and it is listed here.</button>`;
+    return;
+  }
+  list.innerHTML = d.sessions.map((s) => `
+    <button role="menuitem" class="wp-ty-row" data-ty-session="${s.sessionId}" ${s.in ? "disabled" : ""}>
+      <b>${esc(s.name)}</b><span>${esc(dayOf(s.date))}${esc(hourOf(s.start))}${s.tier ? ` · ${esc(s.tier)}` : ""}</span><em>${s.in ? "in ✓" : "invite"}</em>
+    </button>`).join("");
+}
+
+document.addEventListener("click", async (e) => {
+  const pick = e.target.closest(".wp-ty-pick");
+  if (pick) {
+    const menu = pick.closest(".wp-ty-menu"), list = menu.querySelector(".wp-ty-list");
+    closeTryoutMenus(menu);
+    list.hidden = !list.hidden;
+    pick.setAttribute("aria-expanded", String(!list.hidden));
+    if (!list.hidden) fillTryouts(pick, list);
+    return;
+  }
+
+  const row = e.target.closest(".wp-ty-row");
+  if (!row) { closeTryoutMenus(null); return; }
+  // The list stays open, to show what happened and to invite them to another.
+  const from = row.closest(".wp-ty-menu").querySelector(".wp-ty-pick"), mark = row.querySelector("em");
+  row.disabled = true;
+  mark.textContent = "…";
+  try {
+    // A longlist card typed in by hand has no RSC ID: the hub then links the name itself, if it can.
+    const res = await bridge.call("tryout.addPlayer", { sessionId: Number(row.dataset.tySession), name: from.dataset.name, ...(from.dataset.ty ? { rscId: from.dataset.ty } : {}) });
+    if (res?.ok === false) throw new Error("They could not be added.");
+    mark.textContent = "invited ✓";
+  } catch (err) {
+    // Already in it (added on another page since the list was read) is not a failure to show as one.
+    const said = String(err?.message ?? "");
+    mark.textContent = /already in/i.test(said) ? "in ✓" : "not added";
+    if (!/already in/i.test(said)) { row.disabled = false; row.title = said || "They could not be added. Try again."; }
+  }
+});
+
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape" || !document.querySelector(".wp-ty-list:not([hidden])")) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  closeTryoutMenus(null);
 }, true);
 
 // ---- the preview ----
@@ -481,6 +581,23 @@ style.textContent = `
   .wp-trk-list span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dim); font-variant-numeric: tabular-nums; }
   .wp-trk-list i { margin-left: 4px; font-style: normal; font-size: .62rem; letter-spacing: .04em; color: var(--faint); border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; }
   .wp-trk-list em { font-style: normal; color: var(--faint); }
+  /* Invite to tryout: the same button and list as the Tracker links, with rows that are buttons. */
+  .wp-ty-menu { position: relative; display: inline-flex; }
+  .wp-ty-list { position: absolute; z-index: 20; top: calc(100% + 4px); left: 0; width: max-content; min-width: 260px; max-width: min(440px, 90vw);
+    display: flex; flex-direction: column; padding: 4px; border-radius: 10px; background: var(--inset); border: 1px solid var(--line-strong);
+    max-height: 320px; overflow-y: auto; box-shadow: var(--shadow-pop); }
+  :root[data-theme="light"] .wp-ty-list { background: var(--surface); }
+  .wp-ty-list[hidden] { display: none; }
+  .wp-ty-list.wp-ty-end { left: auto; right: 0; }
+  button.wp-ty-say { padding: 10px; border: 0; background: none; font: inherit; font-size: .8rem; color: var(--dim); max-width: 280px; white-space: normal; text-align: left; opacity: 1; cursor: default; }
+  button.wp-ty-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "n m" "w m"; align-items: center; gap: 1px 12px; text-align: left;
+    padding: 8px 10px; border: 0; border-radius: 7px; background: none; color: var(--text-2); font: inherit; font-size: .8rem; cursor: pointer; }
+  button.wp-ty-row:hover:not(:disabled), button.wp-ty-row:focus-visible { background: var(--hover); outline: none; }
+  button.wp-ty-row b { grid-area: n; font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  button.wp-ty-row span { grid-area: w; font-size: .72rem; color: var(--dim); }
+  button.wp-ty-row em { grid-area: m; font-style: normal; font-size: .72rem; font-weight: 600; color: var(--accent-soft); white-space: nowrap; }
+  button.wp-ty-row:disabled { cursor: default; opacity: 1; }
+  button.wp-ty-row:disabled em { color: var(--ok); }
   @media (max-width: 900px) { .wp { grid-template-columns: 1fr; } }
   /* On a phone the list is as wide as the profile's head, not hung from wherever the button wrapped to: from a
      button near the right edge it ran off the screen with every account name cut short. */
@@ -489,6 +606,9 @@ style.textContent = `
     .wp-trk-menu { position: static; }
     .wp-trk-list { left: 0; right: 0; top: auto; width: auto; min-width: 0; max-width: none; margin-top: 30px; }
     .wp-trk-list a { grid-template-columns: 64px minmax(0, 1fr) auto; padding: 11px 10px; }
+    .wp-ty-menu { position: static; }
+    .wp-ty-list { left: 0; right: 0; top: auto; width: auto; min-width: 0; max-width: none; margin-top: 30px; }
+    button.wp-ty-row { padding: 11px 10px; }
   }`;
 document.head.appendChild(style);
 

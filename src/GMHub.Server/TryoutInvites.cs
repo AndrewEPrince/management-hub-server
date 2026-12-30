@@ -205,8 +205,12 @@ public static class TryoutInvites
     /// showed up is not counted, and nor is someone left out all night. A session with no score
     /// at all (run without typing them in) counts everyone on it, unless the Scheduler has it
     /// on a day still to come. The open session is left out: its players are not listed.
+    ///
+    /// With no session open (<paramref name="over"/>), as for the longlist's cards, a session with
+    /// no score counts only once its day on the Scheduler has gone by: otherwise inviting someone
+    /// to today's tryout, or seating them in one with no day yet, would count before they played.
     /// </summary>
-    private static List<List<Person>> Attended(SqliteConnection connection, string franchise, long openSession)
+    private static List<List<Person>> Attended(SqliteConnection connection, string franchise, long openSession, bool over = false)
     {
         var people = connection.Query<Person>(
             """
@@ -240,9 +244,68 @@ public static class TryoutInvites
         {
             if (played.TryGetValue(session.Key, out var seats))
                 sessions.Add(session.Where(p => seats.Contains(p.Seat)).ToList());
-            else if (!(times.TryGetValue(session.Key, out var when) && string.CompareOrdinal(when.Date, today) > 0))
+            else if (over
+                ? times.TryGetValue(session.Key, out var day) && string.CompareOrdinal(day.Date, today) < 0
+                : !(times.TryGetValue(session.Key, out var when) && string.CompareOrdinal(when.Date, today) > 0))
                 sessions.Add(session.ToList());
         }
         return sessions;
+    }
+
+    /// <summary>
+    /// Each longlist card in a hub reply (its "entries", or "state.entries") is given "tryouts":
+    /// how many of the franchise's tryouts the player has been to, counted as the Tryouts page
+    /// counts them (see <see cref="Attended"/>), with no session left out.
+    /// </summary>
+    public static object? OnLonglistReply(SqliteConnection connection, string franchise, object? result, JsonSerializerOptions json)
+    {
+        var reply = result as JsonObject ?? JsonSerializer.SerializeToNode(result, json) as JsonObject;
+        if (reply is null) return result;
+        var holder = reply["state"] as JsonObject ?? reply;
+        if (holder["entries"] is not JsonArray cards) return result;
+
+        var been = Attended(connection, franchise, openSession: -1, over: true);
+        foreach (var card in cards.OfType<JsonObject>())
+        {
+            var rscId = card["rscId"] is JsonValue r && r.TryGetValue<string>(out var id) ? id : null;
+            var name = card["playerName"] is JsonValue n && n.TryGetValue<string>(out var typed) ? typed : "";
+            card["tryouts"] = been.Count(session => session.Any(p => Same(p.RscId, p.PlayerName, rscId, name)));
+        }
+        return reply;
+    }
+
+    /// <summary>One tryout still to come, as a player's profile lists it.</summary>
+    public sealed record Coming(long SessionId, string Name, string? Tier, string Date, string? Start, bool In);
+
+    /// <summary>
+    /// The franchise's tryouts still to come (on the Scheduler for today or later), soonest
+    /// first, and whether this player is in each already. A session with no day is not listed:
+    /// nobody can be invited to a tryout that has no date. The player is told as Tryouts tells
+    /// them: by RSC ID, or by name on a seat linked to nobody.
+    /// </summary>
+    public static IReadOnlyList<Coming> Upcoming(SqliteConnection connection, string franchise, string? rscId, string name)
+    {
+        var times = Schedule.SessionTimes(connection, franchise);
+        var today = Schedule.TodayEastern();
+        var who = (name ?? "").Trim();
+        // A card with no RSC ID is looked up by name, as adding them does: the seat it made is linked.
+        var id = !string.IsNullOrWhiteSpace(rscId) ? rscId.Trim() : who.Length == 0 ? null : Dnd.PoolId(connection, who);
+        var sessions = connection.Query<(long SessionId, string Name, string? Tier)>(
+            "SELECT session_id, name, tier FROM tryout_sessions WHERE franchise_name = @franchise COLLATE NOCASE;", new { franchise });
+        var list = new List<Coming>();
+        foreach (var s in sessions)
+        {
+            if (!times.TryGetValue(s.SessionId, out var when) || string.CompareOrdinal(when.Date, today) < 0) continue;
+            var here = connection.Query<(string? RscId, string PlayerName)>(
+                "SELECT rsc_id, player_name FROM tryout_participants WHERE session_id = @SessionId;", new { s.SessionId });
+            var isIn = here.Any(p =>
+            {
+                var theirs = string.IsNullOrWhiteSpace(p.RscId) ? null : p.RscId.Trim();
+                return (id is not null && theirs == id)
+                    || theirs is null && string.Equals(p.PlayerName.Trim(), who, StringComparison.OrdinalIgnoreCase);
+            });
+            list.Add(new Coming(s.SessionId, s.Name, s.Tier, when.Date, when.Start, isIn));
+        }
+        return list.OrderBy(c => c.Date, StringComparer.Ordinal).ThenBy(c => c.Start ?? "", StringComparer.Ordinal).ThenBy(c => c.SessionId).ToList();
     }
 }
