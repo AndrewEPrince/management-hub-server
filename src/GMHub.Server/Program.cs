@@ -522,6 +522,29 @@ app.MapPost("/api/elevated-scouts", (HttpContext http, ElevatedRequest? body, Li
     return ScoutsChanged(live, Results.Ok(Elevated.State(connection)));
 });
 
+// ---- the franchise's tiers for the season to come (Team Builder, Off season tiers) ----
+//
+// The GM's to set; AGMs can see how it stands. See OffSeasonTiers.
+
+app.MapGet("/api/offseason-tiers", (HttpContext http) =>
+{
+    using var connection = Open();
+    if (!Members.IsStaff(Caller(http, connection))) return Results.Json(new { error = "The hub is for the GM and AGMs." }, statusCode: 403);
+    return Results.Ok(OffSeasonTiers.State(connection, Caller(http, connection)?.IsOwner == true));
+});
+
+app.MapPost("/api/offseason-tiers", (HttpContext http, OffSeasonTierRequest? body, LiveUpdates live) =>
+{
+    using var connection = Open();
+    if (Caller(http, connection)?.IsOwner != true) return GmOnly();
+    if (body?.TierId is not { } tierId || body.On is not { } on) return Results.BadRequest(new { error = "Say which tier, and whether the franchise has it." });
+    if (OffSeasonTiers.Set(connection, tierId, on, body.TeamName) is { } problem) return Results.BadRequest(new { error = problem });
+    // Which tiers a scout can hold, and what every open page lists, has changed.
+    live.Changed();
+    live.Publish("offseason.tiers", new { });
+    return Results.Ok(OffSeasonTiers.State(connection, true));
+});
+
 // "View as": the GM looks at the server as an AGM or a scout would. Checked against who the
 // caller really is — it is the one request that has to see past the role being looked at,
 // or the GM could never switch back.
@@ -1435,6 +1458,18 @@ app.MapPost("/api/rpc", async (HttpContext http, RpcRequest body, LiveUpdates li
         using var naming = Open();
         LonglistRepository.NameScout(naming, me.DiscordId, me.DisplayName);
     }
+    // The draft board opens on the franchise's first tier when none is asked for. One the GM
+    // has taken from the franchise (see OffSeasonTiers) is not that, and is not opened by name.
+    if (method == "draft.board" && !elevated)
+    {
+        using var tiersOf = Open();
+        var hiddenTiers = OffSeasonTiers.Hidden(tiersOf);
+        if (hiddenTiers.Count > 0
+            && !(args.ValueKind == System.Text.Json.JsonValueKind.Object && args.TryGetProperty("tierId", out var boardTier)
+                 && boardTier.TryGetInt64(out var boardTierId) && !hiddenTiers.Contains(boardTierId))
+            && Team.FranchiseTiers(tiersOf).FirstOrDefault() is { } firstTier)
+            args = System.Text.Json.JsonSerializer.SerializeToElement(new { tierId = firstTier.Id });
+    }
     // The draft page's quick read of the Contracts tab undoes the off season (see OffSeason), so
     // what it was following beforehand is noted, to put things right once it has read.
     string? draftFranchise = null;
@@ -1580,6 +1615,9 @@ app.MapPost("/api/rpc", async (HttpContext http, RpcRequest body, LiveUpdates li
             using var filtering = Open();
             return ElevatedHub.Filter(filtering, me, method, args, result, HubJson) is { } theirs ? HubReply(theirs) : ElevatedRefused();
         }
+        // A tier the GM has taken from the franchise for the season to come is in no list of
+        // its tiers (see OffSeasonTiers). Nearly always there is none, and nothing is done.
+        using (var hiding = Open()) result = OffSeasonTiers.Hide(hiding, result, HubJson);
         return HubReply(result);
     }
     // A rating for a criterion the GM has just removed: the page is told it is out of date.
@@ -3028,6 +3066,7 @@ internal sealed record ViewAsRequest(string? Role);
 internal sealed record InviteRequest(string? Code);
 internal sealed record RoleRequest(string? Role);
 internal sealed record ElevatedRequest(bool? Enabled, Dictionary<string, bool>? Tabs);
+internal sealed record OffSeasonTierRequest(long? TierId, bool? On, string? TeamName);
 internal sealed record TierRequest(long TierId, bool On);
 internal sealed record RatingRequest(long EntryId, string? Category, long? Value);
 internal sealed record NoteRequest(long EntryId, string? Note);

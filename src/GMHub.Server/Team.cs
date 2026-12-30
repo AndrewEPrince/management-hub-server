@@ -185,6 +185,8 @@ public static class Team
     {
         var franchise = SettingsRepository.Get(connection, Setup.FranchiseKey);
         if (string.IsNullOrWhiteSpace(franchise)) return [];
+        // A tier the GM has taken from the franchise for the season to come (see OffSeasonTiers).
+        var hidden = OffSeasonTiers.Hidden(connection);
 
         var fromTeams = connection.Query<TierChoice>(
             """
@@ -194,7 +196,7 @@ public static class Team
             JOIN tiers t ON t.tier_id = tm.tier_id
             WHERE f.franchise_name = @franchise COLLATE NOCASE
             ORDER BY t.rank_order;
-            """, new { franchise }).ToList();
+            """, new { franchise }).Where(t => !hidden.Contains(t.Id)).ToList();
         if (fromTeams.Count > 0) return fromTeams;
 
         // Before the team list has been read, the franchise's own players still say which
@@ -205,7 +207,7 @@ public static class Team
             FROM player_pool p JOIN tiers t ON t.tier_id = p.tier_id
             WHERE p.franchise_name = @franchise COLLATE NOCASE
             ORDER BY t.rank_order;
-            """, new { franchise }).ToList();
+            """, new { franchise }).Where(t => !hidden.Contains(t.Id)).ToList();
     }
 
     /// <summary>Tier ids per member, for everyone who has any.</summary>

@@ -111,6 +111,7 @@ public static class OffSeason
             // In season an elevated scout's tiers are the pool's again (see Elevated.PlayerTier).
             RollingTiers.Forget(connection, tx);
             TierMakerKept.Forget(connection, tx);
+            OffSeasonTiers.Forget(connection, tx);
             tx.Commit();
             return null;
         }

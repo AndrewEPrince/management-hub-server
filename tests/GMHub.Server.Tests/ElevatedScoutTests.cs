@@ -3082,6 +3082,109 @@ public sealed class ElevatedScoutTests : IDisposable
             => Task.FromResult(NextUser);
     }
 
+    // ---- Off season tiers: the GM gives the franchise a tier, or takes one away ----
+
+    private Task<HttpResponseMessage> SetTier(HttpClient browser, long tierId, bool on, string? teamName = null)
+        => browser.PostAsJsonAsync("/api/offseason-tiers", new { tierId, on, teamName });
+
+    private static List<long> TierIds(JsonElement reply)
+        => reply.GetProperty("tiers").EnumerateArray().Select(t => t.GetProperty("tierId").GetInt64()).ToList();
+
+    [Fact]
+    public async Task In_the_off_season_the_GM_gives_the_franchise_a_tier_it_had_no_team_in_and_every_page_has_it()
+    {
+        OffSeasonIs(true);
+        const long Legend = 0;
+
+        // A new tier needs its team's name.
+        Assert.Equal(HttpStatusCode.BadRequest, (await SetTier(_gm, Legend, true)).StatusCode);
+        var saved = await Json(await SetTier(_gm, Legend, true, "  Dragons "));
+        var legend = saved.GetProperty("tiers").EnumerateArray().Single(t => t.GetProperty("id").GetInt64() == Legend);
+        Assert.True(legend.GetProperty("on").GetBoolean());
+        Assert.Equal("Dragons", legend.GetProperty("teamName").GetString());
+        Assert.Equal("added", legend.GetProperty("how").GetString());
+
+        // The Team Builder, Tryouts and the Draft list it, and a scout can be given it.
+        Assert.Equal([Legend, Elite, Veteran], (await Rpc(_gm, "roster.get")).GetProperty("view").GetProperty("tiers").EnumerateArray().Select(t => t.GetProperty("tierId").GetInt64()));
+        Assert.Equal([Legend, Elite, Veteran], TierIds(await Rpc(_gm, "tryout.get")));
+        Assert.Equal([Legend, Elite, Veteran], TierIds(await Rpc(_gm, "draft.board")));
+        using (var db = Db()) Assert.True(Team.SetTier(db, "111", Legend, true));
+
+        // Taken away again with nothing written to it, it goes as it came.
+        Assert.True((await SetTier(_gm, Legend, false)).IsSuccessStatusCode);
+        using (var db = Db())
+        {
+            Assert.Equal(0, db.ExecuteScalar<long>("SELECT COUNT(*) FROM teams WHERE franchise_id = 1 AND tier_id = 0;"));
+            Assert.Equal(0, db.ExecuteScalar<long>("SELECT COUNT(*) FROM server_offseason_tiers;"));
+        }
+    }
+
+    [Fact]
+    public async Task A_tier_taken_from_the_franchise_is_hidden_on_every_page_deleted_nowhere_and_back_when_given_again_or_in_season()
+    {
+        OffSeasonIs(true);
+        Assert.True((await SetTier(_gm, Elite, false)).IsSuccessStatusCode);
+
+        Assert.Equal([Veteran], (await Rpc(_gm, "roster.get")).GetProperty("view").GetProperty("tiers").EnumerateArray().Select(t => t.GetProperty("tierId").GetInt64()));
+        Assert.Equal([Veteran], TierIds(await Rpc(_gm, "tryout.get")));
+        // The draft board does not open on it, asked for by name or not.
+        foreach (var args in new object[] { new { }, new { tierId = Elite } })
+        {
+            var board = await Rpc(_gm, "draft.board", args);
+            Assert.Equal([Veteran], TierIds(board));
+            Assert.Equal(Veteran, board.GetProperty("tierId").GetInt64());
+        }
+        using (var db = Db())
+        {
+            Assert.Equal([Veteran], Team.FranchiseTiers(db).Select(t => t.Id));
+            Assert.False(Team.SetTier(db, "111", Elite, true));
+            Assert.Equal("Kirin", db.ExecuteScalar<string>("SELECT name FROM teams WHERE franchise_id = 1 AND tier_id = @Elite;", new { Elite }));
+        }
+
+        // Given again: its own team, with no name asked for.
+        Assert.True((await SetTier(_gm, Elite, true)).IsSuccessStatusCode);
+        Assert.Equal([Elite, Veteran], TierIds(await Rpc(_gm, "tryout.get")));
+
+        // Hidden, then out of the off season: the sheets say what the franchise has.
+        Assert.True((await SetTier(_gm, Elite, false)).IsSuccessStatusCode);
+        OffSeasonIs(false);
+        Assert.Equal([Elite, Veteran], TierIds(await Rpc(_gm, "tryout.get")));
+        OffSeason.Apply($"Data Source={Path.Combine(_dataDir, "gmhub-server.db")}", tierMakerOutdated: true, contractsJustRead: true);
+        using (var db = Db()) Assert.Equal(0, db.ExecuteScalar<long>("SELECT COUNT(*) FROM server_offseason_tiers;"));
+    }
+
+    [Fact]
+    public async Task Off_season_tiers_are_the_GMs_to_change_only_in_the_off_season_and_a_team_with_something_written_to_it_is_hidden_not_deleted()
+    {
+        const long Legend = 0;
+        OffSeasonIs(false);
+        var refused = await SetTier(_gm, Legend, true, "Dragons");
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+        Assert.Contains("Off season", await refused.Content.ReadAsStringAsync());
+
+        OffSeasonIs(true);
+        var agm = await Joined(Marlow, "agm");
+        Assert.Equal(HttpStatusCode.Forbidden, (await SetTier(agm, Legend, true, "Dragons")).StatusCode);
+        var seen = await Json(await agm.GetAsync("/api/offseason-tiers"));
+        Assert.False(seen.GetProperty("mayChange").GetBoolean());
+        Assert.True((await Json(await _gm.GetAsync("/api/offseason-tiers"))).GetProperty("mayChange").GetBoolean());
+        var scout = await Joined(Dace);
+        Assert.Equal(HttpStatusCode.Forbidden, (await scout.GetAsync("/api/offseason-tiers")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await SetTier(_gm, 99, true, "Nowhere")).StatusCode);
+
+        // The sync has since given the added team a cap: taking the tier away hides it.
+        Assert.True((await SetTier(_gm, Legend, true, "Dragons")).IsSuccessStatusCode);
+        using (var db = Db())
+            db.Execute("INSERT INTO team_caps (team_id, season, cap, remaining_mmr, synced_at) SELECT team_id, 'S28', 100, 100, 'now' FROM teams WHERE franchise_id = 1 AND tier_id = 0;");
+        Assert.True((await SetTier(_gm, Legend, false)).IsSuccessStatusCode);
+        using (var db = Db())
+        {
+            Assert.Equal(1, db.ExecuteScalar<long>("SELECT COUNT(*) FROM teams WHERE franchise_id = 1 AND tier_id = 0;"));
+            Assert.Equal("hidden", db.ExecuteScalar<string>("SELECT how FROM server_offseason_tiers WHERE tier_id = 0;"));
+        }
+        Assert.Equal([Elite, Veteran], TierIds(await Rpc(_gm, "tryout.get")));
+    }
+
     private sealed class StubNotes : IReleaseNotes
     {
         public Task<string?> NotesForAsync(string version, CancellationToken ct = default) => Task.FromResult<string?>("### New\n- A thing.");
